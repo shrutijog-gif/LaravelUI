@@ -27,6 +27,7 @@ import { ProgramCoordinatorDesk } from '../modules/naac/ProgramCoordinatorDesk';
 import { SchoolCoordinatorDesk } from '../modules/naac/SchoolCoordinatorDesk';
 import { UniversityCoordinatorDesk } from '../modules/naac/UniversityCoordinatorDesk';
 import { FacultyDesk } from '../modules/naac/FacultyDesk';
+import { ApprovalFlowModule } from '../modules/approval/ApprovalFlowModule';
 
 interface LayoutProps {
   initialPortalRole?: 'superadmin' | 'collegeadmin';
@@ -45,7 +46,7 @@ export const Layout: React.FC<LayoutProps> = ({
     if (portalType === 'naac-faculty') return 'naac-faculty';
     if (portalType === 'naac-program') return 'naac-aqar-standalone';
     if (portalType === 'naac-school') return 'naac-school';
-    if (portalType === 'naac-university') return 'naac-university';
+    if (portalType === 'naac-university') return 'univ-dashboard';
     return initialPortalRole === 'superadmin' ? 'module-studio' : 'naac-quick-drop';
   };
 
@@ -65,6 +66,7 @@ export const Layout: React.FC<LayoutProps> = ({
     if (initMod === 'naac-aqar-standalone') return 'AQAR';
     if (initMod === 'naac-school') return 'School Coordinator';
     if (initMod === 'naac-university') return 'University Coordinator';
+    if (initMod === 'approval-flow') return 'Approver Flow';
     return initialPortalRole === 'superadmin' ? 'Module Studio' : 'Quick Evidence Drop';
   });
 
@@ -255,7 +257,19 @@ export const Layout: React.FC<LayoutProps> = ({
             ) : activeModuleId === 'naac-school' || activeModuleId.startsWith('school-') ? (
               <SchoolCoordinatorDesk initialTab={activeModuleId === 'school-queue' ? 'review-queue' : 'ssr-matrix'} />
             ) : activeModuleId === 'naac-university' || activeModuleId.startsWith('univ-') ? (
-              <UniversityCoordinatorDesk />
+              <UniversityCoordinatorDesk
+                initialTab={
+                  activeModuleId === 'univ-dossier'
+                    ? 'repository'
+                    : activeModuleId === 'univ-export'
+                    ? 'verification-queue'
+                    : activeModuleId === 'univ-drop'
+                    ? 'quick-upload'
+                    : 'ssr-matrix'
+                }
+              />
+            ) : activeModuleId === 'approval-flow' ? (
+              <ApprovalFlowModule />
             ) : activeModuleId.startsWith('naac-') ? (
               <NaacDmsWorkspace initialRole={getInitialNaacRole(activeModuleId)} />
             ) : (

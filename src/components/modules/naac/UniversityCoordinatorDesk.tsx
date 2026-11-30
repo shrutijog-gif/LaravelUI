@@ -34,7 +34,9 @@ import {
   User,
   GraduationCap,
   ArrowRight,
-  Maximize2
+  Maximize2,
+  LayoutGrid,
+  Table as TableIcon
 } from 'lucide-react';
 import { 
   ITM_SCHOOLS, 
@@ -76,12 +78,12 @@ const SCHOOL_THEMES: Record<string, {
     gradient: 'from-emerald-600 to-teal-700',
   },
   'sch-design': {
-    color: 'text-purple-600',
-    bgLight: 'bg-purple-50',
-    borderLight: 'border-purple-200',
-    badgeBg: 'bg-purple-100 text-purple-800 border-purple-200',
+    color: 'text-blue-600',
+    bgLight: 'bg-blue-50',
+    borderLight: 'border-blue-200',
+    badgeBg: 'bg-blue-100 text-blue-800 border-blue-200',
     icon: Palette,
-    gradient: 'from-purple-600 to-pink-600',
+    gradient: 'from-blue-600 to-indigo-600',
   },
   'sch-health': {
     color: 'text-teal-600',
@@ -106,9 +108,15 @@ interface UniversityCoordinatorDeskProps {
 }
 
 export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps> = ({
-  initialTab = 'quick-upload',
+  initialTab = 'ssr-matrix',
 }) => {
   const [deskMode, setDeskMode] = useState<'quick-upload' | 'repository' | 'verification-queue' | 'ssr-matrix'>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setDeskMode(initialTab);
+    }
+  }, [initialTab]);
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -144,6 +152,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
   // School Slide-Over Drawer & Reminder States
   const [selectedSchoolForDrawer, setSelectedSchoolForDrawer] = useState<NaacSchool | null>(null);
   const [remindersSent, setRemindersSent] = useState<Record<string, string>>({});
+  const [collegesViewMode, setCollegesViewMode] = useState<'grid' | 'table'>('table');
 
   // School card expand/collapse state (default: all collapsed for super clean view)
   const [expandedSchools, setExpandedSchools] = useState<Record<string, boolean>>({});
@@ -290,18 +299,18 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
 
       {/* ACTION TABS BAR FOR REPOSITORY / QUEUE / SSR MODES */}
       {deskMode !== 'quick-upload' && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-1 flex items-center justify-between">
+        <div className="w-full px-4 sm:px-6 py-1 flex items-center justify-between">
           <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
             <button
               type="button"
               onClick={() => setDeskMode('quick-upload')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 (deskMode as string) === 'quick-upload'
-                  ? 'bg-white text-purple-700 shadow-2xs border border-slate-200/80'
+                  ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
               <span>Quick Proof Drop</span>
             </button>
 
@@ -310,11 +319,11 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
               onClick={() => setDeskMode('ssr-matrix')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 deskMode === 'ssr-matrix'
-                  ? 'bg-white text-purple-700 shadow-2xs border border-slate-200/80'
+                  ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              <BarChart3 className="w-3.5 h-3.5 text-purple-600" />
+              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
               <span>NAAC Readiness</span>
               <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 rounded-full font-bold">
                 {overallSSRProgress}%
@@ -326,14 +335,14 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
               onClick={() => setDeskMode('verification-queue')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 deskMode === 'verification-queue'
-                  ? 'bg-white text-purple-700 shadow-2xs border border-slate-200/80'
+                  ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
+              <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
               <span>Verification Queue</span>
               {pendingVerificationDocs.length > 0 && (
-                <span className="text-[10px] bg-purple-600 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
+                <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
                   {pendingVerificationDocs.length}
                 </span>
               )}
@@ -344,26 +353,22 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
               onClick={() => setDeskMode('repository')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 deskMode === 'repository'
-                  ? 'bg-white text-purple-700 shadow-2xs border border-slate-200/80'
+                  ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              <FolderOpen className="w-3.5 h-3.5 text-purple-600" />
+              <FolderOpen className="w-3.5 h-3.5 text-blue-600" />
               <span>University Repository</span>
-              <span className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 px-1.5 rounded-full font-bold">
+              <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 rounded-full font-bold">
                 {documents.length}
               </span>
             </button>
           </div>
-
-          <span className="bg-purple-50 text-purple-700 px-2.5 py-1 rounded font-mono text-xs font-semibold border border-purple-200">
-            AQAR {academicYear}
-          </span>
         </div>
       )}
 
       {/* MAIN BODY AREA */}
-      <div className={`max-w-7xl mx-auto px-4 sm:px-6 ${deskMode === 'quick-upload' ? 'pt-2' : 'pt-6'}`}>
+      <div className={`w-full px-4 sm:px-6 ${deskMode === 'quick-upload' ? 'pt-2' : 'pt-6'}`}>
         {/* VIEW 1: GOOGLE-STYLE QUICK UPLOAD BAR (UNIFIED ONE LINE BAR) */}
         {deskMode === 'quick-upload' && (
           <NaacQuickUploadLanding
@@ -375,9 +380,9 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                 <button
                   type="button"
                   onClick={() => setDeskMode('quick-upload')}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-white text-purple-700 shadow-2xs border border-slate-200/80"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-white text-blue-700 shadow-2xs border border-slate-200/80"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                   <span>Quick Proof Drop</span>
                 </button>
 
@@ -386,7 +391,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   onClick={() => setDeskMode('ssr-matrix')}
                   className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer text-gray-600 hover:text-gray-900"
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-purple-600" />
+                  <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
                   <span>NAAC Readiness</span>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 rounded-full font-bold">
                     {overallSSRProgress}%
@@ -398,10 +403,10 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   onClick={() => setDeskMode('verification-queue')}
                   className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer text-gray-600 hover:text-gray-900"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
                   <span>Verification Queue</span>
                   {pendingVerificationDocs.length > 0 && (
-                    <span className="text-[10px] bg-purple-600 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
+                    <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
                       {pendingVerificationDocs.length}
                     </span>
                   )}
@@ -412,9 +417,9 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   onClick={() => setDeskMode('repository')}
                   className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer text-gray-600 hover:text-gray-900"
                 >
-                  <FolderOpen className="w-3.5 h-3.5 text-purple-600" />
+                  <FolderOpen className="w-3.5 h-3.5 text-blue-600" />
                   <span>University Repository</span>
-                  <span className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 px-1.5 rounded-full font-bold">
+                  <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 rounded-full font-bold">
                     {documents.length}
                   </span>
                 </button>
@@ -442,15 +447,15 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
             {/* Top Filter and Search Bar (Single-Line Compact Bar) */}
             <div className="bg-white p-2.5 rounded-lg border border-gray-200 shadow-xs flex items-center justify-between gap-2.5 text-xs overflow-x-auto flex-nowrap whitespace-nowrap">
               <div className="flex items-center gap-2.5 shrink-0">
-                {/* School Filter */}
+                {/* College Filter */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-semibold text-gray-600">School:</span>
+                  <span className="font-semibold text-gray-600">College:</span>
                   <select
                     value={selectedSchoolFilter}
                     onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                    className="px-2 py-1.5 bg-slate-50 border border-gray-300 rounded text-xs font-medium text-gray-800 cursor-pointer focus:ring-1 focus:ring-purple-500 max-w-[170px] truncate"
+                    className="px-2 py-1.5 bg-slate-50 border border-gray-300 rounded text-xs font-medium text-gray-800 cursor-pointer focus:ring-1 focus:ring-blue-500 max-w-[170px] truncate"
                   >
-                    <option value="all">All 5 Schools</option>
+                    <option value="all">All 5 Colleges</option>
                     {ITM_SCHOOLS.map(s => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
@@ -464,7 +469,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   <select
                     value={selectedCriterionFilter}
                     onChange={(e) => setSelectedCriterionFilter(e.target.value)}
-                    className="px-2 py-1.5 bg-slate-50 border border-gray-300 rounded text-xs font-medium text-gray-800 cursor-pointer focus:ring-1 focus:ring-purple-500 max-w-[160px] truncate"
+                    className="px-2 py-1.5 bg-slate-50 border border-gray-300 rounded text-xs font-medium text-gray-800 cursor-pointer focus:ring-1 focus:ring-blue-500 max-w-[160px] truncate"
                   >
                     <option value="all">All Criteria (1–7)</option>
                     {NAAC_CRITERIA_SUMMARY.map(c => (
@@ -479,7 +484,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                     type="button"
                     onClick={() => setStatusFilter('all')}
                     className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
-                      statusFilter === 'all' ? 'bg-white text-purple-700 shadow-2xs font-bold' : 'text-gray-600 hover:text-gray-900'
+                      statusFilter === 'all' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
                     All Proofs ({documents.length})
@@ -488,10 +493,10 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                     type="button"
                     onClick={() => setStatusFilter('locked')}
                     className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                      statusFilter === 'locked' ? 'bg-white text-purple-700 shadow-2xs font-bold' : 'text-gray-600 hover:text-gray-900'
+                      statusFilter === 'locked' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    <Lock className="w-2.5 h-2.5 text-purple-600" />
+                    <Lock className="w-2.5 h-2.5 text-blue-600" />
                     <span>Locked ({verifiedDocs.length})</span>
                   </button>
                   <button
@@ -516,7 +521,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                     placeholder="Search proofs, files..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-7 pr-2.5 py-1.5 border border-gray-300 rounded text-xs w-36 lg:w-48 focus:ring-1 focus:ring-purple-500 bg-white"
+                    className="pl-7 pr-2.5 py-1.5 border border-gray-300 rounded text-xs w-36 lg:w-48 focus:ring-1 focus:ring-blue-500 bg-white"
                   />
                 </div>
 
@@ -549,7 +554,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                       <th className="py-2.5 px-4 w-[28%]">Metric / NAAC Hierarchy</th>
                       <th className="py-2.5 px-3 w-[7%]">Type</th>
                       <th className="py-2.5 px-3 w-[33%]">Evidence Proof</th>
-                      <th className="py-2.5 px-3 w-[18%]">School & Department</th>
+                      <th className="py-2.5 px-3 w-[18%]">College & Department</th>
                       <th className="py-2.5 px-3 w-[10%] text-center">SSR Status</th>
                       <th className="py-2.5 px-2 w-[4%] text-center">View</th>
                     </tr>
@@ -593,7 +598,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                     {crit.name}
                                   </span>
                                 </div>
-                                <span className="text-[11px] font-semibold text-purple-800 bg-white px-2.5 py-0.5 rounded-full border border-purple-200">
+                                <span className="text-[11px] font-semibold text-blue-800 bg-white px-2.5 py-0.5 rounded-full border border-blue-200">
                                   {critDocs.length} institutional proofs
                                 </span>
                               </div>
@@ -617,24 +622,24 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                               <React.Fragment key={ki.code}>
                                 <tr
                                   onClick={() => toggleKeyIndicator(ki.code)}
-                                  className="bg-purple-50/40 hover:bg-purple-100/40 border-b border-purple-100 cursor-pointer select-none transition-colors"
+                                  className="bg-blue-50/40 hover:bg-blue-100/40 border-b border-blue-100 cursor-pointer select-none transition-colors"
                                 >
                                   <td colSpan={6} className="py-2 px-6">
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-2">
                                         {isKiCollapsed ? (
-                                          <ChevronRight className="w-3.5 h-3.5 text-purple-600" />
+                                          <ChevronRight className="w-3.5 h-3.5 text-blue-600" />
                                         ) : (
-                                          <ChevronDown className="w-3.5 h-3.5 text-purple-600" />
+                                          <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                                         )}
-                                        <span className="font-mono text-[11px] font-bold text-purple-700 bg-white px-1.5 py-0.2 rounded border border-purple-200">
+                                        <span className="font-mono text-[11px] font-bold text-blue-700 bg-white px-1.5 py-0.2 rounded border border-blue-200">
                                           KI {ki.code}
                                         </span>
-                                        <span className="text-xs font-bold text-purple-950">
+                                        <span className="text-xs font-bold text-blue-950">
                                           {ki.name}
                                         </span>
                                       </div>
-                                      <span className="text-[10px] font-semibold text-purple-700 bg-white px-2 py-0.2 rounded-full border border-purple-200">
+                                      <span className="text-[10px] font-semibold text-blue-700 bg-white px-2 py-0.2 rounded-full border border-blue-200">
                                         {kiDocs.length} {kiDocs.length === 1 ? 'doc' : 'docs'}
                                       </span>
                                     </div>
@@ -673,7 +678,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                         <td className="py-2.5 px-3 text-gray-600 align-top whitespace-nowrap text-[11px]">
                                           <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                                             metric.metricType === 'QnM'
-                                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                              ? 'bg-blue-50 text-blue-700 border-blue-200'
                                               : 'bg-teal-50 text-teal-700 border-teal-200'
                                           }`}>
                                             {metric.metricType}
@@ -691,13 +696,13 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                     const isApproved = doc.status === 'approved_by_school';
 
                                     return (
-                                      <tr key={doc.id} className="hover:bg-purple-50/20 transition-colors border-b border-gray-100 text-xs group">
+                                      <tr key={doc.id} className="hover:bg-blue-50/20 transition-colors border-b border-gray-100 text-xs group">
                                         {/* Col 1 & 2: Metric Code & Name (Spans across all docs for this metric) */}
                                         {dIdx === 0 ? (
                                           <>
                                             <td rowSpan={metricDocs.length} className="py-2.5 px-4 pl-12 align-top border-r border-gray-100 bg-slate-50/20">
                                               <div className="flex items-start gap-2">
-                                                <span className="font-mono text-[11px] font-bold text-purple-800 bg-purple-100 px-1.5 py-0.5 rounded shrink-0">
+                                                <span className="font-mono text-[11px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded shrink-0">
                                                   {metric.code}
                                                 </span>
                                                 <span className="font-semibold text-gray-900 leading-tight">{metric.name}</span>
@@ -707,7 +712,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                             <td rowSpan={metricDocs.length} className="py-2.5 px-3 align-top whitespace-nowrap text-[11px] border-r border-gray-100 bg-slate-50/20">
                                               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                                                 metric.metricType === 'QnM'
-                                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
                                                   : 'bg-teal-50 text-teal-700 border-teal-200'
                                               }`}>
                                                 {metric.metricType}
@@ -724,7 +729,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                               <button
                                                 type="button"
                                                 onClick={() => openFileInNewTab(doc.fileUrl)}
-                                                className="text-xs font-semibold text-blue-700 hover:text-purple-800 hover:underline truncate text-left cursor-pointer block max-w-[280px]"
+                                                className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline truncate text-left cursor-pointer block max-w-[280px]"
                                                 title={`Open ${doc.fileName || doc.title}`}
                                               >
                                                 {doc.title || doc.fileName}
@@ -745,7 +750,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                             <span className="font-semibold text-gray-900 block text-xs truncate" title={doc.schoolName}>
                                               {doc.schoolName}
                                             </span>
-                                            <span className="text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200/80 px-1.5 py-0.5 rounded inline-block mt-0.5 truncate max-w-[190px]" title={doc.programName}>
+                                            <span className="text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.5 rounded inline-block mt-0.5 truncate max-w-[190px]" title={doc.programName}>
                                               {doc.programName}
                                             </span>
                                           </div>
@@ -754,8 +759,8 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                         {/* Col 5: SSR Status */}
                                         <td className="py-2.5 px-3 text-center align-middle whitespace-nowrap">
                                           {isVerified ? (
-                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-900 bg-purple-100 border border-purple-300 px-2.5 py-0.5 rounded-full shadow-2xs">
-                                              <Lock className="w-2.5 h-2.5 text-purple-700" />
+                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-900 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full shadow-2xs">
+                                              <Lock className="w-2.5 h-2.5 text-blue-700" />
                                               SSR Locked
                                             </span>
                                           ) : isApproved ? (
@@ -775,7 +780,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                           <button
                                             type="button"
                                             onClick={() => openFileInNewTab(doc.fileUrl)}
-                                            className="p-1 text-gray-400 hover:text-purple-700 hover:bg-purple-100 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
+                                            className="p-1 text-gray-400 hover:text-blue-700 hover:bg-blue-100 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
                                             title="Open Document PDF in new tab"
                                           >
                                             <ExternalLink className="w-3.5 h-3.5" />
@@ -804,21 +809,21 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-gray-900">
-                  School-Approved Evidence Awaiting Final University IQAC Sign-off ({pendingVerificationDocs.length})
+                  College-Approved Evidence Awaiting Final University IQAC Sign-off ({pendingVerificationDocs.length})
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Verify documentation passed from Constituent Schools. Clicking "Verify & Lock" certifies compliance and archives proofs into the permanent NAAC SSR registry.
+                  Verify documentation passed from Constituent Colleges. Clicking "Verify & Lock" certifies compliance and archives proofs into the permanent NAAC SSR registry.
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-600">School:</span>
+                <span className="text-xs font-semibold text-gray-600">College:</span>
                 <select
                   value={selectedSchoolFilter}
                   onChange={(e) => setSelectedSchoolFilter(e.target.value)}
                   className="px-2.5 py-1.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 cursor-pointer"
                 >
-                  <option value="all">All Schools</option>
+                  <option value="all">All Colleges</option>
                   {ITM_SCHOOLS.map(s => (
                     <option key={s.id} value={s.id}>{s.shortCode}</option>
                   ))}
@@ -828,12 +833,12 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
 
             {pendingVerificationDocs.length === 0 ? (
               <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-2xs">
-                <div className="w-12 h-12 rounded-full bg-purple-50 text-purple-700 flex items-center justify-center mx-auto mb-3">
+                <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center mx-auto mb-3">
                   <ShieldCheck className="w-6 h-6" />
                 </div>
                 <h4 className="text-sm font-bold text-gray-800">No Pending Approvals!</h4>
                 <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                  All evidence forwarded by Constituent Schools have been verified and locked.
+                  All evidence forwarded by Constituent Colleges have been verified and locked.
                 </p>
                 <button
                   type="button"
@@ -860,7 +865,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                       {pendingVerificationDocs
                         .filter(d => selectedSchoolFilter === 'all' || d.schoolId === selectedSchoolFilter)
                         .map((doc) => (
-                          <tr key={doc.id} className="hover:bg-purple-50/20 transition-colors">
+                          <tr key={doc.id} className="hover:bg-blue-50/20 transition-colors">
                             {/* School */}
                             <td className="py-3 px-4 align-top">
                               <span className="font-bold text-gray-900 block text-xs">
@@ -873,7 +878,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
 
                             {/* Metric */}
                             <td className="py-3 px-3 align-top">
-                              <span className="font-mono text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded inline-block">
+                              <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded inline-block">
                                 {doc.metricCode}
                               </span>
                               <span className="block text-[10px] text-gray-500 mt-1">
@@ -885,7 +890,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                             <td className="py-3 px-4 align-top">
                               <div
                                 onClick={() => openFileInNewTab(doc.fileUrl)}
-                                className="font-semibold text-gray-900 hover:text-purple-700 cursor-pointer text-xs leading-snug"
+                                className="font-semibold text-gray-900 hover:text-blue-700 cursor-pointer text-xs leading-snug"
                                 title={doc.fileName}
                               >
                                 {doc.fileName}
@@ -917,7 +922,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                 <button
                                   type="button"
                                   onClick={() => handleVerifyDocument(doc)}
-                                  className="px-2.5 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                                  className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                                   title="Certify and permanently lock this proof for SSR"
                                 >
                                   <Lock className="w-3 h-3" />
@@ -937,7 +942,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                                 <button
                                   type="button"
                                   onClick={() => openFileInNewTab(doc.fileUrl)}
-                                  className="p-1.5 text-gray-400 hover:text-purple-700 hover:bg-purple-50 rounded-lg cursor-pointer transition-colors"
+                                  className="p-1.5 text-gray-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors"
                                   title="Open PDF"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
@@ -962,19 +967,175 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
                   <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                    <Building2 className="w-5 h-5 text-purple-600" />
-                    <span>Constituent Schools Audit &amp; Program-wise Status</span>
+                    <Building2 className="w-5 h-5 text-blue-600" />
+                    <span>Constituent Colleges Audit &amp; Program-wise Status</span>
                   </h3>
-                 
                 </div>
 
-                <span className="text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full shadow-2xs shrink-0">
-                  5 Constituent Schools
-                </span>
+                <div className="flex items-center gap-3">
+                  {/* Grid / Table View Switcher */}
+                  <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setCollegesViewMode('grid')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        collegesViewMode === 'grid'
+                          ? 'bg-white text-blue-700 shadow-2xs border border-blue-200'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                      title="Grid View"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Grid</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCollegesViewMode('table')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        collegesViewMode === 'table'
+                          ? 'bg-white text-blue-700 shadow-2xs border border-blue-200'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                      title="Table View"
+                    >
+                      <TableIcon className="w-3.5 h-3.5" />
+                      <span>Table</span>
+                    </button>
+                  </div>
+
+                  <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full shadow-2xs shrink-0">
+                    5 Constituent Colleges
+                  </span>
+                </div>
               </div>
 
-              {/* 3-Column Responsive Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {/* TABLE VIEW (100% WIDTH) */}
+              {collegesViewMode === 'table' ? (
+                <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs w-full">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-50 border-b border-gray-200 text-gray-500 font-bold text-[10px] uppercase tracking-wider sticky top-0">
+                        <tr>
+                          <th className="py-3 px-4 min-w-[240px]">Constituent College</th>
+                          <th className="py-3 px-4 min-w-[180px]">College Coordinator</th>
+                          <th className="py-3 px-4 min-w-[240px]">Academic Programs</th>
+                          <th className="py-3 px-4 text-center whitespace-nowrap">Criteria Covered</th>
+                          <th className="py-3 px-4 min-w-[160px]">SSR Readiness</th>
+                          <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {ITM_SCHOOLS.map((school) => {
+                          const theme = SCHOOL_THEMES[school.id] || SCHOOL_THEMES['sch-tech'];
+                          const SchoolIcon = theme.icon;
+                          const schoolAllDocs = documents.filter((d) => d.schoolId === school.id);
+                          const criteriaWithDocs = new Set(schoolAllDocs.map((d) => d.criterionCode));
+                          const coveredCriteriaCount = criteriaWithDocs.size;
+                          const readinessPct = Math.round((coveredCriteriaCount / 7) * 100);
+
+                          return (
+                            <tr
+                              key={school.id}
+                              onClick={() => setSelectedSchoolForDrawer(school)}
+                              className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                            >
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center gap-3">
+                                  <div className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.gradient} text-white flex items-center justify-center shadow-2xs shrink-0`}>
+                                    <SchoolIcon className="w-4 h-4 stroke-[2.2]" />
+                                  </div>
+                                  <div>
+                                    <span className="font-bold text-gray-900 group-hover:text-blue-700 transition-colors block">
+                                      {school.name}
+                                    </span>
+                                    <span className="text-[11px] text-gray-400">
+                                      Code: {school.shortCode} • Dean: {school.deanName}
+                                    </span>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center justify-between gap-2 max-w-[200px]">
+                                  <span className="font-semibold text-gray-800 truncate">
+                                    {school.coordinatorName}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSendSchoolCoordinatorReminder(school);
+                                    }}
+                                    className="p-1 text-gray-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors shrink-0"
+                                    title={`Send reminder to ${school.coordinatorName}`}
+                                  >
+                                    {remindersSent[school.id] ? (
+                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    ) : (
+                                      <Bell className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {school.programs.map((p) => (
+                                    <span
+                                      key={p.id}
+                                      className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                                    >
+                                      {p.shortCode}
+                                    </span>
+                                  ))}
+                                  <span className="text-[10px] text-gray-400">({school.programs.length} progs)</span>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                <span className="font-bold text-gray-800 bg-slate-100 px-2.5 py-1 rounded-md text-[11px] border border-slate-200">
+                                  {coveredCriteriaCount} of 7 Criteria
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                <div className="space-y-1.5 max-w-[160px]">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="text-[11px] text-gray-500 font-medium">Readiness</span>
+                                    <span className="font-bold text-emerald-700">{readinessPct}%</span>
+                                  </div>
+                                  <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full transition-all duration-500 ${
+                                        readinessPct >= 70
+                                          ? 'bg-emerald-500'
+                                          : readinessPct >= 30
+                                          ? 'bg-amber-500'
+                                          : 'bg-rose-500'
+                                      }`}
+                                      style={{ width: `${readinessPct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <span className="text-xs font-semibold text-blue-600 group-hover:text-blue-700 inline-flex items-center gap-1">
+                                  <span>View Details</span>
+                                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                /* 3-Column Responsive Grid */
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {ITM_SCHOOLS.map(school => {
                   const theme = SCHOOL_THEMES[school.id] || SCHOOL_THEMES['sch-tech'];
                   const SchoolIcon = theme.icon;
@@ -989,7 +1150,8 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   return (
                     <div 
                       key={school.id} 
-                      className="bg-white rounded-2xl border border-gray-200/80 hover:border-purple-300 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden"
+                      onClick={() => setSelectedSchoolForDrawer(school)}
+                      className="bg-white rounded-2xl border border-gray-200/80 hover:border-blue-400 shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden cursor-pointer group hover:-translate-y-0.5"
                     >
                       {/* Top colored accent line */}
                       <div className={`h-1.5 w-full bg-gradient-to-r ${theme.gradient}`} />
@@ -999,29 +1161,32 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                           {/* 1. LOGO & COLLEGE NAME (Fixed height matching logo so 1-line & 2-line titles align identically) */}
                           <div className="flex items-center gap-3 mb-3">
                             {/* School Logo */}
-                            <div className={`w-11 h-11 rounded-xl bg-gradient-to-tr ${theme.gradient} text-white flex items-center justify-center shadow-xs shrink-0`}>
+                            <div className={`w-11 h-11 rounded-xl bg-gradient-to-tr ${theme.gradient} text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform`}>
                               <SchoolIcon className="w-5 h-5 stroke-[2.2]" />
                             </div>
 
                             {/* College Name (Fixed height h-11 matching w-11 logo so 1-line & 2-line names align identically) */}
                             <div className="min-w-0 flex-1 h-11 flex flex-col justify-center">
-                              <h4 className="text-sm font-bold text-gray-900 leading-tight line-clamp-2" title={school.name}>
+                              <h4 className="text-sm font-bold text-gray-900 leading-tight line-clamp-2 group-hover:text-blue-700 transition-colors" title={school.name}>
                                 {school.name}
                               </h4>
                             </div>
                           </div>
 
-                          {/* SCHOOL COORDINATOR ROW WITH INLINE REMINDER (Aligned at the exact same baseline across all cards) */}
+                          {/* COLLEGE COORDINATOR ROW WITH INLINE REMINDER (Aligned at the exact same baseline across all cards) */}
                           <div className="flex items-center justify-between gap-2 mb-3.5 pt-2.5 border-t border-gray-100">
                             <p className="text-xs font-medium text-gray-600 truncate">
-                              School Coordinator: <strong className="text-gray-900 font-semibold">{school.coordinatorName}</strong>
+                              College Coordinator: <strong className="text-gray-900 font-semibold">{school.coordinatorName}</strong>
                             </p>
 
                             <button
                               type="button"
-                              onClick={() => handleSendSchoolCoordinatorReminder(school)}
-                              className="p-1 text-gray-400 hover:text-purple-700 hover:bg-purple-50 rounded-lg cursor-pointer transition-colors shrink-0"
-                              title={`Send IQAC reminder to School Coordinator (${school.coordinatorName})`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSendSchoolCoordinatorReminder(school);
+                              }}
+                              className="p-1 text-gray-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors shrink-0"
+                              title={`Send IQAC reminder to College Coordinator (${school.coordinatorName})`}
                             >
                               {remindersSent[school.id] ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -1032,7 +1197,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                           </div>
 
                           {/* 2. UNIFIED METRICS & READINESS PANEL */}
-                          <div className="bg-slate-50/80 rounded-xl p-3.5 border border-slate-200/70 space-y-2.5">
+                          <div className="bg-slate-50/80 rounded-xl p-3.5 border border-slate-200/70 space-y-2.5 group-hover:bg-slate-50 transition-colors">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-semibold text-gray-700">SSR Readiness</span>
                               <span className="font-black text-sm text-emerald-700">
@@ -1059,19 +1224,18 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                         </div>
 
                         {/* 3. OPEN DRAWER ACTION BUTTON */}
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSchoolForDrawer(school)}
-                          className="mt-4 w-full py-2.5 px-3 bg-white hover:bg-purple-50 text-gray-800 hover:text-purple-700 border border-gray-200 hover:border-purple-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs group"
+                        <div
+                          className="mt-4 w-full py-2.5 px-3 bg-white group-hover:bg-blue-50 text-gray-800 group-hover:text-blue-700 border border-gray-200 group-hover:border-blue-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs"
                         >
                           <span>View Details &amp; Criteria</span>
-                          <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition-transform text-gray-400 group-hover:text-purple-600" />
-                        </button>
+                          <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-1 transition-transform text-gray-400 group-hover:text-blue-600" />
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -1109,13 +1273,13 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                         </h2>
                         <div className="flex items-center gap-2 mt-1">
                           <p className="text-xs text-gray-600">
-                            School Coordinator: <strong className="text-sm font-bold text-gray-950">{selectedSchoolForDrawer.coordinatorName}</strong>
+                            College Coordinator: <strong className="text-sm font-bold text-gray-950">{selectedSchoolForDrawer.coordinatorName}</strong>
                           </p>
                           <button
                             type="button"
                             onClick={() => handleSendSchoolCoordinatorReminder(selectedSchoolForDrawer)}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white hover:bg-slate-50 text-gray-700 border border-gray-300 shadow-2xs transition-colors cursor-pointer shrink-0"
-                            title={`Send direct IQAC reminder to School Coordinator ${selectedSchoolForDrawer.coordinatorName}`}
+                            title={`Send direct IQAC reminder to College Coordinator ${selectedSchoolForDrawer.coordinatorName}`}
                           >
                             {remindersSent[selectedSchoolForDrawer.id] ? (
                               <>
@@ -1164,7 +1328,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                       type="button"
                       onClick={() => handleSendBatchReminders(selectedSchoolForDrawer)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-white hover:bg-slate-50 border border-gray-300 transition-colors shadow-2xs cursor-pointer shrink-0"
-                      title="Send IQAC reminder to all program coordinators in this school"
+                      title="Send IQAC reminder to all program coordinators in this college"
                     >
                       <Bell className="w-3.5 h-3.5 text-gray-500" />
                       <span>Remind All Programs</span>
@@ -1340,10 +1504,10 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                           setDeskMode('repository');
                           showToast(`Filtered repository to ${program.name}`);
                         }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900 py-1 rounded transition-colors cursor-pointer group shrink-0"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 py-1 rounded transition-colors cursor-pointer group shrink-0"
                         title="View evidence proofs for this program in the Master Repository"
                       >
-                        <FolderOpen className="w-3.5 h-3.5 text-purple-600" />
+                        <FolderOpen className="w-3.5 h-3.5 text-blue-600" />
                         <span>View Proofs ({programDocs.length})</span>
                         <ArrowRight className="w-3 h-3 transform group-hover:translate-x-0.5 transition-transform" />
                       </button>
@@ -1402,7 +1566,7 @@ export const UniversityCoordinatorDesk: React.FC<UniversityCoordinatorDeskProps>
                   value={reopenNote}
                   onChange={(e) => setReopenNote(e.target.value)}
                   placeholder="e.g. Please attach the university registrar notification along with the audited financial statement."
-                  className="w-full text-xs p-3 border border-gray-300 rounded-xl focus:ring-1 focus:ring-purple-500"
+                  className="w-full text-xs p-3 border border-gray-300 rounded-xl focus:ring-1 focus:ring-blue-500"
                 />
               </div>
             </div>

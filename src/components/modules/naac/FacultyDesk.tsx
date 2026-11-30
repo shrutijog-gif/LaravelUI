@@ -486,9 +486,6 @@ export const FacultyDesk: React.FC<FacultyDeskProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 rounded font-mono text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200">
-                AQAR {academicYear}
-              </span>
               <button
                 type="button"
                 onClick={() => {

@@ -55,6 +55,11 @@ import {
   saveNaacCycles
 } from '../../../data/naacDmsData';
 import { openFileInNewTab, generateCompiledNaacIndexPdfDataUrl } from '../../../utils/fileHelper';
+import {
+  getResolvedWorkflowForScope,
+  getStageApproversDisplay,
+  getWorkflowStepInfoForDocument,
+} from '../../../data/approvalWorkflowData';
 
 export interface NaacQuickUploadLandingProps {
   academicYear: string;
@@ -2929,7 +2934,7 @@ Respond in JSON ONLY:
             )}
             {levelBadgeText && (
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                role === 'university' ? 'bg-purple-100 text-purple-800 border-purple-200' :
+                role === 'university' ? 'bg-blue-100 text-blue-800 border-blue-200' :
                 role === 'school' ? 'bg-blue-100 text-blue-800 border-blue-200' :
                 'bg-emerald-100 text-emerald-800 border-emerald-200'
               }`}>
@@ -2940,15 +2945,6 @@ Respond in JSON ONLY:
         )}
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {topBarLeftSlot && (
-            <span className={`px-2.5 py-1 rounded font-mono text-xs font-semibold border ${
-              role === 'program' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-              role === 'university' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-              'bg-blue-50 text-blue-700 border-blue-200'
-            }`}>
-              AQAR {academicYear}
-            </span>
-          )}
         </div>
       </div>
 
@@ -5572,30 +5568,18 @@ Respond in JSON ONLY:
 
                                       {/* 4. Status: 4-Tier Workflow */}
                                       <td className="py-2 px-3 align-middle text-center whitespace-nowrap">
-                                        {doc.status === 'draft' || !doc.status ? (
-                                          <span 
-                                            className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                              doc.coordinatorReviewStatus === 'changes_requested'
-                                                ? 'text-amber-800 bg-amber-100/90 border border-amber-300'
-                                                : 'text-amber-700 bg-amber-50 border border-amber-200'
-                                            }`}
-                                            title={doc.coordinatorFeedback ? `Revision requested: "${doc.coordinatorFeedback}"` : 'Draft evidence'}
-                                          >
-                                            {doc.coordinatorReviewStatus === 'changes_requested' ? 'Changes Requested' : 'Draft'}
-                                          </span>
-                                        ) : doc.status === 'submitted_to_program' ? (
-                                          <span className="inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full" title="Submitted to Program Coordinator">
-                                            Submitted to Program Coordinator
-                                          </span>
-                                        ) : doc.status === 'submitted_to_school' ? (
-                                          <span className="inline-block text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full" title="Submitted to School Coordinator">
-                                            Submitted to School Coordinator
-                                          </span>
-                                        ) : (
-                                          <span className="inline-block text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full" title="Submitted to University Coordinator">
-                                            Submitted to University Coordinator
-                                          </span>
-                                        )}
+                                        {(() => {
+                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
+                                          const approverSummary = stepInfo.approvers?.summary || stepInfo.nextApprovers?.summary;
+                                          return (
+                                            <span 
+                                              className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${stepInfo.badgeClass}`}
+                                              title={approverSummary ? `Reviewer: ${approverSummary}` : stepInfo.badgeText}
+                                            >
+                                              {stepInfo.badgeText}
+                                            </span>
+                                          );
+                                        })()}
                                       </td>
 
                                       {/* 5. Action */}
@@ -5715,30 +5699,18 @@ Respond in JSON ONLY:
                                         )}
                                       </td>
                                       <td className="py-2 px-3 align-middle text-center whitespace-nowrap">
-                                        {doc.status === 'draft' || !doc.status ? (
-                                          <span 
-                                            className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                              doc.coordinatorReviewStatus === 'changes_requested'
-                                                ? 'text-amber-800 bg-amber-100/90 border border-amber-300'
-                                                : 'text-amber-700 bg-amber-50 border border-amber-200'
-                                            }`}
-                                            title={doc.coordinatorFeedback ? `Revision requested: "${doc.coordinatorFeedback}"` : 'Draft evidence'}
-                                          >
-                                            {doc.coordinatorReviewStatus === 'changes_requested' ? 'Changes Requested' : 'Draft'}
-                                          </span>
-                                        ) : doc.status === 'submitted_to_program' ? (
-                                          <span className="inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full" title="Submitted to Program Coordinator">
-                                            Submitted to Program Coordinator
-                                          </span>
-                                        ) : doc.status === 'submitted_to_school' ? (
-                                          <span className="inline-block text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full" title="Submitted to School Coordinator">
-                                            Submitted to School Coordinator
-                                          </span>
-                                        ) : (
-                                          <span className="inline-block text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full" title="Submitted to University Coordinator">
-                                            Submitted to University Coordinator
-                                          </span>
-                                        )}
+                                        {(() => {
+                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
+                                          const approverSummary = stepInfo.approvers?.summary || stepInfo.nextApprovers?.summary;
+                                          return (
+                                            <span 
+                                              className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${stepInfo.badgeClass}`}
+                                              title={approverSummary ? `Reviewer: ${approverSummary}` : stepInfo.badgeText}
+                                            >
+                                              {stepInfo.badgeText}
+                                            </span>
+                                          );
+                                        })()}
                                       </td>
                                       <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
                                         <div className="inline-flex items-center gap-1">
@@ -5794,8 +5766,13 @@ Respond in JSON ONLY:
                   >
                     <Send className="w-3.5 h-3.5 text-blue-200 shrink-0" />
                     <span>
-                      Submit to {submitTargetLabel}
-                      {selectedDocIds.length > 0 ? ` (${selectedDocIds.length})` : ''}
+                      {(() => {
+                        const activeWf = getResolvedWorkflowForScope('naac', 'sch-tech');
+                        const step1 = activeWf.stages[0];
+                        const step1Info = getStageApproversDisplay(step1);
+                        const targetName = (role === 'faculty' && step1) ? `${step1.roleLabel} (${step1Info.summary})` : submitTargetLabel;
+                        return `Submit to ${targetName}${selectedDocIds.length > 0 ? ` (${selectedDocIds.length})` : ''}`;
+                      })()}
                     </span>
                   </button>
 

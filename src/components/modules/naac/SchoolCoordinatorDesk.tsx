@@ -50,6 +50,10 @@ import {
 import { openFileInNewTab } from '../../../utils/fileHelper';
 import { NaacQuickUploadLanding } from './NaacQuickUploadLanding';
 import { Drawer } from '../../common/Drawer';
+import {
+  getResolvedWorkflowForScope,
+  getStageApproversDisplay,
+} from '../../../data/approvalWorkflowData';
 
 export interface SchoolProgramMeta {
   id: string;
@@ -211,7 +215,7 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
     const isCommon = doc.programId === 'school-common' || !doc.programId || doc.uploadedBy?.includes('School Coordinator');
     if (isCommon) {
       return {
-        color: 'bg-purple-500 ring-2 ring-purple-200',
+        color: 'bg-blue-500 ring-2 ring-blue-200',
         label: 'School Common Proof',
         shortName: 'School Common',
         emoji: '🟣'
@@ -582,10 +586,6 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
               </span>
             </button>
           </div>
-
-          <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded font-mono text-xs font-semibold border border-blue-200">
-            AQAR {academicYear}
-          </span>
         </div>
       )}
 
@@ -761,8 +761,8 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                       <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-2 ring-indigo-200 shrink-0"></span>
                       <span>M.Tech AI-ML</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 hover:text-purple-600 transition-colors cursor-default" title="School Common Proofs (All Programs)">
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-500 ring-2 ring-purple-200 shrink-0"></span>
+                    <span className="inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-default" title="School Common Proofs (All Programs)">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-blue-200 shrink-0"></span>
                       <span>School Common</span>
                     </span>
                   </div>
@@ -1041,7 +1041,7 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                                               Submitted
                                             </span>
                                           ) : doc.status === 'university_verified' ? (
-                                            <span className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.2 rounded-full font-bold shrink-0 whitespace-nowrap" title="Verified by Central IQAC">
+                                            <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded-full font-bold shrink-0 whitespace-nowrap" title="Verified by Central IQAC">
                                               Verified
                                             </span>
                                           ) : null}
@@ -1199,8 +1199,8 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                       <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-2 ring-indigo-200 shrink-0"></span>
                       <span>M.Tech AI-ML</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 hover:text-purple-600 transition-colors cursor-default" title="School Common Proofs (All Programs)">
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-500 ring-2 ring-purple-200 shrink-0"></span>
+                    <span className="inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-default" title="School Common Proofs (All Programs)">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-blue-200 shrink-0"></span>
                       <span>School Common</span>
                     </span>
                   </div>
@@ -1412,7 +1412,7 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                   <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                     2 Contributing
                   </span>
-                  <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                     1 Common
                   </span>
                 </div>
@@ -1794,8 +1794,8 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                                   <span>Approved</span>
                                 </span>
                               ) : doc.status === 'university_verified' ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-                                  <Lock className="w-3 h-3 text-purple-600" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                                  <Lock className="w-3 h-3 text-blue-600" />
                                   <span>Verified</span>
                                 </span>
                               ) : (
@@ -2141,12 +2141,12 @@ export const SchoolCoordinatorDesk: React.FC<SchoolCoordinatorDeskProps> = ({
                               Approved into School Repo
                             </span>
                           ) : doc.status === 'university_verified' ? (
-                            <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                               University Verified
                             </span>
                           ) : (
-                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                              Pending Review
+                            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                              Pending Step 2 Approval
                             </span>
                           )}
                         </div>

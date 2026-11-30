@@ -16,7 +16,8 @@ import {
   Send,
   AlertCircle,
   CheckCircle2,
-  BookOpen
+  BookOpen,
+  Workflow
 } from 'lucide-react';
 import { MenuItem } from '../../types/navigation';
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
@@ -100,8 +101,18 @@ export const universityCoordinatorMenuItems: MenuItem[] = [
   },
   {
     id: 'univ-heatmap',
-    label: '5-School Completeness',
+    label: '5 Constituent Colleges',
     icon: 'layers',
+  },
+  {
+    id: 'approval-flow',
+    label: 'Approver Flow',
+    icon: 'workflow',
+  },
+  {
+    id: 'univ-drop',
+    label: 'Quick Proof Drop',
+    icon: 'circle',
   },
   {
     id: 'univ-dossier',
@@ -120,6 +131,11 @@ export const superadminMenuItems: MenuItem[] = [
     id: 'platform-overview',
     label: 'Platform Dashboard',
     icon: 'home',
+  },
+  {
+    id: 'approval-flow',
+    label: 'Approver Flow',
+    icon: 'workflow',
   },
   {
     id: 'module-studio',
@@ -202,6 +218,11 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       id: 'dashboard',
       label: 'Dashboard',
       icon: 'home',
+    },
+    {
+      id: 'approval-flow',
+      label: 'Approver Flow',
+      icon: 'workflow',
     },
     {
       id: 'naac-dms',
@@ -414,20 +435,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return item;
   });
 
-  const sidebarBg = isNaacFaculty || isNaacProgram || isNaacSchool || isNaacUniversity || isSuperAdmin
-    ? 'bg-[#0f172a] border-r border-slate-800 text-white'
-    : 'bg-[#1d4ed8] text-white';
+  const sidebarBg = 'bg-[#1d4ed8] text-white';
 
   const getActiveItemBg = (isActive: boolean) => {
-    if (isNaacFaculty || isNaacProgram || isNaacSchool || isNaacUniversity) {
-      if (!isActive) return 'text-slate-300 hover:text-white hover:bg-slate-800/80 font-medium';
-      if (isNaacFaculty) return 'bg-amber-600 text-white font-bold shadow-xs';
-      if (isNaacUniversity) return 'bg-purple-600 text-white font-bold shadow-xs';
-      if (isNaacSchool) return 'bg-blue-600 text-white font-bold shadow-xs';
-      return 'bg-emerald-600 text-white font-bold shadow-xs';
-    }
-    if (!isActive) return 'text-white/90 hover:bg-white/10';
-    return 'bg-[#2563eb] text-white shadow-xs font-semibold';
+    if (!isActive) return 'text-white/80 hover:text-white hover:bg-white/10 font-medium';
+    return 'bg-[#2563eb] text-white shadow-xs font-bold ring-1 ring-white/20';
   };
 
   const toggleSubmenu = (id: string) => {
@@ -470,7 +482,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {isNaacProgram ? '📋' : isNaacSchool ? '🏫' : isNaacUniversity ? '🏛️' : isSuperAdmin ? '⚡' : '🏛️'}
           </div>
           <span className="font-bold text-sm text-white truncate">
-            {isNaacProgram ? 'Program Coordinator' : isNaacSchool ? 'School Coordinator' : isNaacUniversity ? 'University IQAC' : isSuperAdmin ? 'WhiteCode Master Console' : currentTenant.name}
+            {isNaacProgram ? 'Program Coordinator' : isNaacSchool ? 'College Dean' : isNaacUniversity ? 'University IQAC' : isSuperAdmin ? 'WhiteCode Master Console' : currentTenant.name}
           </span>
         </div>
         <button 
@@ -486,12 +498,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Role-Specific Institutional Badge Header in Sidebar */}
       {isNaacFaculty && (
         <div className="p-3.5 pb-0 shrink-0">
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-lg bg-slate-700 text-amber-400 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-600">
+          <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-blue-400/30">
               🎓
             </div>
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+              <span className="block text-[10px] font-bold uppercase text-blue-200 tracking-wider">
                 Faculty Member
               </span>
               <span className="block text-xs font-bold text-white truncate">
@@ -504,12 +516,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {isNaacProgram && (
         <div className="p-3.5 pb-0 shrink-0">
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-lg bg-slate-700 text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-600">
+          <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-blue-400/30">
               📋
             </div>
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+              <span className="block text-[10px] font-bold uppercase text-blue-200 tracking-wider">
                 Program Coordinator
               </span>
               <span className="block text-xs font-bold text-white truncate">
@@ -522,16 +534,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {isNaacSchool && (
         <div className="p-3.5 pb-0 shrink-0">
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-lg bg-slate-700 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-600">
+          <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-blue-400/30">
               🏫
             </div>
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                School Coordinator
+              <span className="block text-[10px] font-bold uppercase text-blue-200 tracking-wider">
+                College Dean
               </span>
               <span className="block text-xs font-bold text-white truncate">
-                School of Technology
+                College of Technology
               </span>
             </div>
           </div>
@@ -540,12 +552,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {isNaacUniversity && (
         <div className="p-3.5 pb-0 shrink-0">
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-lg bg-slate-700 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-600">
+          <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-blue-400/30">
               🏛️
             </div>
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+              <span className="block text-[10px] font-bold uppercase text-blue-200 tracking-wider">
                 University IQAC
               </span>
               <span className="block text-xs font-bold text-white truncate">
@@ -569,15 +581,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className={`w-full text-xs rounded-lg pl-3 pr-8 py-2 border transition-colors ${
-              isNaacProgram || isNaacSchool || isNaacUniversity || isSuperAdmin
-                ? `bg-slate-800/80 text-white placeholder-slate-400 border-slate-700 focus:outline-none focus:ring-1 ${
-                    isNaacUniversity ? 'focus:ring-purple-500' : isNaacSchool ? 'focus:ring-blue-500' : 'focus:ring-emerald-500'
-                  }`
-                : 'bg-white/15 text-white placeholder-white/60 border-white/10 focus:outline-none focus:ring-2 focus:ring-white/30'
-            }`}
+            className="w-full text-xs rounded-lg pl-3 pr-8 py-2 bg-white/15 text-white placeholder-white/60 border border-white/20 focus:outline-none focus:ring-2 focus:ring-white/30"
           />
-          <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-slate-400" />
+          <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-white/50" />
         </div>
       </div>
 
@@ -621,6 +627,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {item.icon === 'code' && <Code2 className="w-4 h-4 shrink-0" />}
                   {item.icon === 'circle' && <Circle className="w-4 h-4 stroke-[2] shrink-0" />}
                   {item.icon === 'layers' && <Layers className="w-4 h-4 shrink-0" />}
+                  {item.icon === 'workflow' && <Workflow className="w-4 h-4 shrink-0" />}
                   {item.icon === 'briefcase' && <Briefcase className="w-4 h-4 shrink-0" />}
                   <span className="truncate">{item.label}</span>
                 </div>

@@ -181,8 +181,8 @@ export const CSE_DEPARTMENT_FACULTY: DepartmentFaculty[] = [
 export const ITM_SCHOOLS: NaacSchool[] = [
   {
     id: 'sch-tech',
-    name: 'School of Technology & Computer Engineering',
-    shortCode: 'SOT',
+    name: 'College of Technology & Engineering',
+    shortCode: 'COE',
     deanName: 'Dr. Alok Nath',
     coordinatorName: 'Dr. Rajesh Sharma',
     programs: [
@@ -194,8 +194,8 @@ export const ITM_SCHOOLS: NaacSchool[] = [
   },
   {
     id: 'sch-mgmt',
-    name: 'School of Management & Business Studies',
-    shortCode: 'SOM',
+    name: 'College of Management & Commerce',
+    shortCode: 'COM',
     deanName: 'Dr. Priya Singhania',
     coordinatorName: 'Dr. Manisha Patil',
     programs: [
@@ -207,8 +207,8 @@ export const ITM_SCHOOLS: NaacSchool[] = [
   },
   {
     id: 'sch-design',
-    name: 'School of Design, Media & Visual Arts',
-    shortCode: 'SOD',
+    name: 'College of Design & Media Arts',
+    shortCode: 'COD',
     deanName: 'Prof. Sudhir Menon',
     coordinatorName: 'Prof. Ananya Sen',
     programs: [
@@ -219,8 +219,8 @@ export const ITM_SCHOOLS: NaacSchool[] = [
   },
   {
     id: 'sch-health',
-    name: 'School of Health & Life Sciences',
-    shortCode: 'SOHS',
+    name: 'College of Pharmacy & Life Sciences',
+    shortCode: 'COPS',
     deanName: 'Dr. V. K. Ramaswamy',
     coordinatorName: 'Dr. Sunita Deshmukh',
     programs: [
@@ -231,8 +231,8 @@ export const ITM_SCHOOLS: NaacSchool[] = [
   },
   {
     id: 'sch-hospitality',
-    name: 'School of Hospitality & Culinary Arts',
-    shortCode: 'SOHA',
+    name: 'College of Hospitality & Culinary Studies',
+    shortCode: 'COH',
     deanName: 'Chef Martin Fernandez',
     coordinatorName: 'Prof. Rajiv Kapoor',
     programs: [

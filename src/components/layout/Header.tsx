@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, Globe, Building2, ChevronDown, ShieldCheck, Layers, FileText, Wrench, FileSpreadsheet, LogOut, User, RotateCcw } from 'lucide-react';
+import { Menu, Globe, Building2, ChevronDown, ShieldCheck, Layers, FileText, Wrench, FileSpreadsheet, LogOut, User, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { collegeTenantsList, getActiveTenant, setActiveTenantId, CollegeTenant } from '../../data/tenantData';
 import { logout, getStoredAuthUser } from '../../services/authService';
 import { 
@@ -12,6 +12,7 @@ import {
   getActiveNaacRole,
   setActiveNaacRole
 } from '../../data/naacDmsData';
+import { DemoSettingsDrawer } from './DemoSettingsDrawer';
 
 interface HeaderProps {
   toggleSidebar: () => void;
@@ -40,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
   const [activeSimRole, setActiveSimRole] = useState<NaacSimRole>(() => getActiveNaacRole());
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isDemoDrawerOpen, setIsDemoDrawerOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const currentUser = getStoredAuthUser();
   const isSuperadmin = portalRole === 'superadmin';
@@ -110,220 +112,57 @@ export const Header: React.FC<HeaderProps> = ({
           <Menu className="w-5 h-5" />
         </button>
 
-        {/* Dynamic Logo with Tooltip */}
+        {/* Dynamic Logo & Title */}
         <div 
-          className="cursor-default group flex items-center"
-          title={isNaacPortal ? 'ITM Skills University — NAAC Portal' : isSuperadmin ? 'WhiteCode Master Console' : `${currentTenant.name} — ${currentTenant.subtitle}`}
+          className="cursor-default group flex items-center gap-2 sm:gap-2.5"
+          title={`${currentTenant.name} — ${currentTenant.subtitle}`}
         >
-          {isNaacPortal ? (
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0f172a] text-emerald-400 flex items-center justify-center font-black text-xs sm:text-sm shadow-md border border-slate-700 shrink-0 group-hover:scale-105 transition-transform">
-                🏛️
+          <div 
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center p-1 bg-white shadow-xs transition-all shrink-0 group-hover:scale-105"
+            style={{ borderColor: `${currentTenant.primaryColor}40` }}
+          >
+            {(currentTenant.logoType === 'elite-crest' || currentTenant.logoType === 'lady-irwin') && (
+              <div className="w-7 h-7 rounded-full bg-[#0f2748] text-amber-300 flex items-center justify-center font-black text-xs shadow-xs">
+                🎓
               </div>
-              <div className="hidden sm:block text-left">
-                <span className="block text-xs font-black text-gray-900 leading-tight">
-                  ITM Skills University
-                </span>
-                <span className="block text-[10px] font-semibold text-emerald-700">
-                  NAAC Accreditation DMS
-                </span>
+            )}
+
+            {(currentTenant.logoType === 'elite-tech' || currentTenant.logoType === 'university-crest') && (
+              <div className="w-7 h-7 rounded-full bg-slate-900 text-cyan-300 flex items-center justify-center font-bold text-xs">
+                ⚡
               </div>
-            </div>
-          ) : isSuperadmin ? (
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-gray-900 via-indigo-950 to-slate-900 text-amber-400 flex items-center justify-center font-black text-xs sm:text-sm shadow-md border border-amber-500/30 shrink-0 group-hover:scale-105 transition-transform">
-              CMS
-            </div>
-          ) : (
-            <div 
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center p-1 bg-white shadow-xs transition-all shrink-0 group-hover:scale-105"
-              style={{ borderColor: `${currentTenant.primaryColor}40` }}
-            >
-              {(currentTenant.logoType === 'elite-crest' || currentTenant.logoType === 'lady-irwin') && (
-                <div className="w-7 h-7 rounded-full bg-[#0f2748] text-amber-300 flex items-center justify-center font-black text-xs shadow-xs">
-                  🎓
-                </div>
-              )}
+            )}
 
-              {(currentTenant.logoType === 'elite-tech' || currentTenant.logoType === 'university-crest') && (
-                <div className="w-7 h-7 rounded-full bg-slate-900 text-cyan-300 flex items-center justify-center font-bold text-xs">
-                  ⚡
-                </div>
-              )}
+            {(currentTenant.logoType === 'elite-agri' || currentTenant.logoType === 'kvk-leaf') && (
+              <div className="w-7 h-7 rounded-full bg-emerald-800 text-emerald-200 flex items-center justify-center font-bold text-xs">
+                🌿
+              </div>
+            )}
+          </div>
 
-              {(currentTenant.logoType === 'elite-agri' || currentTenant.logoType === 'kvk-leaf') && (
-                <div className="w-7 h-7 rounded-full bg-emerald-800 text-emerald-200 flex items-center justify-center font-bold text-xs">
-                  🌿
-                </div>
-              )}
-            </div>
-          )}
+          <div className="hidden sm:block text-left max-w-[200px] md:max-w-[300px] lg:max-w-[420px]">
+            <span className="block text-xs font-black text-gray-900 leading-tight truncate">
+              {currentTenant.name}
+            </span>
+            <span className="block text-[10px] font-semibold text-gray-500 truncate">
+              {currentTenant.subtitle}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Center Portal Switcher / Coordinator Role Selector */}
-      {isNaacPortal ? (
-        <div className="flex items-center gap-2">
-          {/* Coordinator / Faculty Role Selector Dropdown */}
-          <div className="flex items-center gap-2 bg-slate-50 hover:bg-slate-100/90 px-3 py-1.5 rounded-xl border border-slate-300 shadow-2xs transition-all">
-            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-              isNaacFaculty ? 'bg-amber-500 ring-2 ring-amber-200' :
-              isNaacProgram ? 'bg-emerald-500 ring-2 ring-emerald-200' : 
-              isNaacUniversity ? 'bg-purple-600 ring-2 ring-purple-200' : 
-              'bg-blue-600 ring-2 ring-blue-200'
-            }`} />
-            <select
-              value={isNaacFaculty ? 'naac-faculty' : isNaacProgram ? 'naac-program' : isNaacUniversity ? 'naac-university' : 'naac-school'}
-              onChange={(e) => {
-                const targetRole = e.target.value;
-                localStorage.setItem('college_cms_portal_type', targetRole);
-                if (targetRole === 'naac-faculty') {
-                  if (onSelectModule) onSelectModule('naac-faculty', 'Faculty Desk');
-                } else if (targetRole === 'naac-program') {
-                  if (onSelectModule) onSelectModule('naac-aqar', 'Program Coordinator');
-                } else if (targetRole === 'naac-school') {
-                  if (onSelectModule) onSelectModule('naac-school', 'School Coordinator');
-                } else if (targetRole === 'naac-university') {
-                  if (onSelectModule) onSelectModule('naac-university', 'University Coordinator');
-                }
-                window.location.reload();
-              }}
-              className="bg-transparent text-xs font-black text-[#0f2748] border-none outline-none cursor-pointer pr-1 focus:ring-0"
-              title="Switch NAAC Role"
-            >
-              <option value="naac-faculty">🟡 Faculty Member (CSE Dept)</option>
-              <option value="naac-program">🟢 Program Coordinator (CSE HOD)</option>
-              <option value="naac-school">🔵 School Coordinator (Technology Dean)</option>
-              <option value="naac-university">🟣 University Coordinator (Central IQAC)</option>
-            </select>
-          </div>
-
-          <div className="hidden lg:flex items-center px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-gray-700 shadow-2xs">
-            <span>
-              {isNaacFaculty ? 'Dr. Ramesh Gupta (Associate Professor, CSE)' :
-               isNaacProgram ? 'Prof. Anita Verma (Program Coordinator, CSE)' :
-               isNaacUniversity ? 'Dr. Vikram Malhotra (Central IQAC)' :
-               'Dr. Rajesh Sharma (School Dean, Technology)'}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="hidden md:flex items-center gap-2">
-          {/* Institution Hierarchy Mode Selector */}
-          <div className="flex items-center gap-1.5 bg-blue-50/80 border border-blue-200/80 px-2.5 py-1 rounded-xl shadow-2xs">
-            <Building2 className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-            <div className="flex flex-col text-left">
-              <span className="text-[9px] uppercase tracking-wider font-extrabold text-blue-600 leading-none">
-                Hierarchy
-              </span>
-              <select
-                value={hierarchyMode}
-                onChange={(e) =>
-                  setTenantHierarchyMode(currentTenant.id, e.target.value as NaacHierarchyMode)
-                }
-                className="bg-transparent text-xs font-bold text-gray-900 outline-none border-none cursor-pointer pr-1 leading-tight"
-                title="Change Institution Hierarchy Structure"
-              >
-                <option value="university_schools">University - College - Program</option>
-                <option value="college_departments">College - Program</option>
-                <option value="direct_iqac">College</option>
-              </select>
-            </div>
-          </div>
-
-          {/* View As Role Dropdown in Topbar */}
-          <div className="flex items-center gap-1.5 bg-gray-50 hover:bg-gray-100/90 border border-gray-200 px-2.5 py-1 rounded-xl shadow-2xs">
-            <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-            <div className="flex flex-col text-left">
-              <span className="text-[9px] uppercase tracking-wider font-extrabold text-gray-500 leading-none">
-                View As Role
-              </span>
-              <select
-                value={activeSimRole}
-                onChange={(e) => setActiveNaacRole(e.target.value as NaacSimRole)}
-                className="bg-transparent text-xs font-bold text-gray-900 outline-none border-none cursor-pointer pr-1 leading-tight"
-                title="Switch Simulated NAAC Role"
-              >
-                {HIERARCHY_CONFIGS[hierarchyMode].roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Right Action Icons & Profile */}
       <div className="flex items-center gap-2 sm:gap-3 text-gray-600 shrink-0">
-        {/* Scope / Unit Badge */}
-        {isNaacProgram ? (
-          <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-950 px-2.5 sm:px-3 py-1 rounded-lg shadow-2xs">
-            <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-            <div className="flex flex-col text-left">
-              <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-emerald-600 leading-none">
-                Department
-              </span>
-              <span className="text-xs font-black text-emerald-950 truncate">
-                B.Tech CSE
-              </span>
-            </div>
-          </div>
-        ) : isNaacSchool ? (
-          <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-950 px-2.5 sm:px-3 py-1 rounded-lg shadow-2xs">
-            <Building2 className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-            <div className="flex flex-col text-left">
-              <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-blue-600 leading-none">
-                School
-              </span>
-              <span className="text-xs font-black text-blue-950 truncate">
-                School of Technology
-              </span>
-            </div>
-          </div>
-        ) : isNaacUniversity || isNaacPortal ? (
-          <div className="flex items-center gap-1.5 bg-purple-50 border border-purple-200/80 text-purple-900 px-2.5 sm:px-3 py-1 rounded-lg shadow-2xs">
-            <Building2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-            <div className="flex flex-col text-left">
-              <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-purple-500 leading-none">
-                Scope
-              </span>
-              <span className="text-xs font-black text-purple-900 truncate">
-                5 Schools • 18 Programs
-              </span>
-            </div>
-          </div>
-        ) : isSuperadmin ? (
-          <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-800 px-2.5 py-1 rounded-lg shadow-2xs">
-            <span className="text-[10px] font-black uppercase tracking-wider text-amber-700">
-              Scope:
-            </span>
-            <span className="text-xs font-black text-amber-900 flex items-center gap-1">
-              🌐 All Colleges
-            </span>
-          </div>
-        ) : (
-          <div className="relative flex items-center gap-1.5 bg-gray-50 border border-gray-200 hover:border-blue-400 px-2 sm:px-3 py-1 rounded-lg transition-all shadow-2xs max-w-[130px] sm:max-w-[200px]">
-            <Building2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <div className="flex flex-col text-left min-w-0">
-              <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-gray-400 leading-none">
-                College Tenant
-              </span>
-              <select
-                value={currentTenant.id}
-                onChange={handleSelectTenant}
-                className="bg-transparent text-xs font-extrabold text-gray-800 cursor-pointer outline-none border-none p-0 pr-3 sm:pr-4 focus:ring-0 truncate w-full"
-              >
-                {collegeTenantsList.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <ChevronDown className="w-3 h-3 text-gray-400 absolute right-1.5 sm:right-2 top-2.5 sm:top-3 pointer-events-none" />
-          </div>
-        )}
+        {/* Modern Demo Settings Button */}
+        <button
+          type="button"
+          onClick={() => setIsDemoDrawerOpen(true)}
+          className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-bold text-xs shadow-xs hover:shadow-md transition-all cursor-pointer ring-2 ring-blue-500/20 active:scale-95"
+          title="Open Demo Setup & Customizer Drawer"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-blue-200" />
+          <span>Demo Settings</span>
+        </button>
 
         {/* Reset Demo Button */}
         <button 
@@ -450,6 +289,17 @@ export const Header: React.FC<HeaderProps> = ({
           <span>{resetToast}</span>
         </div>
       )}
+
+      {/* Demo Setup & Settings Right Drawer */}
+      <DemoSettingsDrawer
+        isOpen={isDemoDrawerOpen}
+        onClose={() => setIsDemoDrawerOpen(false)}
+        onVisitWebsite={onToggleViewMode}
+        onShowToast={(msg) => {
+          setResetToast(msg);
+          setTimeout(() => setResetToast(null), 3500);
+        }}
+      />
     </header>
   );
 };

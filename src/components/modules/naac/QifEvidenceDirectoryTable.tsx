@@ -31,6 +31,7 @@ import {
   SAMPLE_PDF_URL
 } from '../../../data/naacDmsData';
 import { openFileInNewTab, generateCompiledNaacIndexPdfDataUrl } from '../../../utils/fileHelper';
+import { getWorkflowStepInfoForDocument } from '../../../data/approvalWorkflowData';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -1193,7 +1194,20 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                   </div>
 
                                                   {/* Right Side: Uploader, Date & Actions */}
-                                                  <div className="flex items-center gap-4 shrink-0">
+                                                  <div className="flex items-center gap-3 shrink-0">
+                                                    {/* Dynamic Workflow Status Badge */}
+                                                    {(() => {
+                                                      const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
+                                                      return (
+                                                        <span
+                                                          className={`hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stepInfo.badgeClass}`}
+                                                          title={stepInfo.approvers?.summary ? `Reviewer: ${stepInfo.approvers.summary}` : stepInfo.badgeText}
+                                                        >
+                                                          <span>{stepInfo.badgeText}</span>
+                                                        </span>
+                                                      );
+                                                    })()}
+
                                                     <div className="hidden md:flex items-center gap-2 text-[11px] text-gray-500">
                                                       <span className="truncate max-w-[140px]">
                                                         {doc.uploadedBy || 'Faculty / IQAC'}

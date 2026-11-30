@@ -384,7 +384,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
             onClick={() => setActiveTab('university')}
             className={`flex items-center gap-2.5 p-3 rounded-xl transition-all text-left cursor-pointer ${
               activeTab === 'university'
-                ? 'bg-purple-700 text-white shadow-sm ring-2 ring-purple-600'
+                ? 'bg-blue-700 text-white shadow-sm ring-2 ring-blue-600'
                 : 'bg-gray-50/80 hover:bg-gray-100 text-gray-700'
             }`}
           >
@@ -395,7 +395,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
             </div>
             <div className="min-w-0">
               <span className="block text-xs font-bold truncate">3. Master Dossier</span>
-              <span className={`block text-[10px] truncate ${activeTab === 'university' ? 'text-purple-100' : 'text-gray-400'}`}>
+              <span className={`block text-[10px] truncate ${activeTab === 'university' ? 'text-blue-100' : 'text-gray-400'}`}>
                 Tier 3 SSR Archive
               </span>
             </div>
@@ -529,13 +529,13 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
               </div>
 
               {/* Card 3 */}
-              <div className="bg-gradient-to-br from-purple-50/80 to-white rounded-2xl p-5 border border-purple-200/80 flex flex-col justify-between hover:shadow-md transition-all">
+              <div className="bg-gradient-to-br from-blue-50/80 to-white rounded-2xl p-5 border border-blue-200/80 flex flex-col justify-between hover:shadow-md transition-all">
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="w-8 h-8 rounded-xl bg-purple-700 text-white flex items-center justify-center font-black text-xs">
+                    <span className="w-8 h-8 rounded-xl bg-blue-700 text-white flex items-center justify-center font-black text-xs">
                       3
                     </span>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-purple-100 text-purple-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-800">
                       Master IQAC
                     </span>
                   </div>
@@ -549,7 +549,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('university')}
-                  className="w-full py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="w-full py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                 >
                   <span>Open Master SSR Dossier</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -634,7 +634,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
             <div className="p-5 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-gray-900">
-                  Constituent Schools Institutional Scorecard
+                  Constituent Colleges Institutional Scorecard
                 </h3>
                 <p className="text-xs text-gray-500">
                   Quality status, departmental progress, and coordinator contacts for ITM Skills University.
@@ -1127,11 +1127,11 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
           {/* University Context Card */}
           <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-700 border border-purple-100 flex items-center justify-center font-bold text-base shrink-0">
+              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center font-bold text-base shrink-0">
                 🏛️
               </div>
               <div>
-                <span className="text-[10px] font-extrabold uppercase text-purple-700 tracking-wider">
+                <span className="text-[10px] font-extrabold uppercase text-blue-700 tracking-wider">
                   Logged In As University IQAC Coordinator
                 </span>
                 <h3 className="text-base font-bold text-gray-900">
@@ -1149,7 +1149,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                 setShowExportSuccess(true);
                 setTimeout(() => setShowExportSuccess(false), 3000);
               }}
-              className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-purple-700/20 transition-all cursor-pointer"
+              className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-700/20 transition-all cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-amber-300" />
               <span>Export NAAC SSR Master Dossier</span>
@@ -1166,7 +1166,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
           {/* 5-School Completeness Matrix */}
           <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-5">
             <h3 className="text-sm font-bold text-gray-900 mb-1">
-              5-School NAAC Completeness Heatmap
+              5-College NAAC Completeness Heatmap
             </h3>
             <p className="text-xs text-gray-500 mb-4">
               Real-time submission and verification status across all 5 constituent schools.
@@ -1195,11 +1195,11 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                     <div className="mt-4 pt-3 border-t border-gray-200/80">
                       <div className="flex items-center justify-between text-xs mb-1 font-semibold">
                         <span className="text-gray-600">Verification</span>
-                        <span className="text-purple-700">{progressPct}%</span>
+                        <span className="text-blue-700">{progressPct}%</span>
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
                         <div 
-                          className="bg-purple-600 h-1.5 rounded-full transition-all duration-300" 
+                          className="bg-blue-600 h-1.5 rounded-full transition-all duration-300" 
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
@@ -1263,7 +1263,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-xs">
                   {univDocuments.map(doc => (
-                    <tr key={doc.id} className="hover:bg-purple-50/30 transition-colors">
+                    <tr key={doc.id} className="hover:bg-blue-50/30 transition-colors">
                       <td className="py-4 px-4 sm:px-6">
                         <span className="font-bold text-gray-900 text-sm block">
                           {doc.title}
@@ -1284,7 +1284,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                         <span className="text-[11px] text-gray-500">{doc.programName}</span>
                       </td>
 
-                      <td className="py-4 px-4 font-mono font-bold text-purple-700">
+                      <td className="py-4 px-4 font-mono font-bold text-blue-700">
                         {doc.metricCode} ({doc.criterionCode})
                       </td>
 
@@ -1297,7 +1297,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={() => verifyUniversityDocument(doc.id, true, 'Verified and locked for NAAC SSR Archive.', 'Dr. Vikram Malhotra')}
-                            className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer"
+                            className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" /> Lock & Verify
                           </button>
@@ -1471,7 +1471,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
                                 m.metricType === 'QnM'
                                   ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                  : 'bg-purple-50 text-purple-700 border border-purple-200'
+                                  : 'bg-blue-50 text-blue-700 border border-blue-200'
                               }`}>
                                 {m.metricType === 'QnM' ? 'Quantitative (QnM)' : 'Qualitative (QlM)'}
                               </span>
@@ -1594,7 +1594,7 @@ export const NaacDmsWorkspace: React.FC<NaacDmsWorkspaceProps> = ({
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-white">
-                5 Constituent Schools & 18 Academic Programs
+                5 Constituent Colleges & 18 Academic Programs
               </h2>
               <p className="text-xs text-gray-300 max-w-2xl leading-relaxed">
                 Autonomous and deemed multi-faculty collegiate structure participating in NAAC Accreditation Cycle 1.

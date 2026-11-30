@@ -61,6 +61,10 @@ import { openFileInNewTab } from '../../../utils/fileHelper';
 import { Drawer } from '../../common/Drawer';
 import { getStoredAuthUser } from '../../../services/authService';
 import { NaacQuickUploadLanding } from './NaacQuickUploadLanding';
+import {
+  getResolvedWorkflowForScope,
+  getStageApproversDisplay,
+} from '../../../data/approvalWorkflowData';
 
 // NAAC Key Indicator Mapping
 interface KeyIndicatorDef {
@@ -774,10 +778,10 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                 <p className="text-xl font-bold text-blue-900">92.4% Attainment</p>
                 <span className="text-[11px] text-blue-700">Verified across all 7 criteria</span>
               </div>
-              <div className="p-4 rounded-lg bg-purple-50/60 border border-purple-200 space-y-1">
+              <div className="p-4 rounded-lg bg-blue-50/60 border border-blue-200 space-y-1">
                 <span className="text-gray-500 font-medium">Qualitative Metrics (QlM)</span>
-                <p className="text-xl font-bold text-purple-900">38/38 Drafted</p>
-                <span className="text-[11px] text-purple-700">AI Qualitative Narratives ready</span>
+                <p className="text-xl font-bold text-blue-900">38/38 Drafted</p>
+                <span className="text-[11px] text-blue-700">AI Qualitative Narratives ready</span>
               </div>
               <div className="p-4 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-1">
                 <span className="text-gray-500 font-medium">Peer Team Readiness</span>
@@ -1696,7 +1700,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                                                           </span>
                                                         )}
                                                         {(doc.status === 'submitted_to_university' || doc.status === 'approved_by_school' || doc.status === 'university_verified') && (
-                                                          <span className="px-1.5 py-0.2 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[10px] font-semibold shrink-0" title="Submitted to University Coordinator">
+                                                          <span className="px-1.5 py-0.2 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-semibold shrink-0" title="Submitted to University Coordinator">
                                                             Submitted to University Coordinator
                                                           </span>
                                                         )}
@@ -2129,8 +2133,9 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                                         <span>Revision Requested</span>
                                       </span>
                                     ) : (
-                                      <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2.5 py-1 rounded border border-gray-200">
-                                        Pending Review
+                                      <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded border border-blue-200 inline-flex items-center gap-1">
+                                        <Clock className="w-3 h-3 text-blue-500" />
+                                        <span>Pending Step 1 Review</span>
                                       </span>
                                     )}
                                   </td>
@@ -2438,7 +2443,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAiModal(true)}
-                      className="px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-xs rounded shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                      className="px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs rounded shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-all"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                       <span>AI Compliance Audit & SSR Drafter</span>
@@ -3038,19 +3043,33 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
           </div>
 
           {/* Intimating Approver Card */}
-          <div className="p-4 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
-            <div className="flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-blue-700 shrink-0" />
-              <span className="font-bold text-blue-900 text-xs">Assigned Reviewer</span>
-            </div>
-            <div className="pl-6 space-y-1">
-              <p className="font-bold text-gray-900 text-xs">Dr. Rajesh Sharma</p>
-              <p className="text-[11px] text-gray-600">School Coordinator / Dean (School of Tech & Comp. Eng.)</p>
-              <p className="text-[11px] text-blue-800 pt-1 leading-relaxed">
-                Submitting will notify Dr. Rajesh Sharma that B.Tech CSE documents are ready for school-level verification.
-              </p>
-            </div>
-          </div>
+          {(() => {
+            const activeWf = getResolvedWorkflowForScope('naac', 'sch-tech');
+            const nextStage = activeWf.stages[1] || activeWf.stages[0];
+            const nextApprover = getStageApproversDisplay(nextStage);
+            return (
+              <div className="p-4 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-blue-700 shrink-0" />
+                    <span className="font-bold text-blue-900 text-xs">
+                      Assigned Reviewer ({nextStage?.title || 'Step 2 Approval'})
+                    </span>
+                  </div>
+                  <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-full">
+                    {activeWf.workflowTitle || 'Standard Approval Flow'}
+                  </span>
+                </div>
+                <div className="pl-6 space-y-1">
+                  <p className="font-bold text-gray-900 text-xs">{nextApprover.summary}</p>
+                  <p className="text-[11px] text-gray-600">{nextStage?.roleLabel || 'School Coordinator / Dean'}</p>
+                  <p className="text-[11px] text-blue-800 pt-1 leading-relaxed">
+                    Submitting will intimate and notify <strong className="font-semibold">{nextApprover.summary}</strong> that B.Tech CSE documents are ready for {nextStage?.roleLabel} verification.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Note to Approver (Optional) */}
           <div>
@@ -3244,7 +3263,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
           <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* Header */}
-            <div className="px-5 py-4 bg-gradient-to-r from-purple-900 to-indigo-900 text-white flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 bg-gradient-to-r from-blue-900 to-indigo-900 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
                   <Sparkles className="w-4 h-4 text-amber-300" />
@@ -3253,7 +3272,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                   <h3 className="font-bold text-sm text-white">
                     AI NAAC Compliance Audit & SSR Drafter
                   </h3>
-                  <p className="text-[11px] text-purple-200">
+                  <p className="text-[11px] text-blue-200">
                     {selectedCriterionCode}: Automated Audit & Synthesis for School Coordinator
                   </p>
                 </div>
@@ -3270,9 +3289,9 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
             {/* AI Body */}
             <div className="p-5 overflow-y-auto space-y-5 text-xs">
               {/* 1. Audit Checklist Card */}
-              <div className="bg-purple-50/70 border border-purple-200 rounded-xl p-4 space-y-3">
-                <div className="flex items-center gap-2 text-purple-900 font-bold text-xs">
-                  <Bot className="w-4 h-4 text-purple-700" />
+              <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-blue-900 font-bold text-xs">
+                  <Bot className="w-4 h-4 text-blue-700" />
                   <span>AI Automated Verification Findings (Jan 2023 Manual)</span>
                 </div>
 
@@ -3304,7 +3323,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
                       setCopiedNarrative(true);
                       setTimeout(() => setCopiedNarrative(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 hover:text-purple-900 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-900 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     <span>{copiedNarrative ? 'Copied to Clipboard!' : 'Copy Text'}</span>
