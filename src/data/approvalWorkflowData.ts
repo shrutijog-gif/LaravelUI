@@ -10,6 +10,7 @@
  */
 
 import { InstitutionDemoMode, getStoredInstitutionMode } from './institutionHierarchyData';
+import { getStoredRoles, getStoredUsers } from './userRoleData';
 
 export type ApprovalModuleType = 'naac' | 'webpage' | 'events' | 'careers';
 
@@ -28,7 +29,7 @@ export type ApproverRoleId =
   | 'custom';
 
 export interface ApproverRoleOption {
-  id: ApproverRoleId;
+  id: string;
   label: string;
   defaultPersonName: string;
   levelBadge: string;
@@ -749,6 +750,67 @@ export const getResolvedWorkflowForScope = (
 };
 
 /**
+ * Get active users assigned to a role from Managed Users store (live synced).
+ * Prioritizes users who hold Approver or Admin permission for that role.
+ */
+export const getDynamicUsersForRole = (roleId: string): RoleUserOption[] => {
+  const activeUsers = getStoredUsers().filter(
+    (u) => u.status === 'active' && u.roleIds.includes(roleId)
+  );
+  if (activeUsers.length > 0) {
+    const approverUsers = activeUsers.filter((u) =>
+      (u.assignments || []).some(
+        (a) => a.roleId === roleId && (a.permission === 'Approver' || a.permission === 'Admin')
+      )
+    );
+    const list = approverUsers.length > 0 ? approverUsers : activeUsers;
+    return list.map((u) => {
+      const matchingAssignment = (u.assignments || []).find((a) => a.roleId === roleId);
+      const scopeLabel = matchingAssignment?.departmentName && matchingAssignment.departmentName !== 'All Departments'
+        ? matchingAssignment.departmentName
+        : matchingAssignment?.schoolName || u.departmentOrSchool;
+      return {
+        id: u.id,
+        name: u.name,
+        title: u.title,
+        departmentOrSchool: scopeLabel,
+      };
+    });
+  }
+  return USERS_BY_ROLE[roleId] || [];
+};
+
+/**
+ * Get roles available for a given institutional track from Managed Roles store (live synced)
+ */
+export const getDynamicRolesForTrack = (mode: InstitutionDemoMode): ApproverRoleOption[] => {
+  const storedRoles = getStoredRoles();
+  const matching = storedRoles.filter(
+    (r) =>
+      r.id !== 'faculty' &&
+      (!r.applicableTracks || r.applicableTracks.length === 0 || r.applicableTracks.includes(mode))
+  );
+
+  if (matching.length > 0) {
+    return matching.map((r) => {
+      const users = getDynamicUsersForRole(r.id);
+      return {
+        id: r.id,
+        label: r.name,
+        defaultPersonName: users[0]?.name || r.name,
+        levelBadge: r.levelBadge,
+        avatarIcon: r.avatarIcon || '👤',
+        description: r.description,
+      };
+    });
+  }
+
+  return (TRACK_APPROVER_ROLES[mode] || TRACK_APPROVER_ROLES.multi_college_university).filter(
+    (r) => r.id !== 'custom'
+  );
+};
+
+/**
  * Get readable approver names and summary for an approval stage
  */
 export const getStageApproversDisplay = (
@@ -768,7 +830,7 @@ export const getStageApproversDisplay = (
     };
   }
 
-  const roleUsers = USERS_BY_ROLE[stage.roleId] || [];
+  const roleUsers = getDynamicUsersForRole(stage.roleId);
   const selectedUserIds = stage.userIds && stage.userIds.length > 0
     ? stage.userIds
     : stage.userId ? [stage.userId] : [];
@@ -776,6 +838,8 @@ export const getStageApproversDisplay = (
   const resolvedUsers = roleUsers.filter((u) => selectedUserIds.includes(u.id));
   const names = resolvedUsers.length > 0
     ? resolvedUsers.map((u) => u.name)
+    : stage.personNames && stage.personNames.length > 0
+    ? stage.personNames
     : stage.personName ? [stage.personName] : [stage.roleLabel];
 
   const ruleText = names.length > 1 ? `Any 1 of ${names.length} can approve` : 'Mandatory approver';
@@ -792,28 +856,31 @@ export const getStageApproversDisplay = (
 };
 
 /**
- * Resolves the dynamic workflow step info for a document given its status
+ * Resolves the dynamic workflow step info for a document given its status and optional step index
  */
 export const getWorkflowStepInfoForDocument = (
   status?: string,
   coordinatorReviewStatus?: string,
-  workflow?: ApprovalWorkflowConfig
+  workflow?: ApprovalWorkflowConfig,
+  explicitStepIndex?: number
 ) => {
   const wf = workflow || getResolvedWorkflowForScope('naac');
   const stages = wf.stages || [];
 
   // Completed / Verified
-  if (status === 'university_verified') {
+  if (status === 'university_verified' || (typeof explicitStepIndex === 'number' && explicitStepIndex >= stages.length && stages.length > 0)) {
     const finalStage = stages[stages.length - 1];
     return {
+      stepIndex: stages.length,
       stepNumber: stages.length,
       totalSteps: stages.length,
       isCompleted: true,
       isDraft: false,
-      badgeText: 'Verified & Locked',
-      badgeClass: 'text-emerald-800 bg-emerald-50 border-emerald-300',
+      badgeText: 'Approved',
+      badgeClass: 'text-emerald-800 bg-emerald-50 border-emerald-200',
       currentStage: finalStage,
       approvers: getStageApproversDisplay(finalStage),
+      workflow: wf,
     };
   }
 
@@ -821,37 +888,24 @@ export const getWorkflowStepInfoForDocument = (
   if (coordinatorReviewStatus === 'changes_requested' || status === 'changes_requested') {
     const firstStage = stages[0];
     return {
+      stepIndex: 0,
       stepNumber: 1,
       totalSteps: stages.length,
       isCompleted: false,
       isDraft: false,
       badgeText: 'Changes Requested',
-      badgeClass: 'text-amber-800 bg-amber-50 border-amber-300',
+      badgeClass: 'text-red-700 bg-red-50 border-red-200',
       currentStage: firstStage,
       approvers: getStageApproversDisplay(firstStage),
+      workflow: wf,
     };
   }
 
-  // Draft
-  if (!status || status === 'draft') {
-    const firstStage = stages[0];
-    return {
-      stepNumber: 0,
-      totalSteps: stages.length,
-      isCompleted: false,
-      isDraft: true,
-      badgeText: 'Draft (Unsubmitted)',
-      badgeClass: 'text-slate-700 bg-slate-50 border-slate-200',
-      currentStage: undefined,
-      approvers: undefined,
-      nextStage: firstStage,
-      nextApprovers: getStageApproversDisplay(firstStage),
-    };
-  }
-
-  // Progression mapping
+  // Progression mapping: uploaded documents automatically enter Step 1 ("Approval Pending")
   let stepIndex = 0;
-  if (status === 'submitted_to_program') {
+  if (typeof explicitStepIndex === 'number' && explicitStepIndex >= 0 && explicitStepIndex < stages.length) {
+    stepIndex = explicitStepIndex;
+  } else if (!status || status === 'draft' || status === 'submitted_to_program') {
     stepIndex = 0;
   } else if (status === 'submitted_to_school' || status === 'approved_by_school') {
     stepIndex = Math.min(1, Math.max(0, stages.length - 1));
@@ -862,17 +916,22 @@ export const getWorkflowStepInfoForDocument = (
   const currentStage = stages[stepIndex] || stages[0];
   const approvers = getStageApproversDisplay(currentStage);
   const stepNumber = stepIndex + 1;
-  const badgeText = `Step ${stepNumber} Pending: ${currentStage?.roleLabel || 'Reviewer'}`;
+  const badgeText =
+    stages.length > 1
+      ? `Approval Pending (Step ${stepNumber}/${stages.length})`
+      : 'Approval Pending';
 
   return {
+    stepIndex,
     stepNumber,
     totalSteps: stages.length,
     isCompleted: false,
     isDraft: false,
     badgeText,
-    badgeClass: 'text-blue-800 bg-blue-50 border-blue-200',
+    badgeClass: 'text-amber-800 bg-amber-50 border-amber-200',
     currentStage,
     approvers,
+    workflow: wf,
   };
 };
 

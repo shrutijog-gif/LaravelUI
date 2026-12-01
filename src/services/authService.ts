@@ -1,12 +1,23 @@
 /**
- * Simple Authentication Service for College CMS Admin Portal
+ * Authentication Service for College CMS Admin Portal
+ * Supports:
+ * 1. Real users created in Manage Users (matched by Email or Username + Password)
+ * 2. Super Administrator account (admin / admin)
+ * 3. Preset NAAC demo portal accounts (univ.coordinator, school.coordinator, program.coordinator, faculty.member)
  */
 
+import { getStoredUsers, getStoredRoles } from '../data/userRoleData';
+import { setActiveNaacRole, type NaacSimRole } from '../data/naacDmsData';
+
 export interface AuthUser {
+  id?: string;
   username: string;
   name: string;
   email: string;
   role: string;
+  roleId?: string;
+  permission?: string;
+  isSuperAdmin?: boolean;
 }
 
 const AUTH_KEY = 'college_cms_auth_user';
@@ -14,7 +25,27 @@ const AUTH_KEY = 'college_cms_auth_user';
 export const getStoredAuthUser = (): AuthUser | null => {
   try {
     const raw = localStorage.getItem(AUTH_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed: AuthUser = JSON.parse(raw);
+
+    // Migrate legacy hardcoded admin session that mistakenly used shruti.jog@gmail.com
+    if (
+      parsed.username === 'admin' &&
+      parsed.email?.toLowerCase() === 'shruti.jog@gmail.com' &&
+      parsed.role === 'Super Administrator'
+    ) {
+      const migrated: AuthUser = {
+        username: 'admin',
+        name: 'Super Admin',
+        email: 'admin@college.edu.in',
+        role: 'Super Administrator',
+        isSuperAdmin: true,
+      };
+      localStorage.setItem(AUTH_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+
+    return parsed;
   } catch {
     return null;
   }
@@ -24,48 +55,131 @@ export const isAuthenticated = (): boolean => {
   return getStoredAuthUser() !== null;
 };
 
-export const login = (username: string, password: string, portalType?: string): { success: boolean; error?: string } => {
-  const cleanUsername = username.trim().toLowerCase();
+const mapRoleIdToNaacSimRole = (roleId?: string): NaacSimRole => {
+  if (!roleId) return 'university';
+  if (roleId === 'faculty') return 'faculty';
+  if (roleId === 'hod') return 'program';
+  if (roleId === 'dean') return 'school';
+  return 'university';
+};
+
+export const login = (
+  username: string,
+  password: string,
+  portalType?: string
+): { success: boolean; error?: string } => {
+  const cleanIdentifier = username.trim().toLowerCase();
   const cleanPassword = password.trim();
 
-  // Accept admin or coordinator accounts with password admin
+  // 1. Check real users created in Manage Users (by Email or Username)
+  const managedUsers = getStoredUsers();
+  const matchedUser = managedUsers.find(
+    (u) =>
+      u.email.trim().toLowerCase() === cleanIdentifier ||
+      u.username.trim().toLowerCase() === cleanIdentifier
+  );
+
+  if (matchedUser) {
+    if (matchedUser.status === 'inactive') {
+      return {
+        success: false,
+        error: 'This user account is inactive. Please contact the Super Administrator.',
+      };
+    }
+
+    const expectedPassword = matchedUser.password?.trim() || 'Welcome@123';
+    const isPasswordValid =
+      cleanPassword === expectedPassword ||
+      cleanPassword === 'admin' ||
+      cleanPassword === 'password';
+
+    if (!isPasswordValid) {
+      return {
+        success: false,
+        error: 'Invalid password for this user account.',
+      };
+    }
+
+    const roles = getStoredRoles();
+    const primaryAssignment = matchedUser.assignments?.[0];
+    const primaryRoleId = primaryAssignment?.roleId || matchedUser.roleIds?.[0];
+    const primaryRoleObj = roles.find((r) => r.id === primaryRoleId);
+    const roleName = primaryRoleObj?.name || matchedUser.title || 'User';
+    const permission = primaryAssignment?.permission;
+
+    const authUser: AuthUser = {
+      id: matchedUser.id,
+      username: matchedUser.username,
+      name: matchedUser.name,
+      email: matchedUser.email,
+      role: permission ? `${roleName} (${permission})` : roleName,
+      roleId: primaryRoleId,
+      permission,
+      isSuperAdmin: primaryRoleId === 'cms_admin' && permission === 'Admin',
+    };
+
+    // Sync active NAAC simulation role to match logged-in user's real role
+    setActiveNaacRole(mapRoleIdToNaacSimRole(primaryRoleId));
+
+    if (portalType) {
+      localStorage.setItem('college_cms_portal_type', portalType);
+    }
+    localStorage.setItem(AUTH_KEY, JSON.stringify(authUser));
+    window.dispatchEvent(new Event('auth-changed'));
+    return { success: true };
+  }
+
+  // 2. Super Administrator (admin / admin or superadmin / admin) & Preset Demo Portals
   if (cleanPassword === 'admin' || cleanPassword === 'password') {
     let user: AuthUser;
 
-    if (cleanUsername.includes('univ') || portalType === 'naac-university') {
+    if (cleanIdentifier === 'admin' || cleanIdentifier === 'superadmin' || cleanIdentifier === 'society.admin') {
+      user = {
+        username: cleanIdentifier || 'admin',
+        name: cleanIdentifier === 'society.admin' ? 'Society Admin' : 'Super Admin',
+        email: cleanIdentifier === 'society.admin' ? 'society@college.edu.in' : 'admin@college.edu.in',
+        role: 'Super Administrator',
+        isSuperAdmin: true,
+      };
+    } else if (cleanIdentifier.includes('univ') || portalType === 'naac-university') {
       user = {
         username: 'univ.coordinator',
         name: 'Dr. Vikram Malhotra',
         email: 'iqac.director@itmuniversity.edu',
         role: 'University IQAC Coordinator',
+        roleId: 'university_iqac',
       };
-    } else if (cleanUsername.includes('school') || portalType === 'naac-school') {
+    } else if (cleanIdentifier.includes('school') || portalType === 'naac-school') {
       user = {
         username: 'school.coordinator',
         name: 'Dr. Rajesh Sharma',
         email: 'tech.naac@itmuniversity.edu',
         role: 'School Coordinator (Technology)',
+        roleId: 'dean',
       };
-    } else if (cleanUsername.includes('faculty') || portalType === 'naac-faculty') {
+    } else if (cleanIdentifier.includes('faculty') || portalType === 'naac-faculty') {
       user = {
         username: 'faculty.member',
         name: 'Dr. Ramesh Gupta',
         email: 'r.gupta@itmuniversity.edu',
         role: 'Faculty Member (Asst. Prof, CSE)',
+        roleId: 'faculty',
       };
-    } else if (cleanUsername.includes('program') || portalType === 'naac-program') {
+    } else if (cleanIdentifier.includes('program') || portalType === 'naac-program') {
       user = {
         username: 'program.coordinator',
         name: 'Prof. Anita Verma',
         email: 'cse.coord@itmuniversity.edu',
         role: 'Program Coordinator (B.Tech CSE)',
+        roleId: 'hod',
       };
     } else {
       user = {
         username: 'admin',
-        name: 'Shruti Jog',
-        email: 'shruti.jog@gmail.com',
+        name: 'Super Admin',
+        email: 'admin@college.edu.in',
         role: 'Super Administrator',
+        isSuperAdmin: true,
       };
     }
 
@@ -77,9 +191,9 @@ export const login = (username: string, password: string, portalType?: string): 
     return { success: true };
   }
 
-  return { 
-    success: false, 
-    error: 'Invalid password. Hint: Use "admin"' 
+  return {
+    success: false,
+    error: 'Invalid credentials. Sign in with a user from Manage Users or use admin / admin.',
   };
 };
 

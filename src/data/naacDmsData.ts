@@ -108,6 +108,18 @@ export interface NaacEvidenceDocument {
   isCompiledPdf?: boolean;
   compiledSourceFiles?: string[];
   naacPortalUrl?: string;
+  // Dynamic Approver Flow Tracking
+  workflowId?: string;
+  currentStepIndex?: number;
+  rejectedAtStepIndex?: number;
+  approvalHistory?: {
+    stepNumber: number;
+    roleLabel: string;
+    approvedBy: string;
+    approvedAt: string;
+    action: 'approved' | 'changes_requested' | 'rejected' | 'resubmitted';
+    note?: string;
+  }[];
 }
 
 export interface DepartmentFaculty {
@@ -1848,6 +1860,8 @@ export const submitBatchNaacDocuments = (
     schoolReviewedAt?: string;
     universityVerifiedBy?: string;
     universityVerifiedAt?: string;
+    workflowId?: string;
+    currentStepIndex?: number;
   }
 ): number => {
   const current = getStoredNaacDocuments();
@@ -1868,6 +1882,12 @@ export const submitBatchNaacDocuments = (
         doc.universityVerifiedBy = meta.universityVerifiedBy;
         doc.universityVerifiedAt = meta.universityVerifiedAt || new Date().toISOString();
       }
+      if (meta?.workflowId !== undefined) {
+        doc.workflowId = meta.workflowId;
+      }
+      if (meta?.currentStepIndex !== undefined) {
+        doc.currentStepIndex = meta.currentStepIndex;
+      }
       count++;
     }
   });
@@ -1875,6 +1895,169 @@ export const submitBatchNaacDocuments = (
     saveAllNaacDocuments(current);
   }
   return count;
+};
+
+/**
+ * Advance a NAAC document by 1 step in its dynamic Approval Workflow
+ */
+export const advanceDocumentWorkflowStep = (
+  docId: string,
+  totalSteps: number,
+  currentStepIndex: number,
+  roleLabel: string,
+  approverName: string,
+  workflowId?: string,
+  note?: string
+): { isNowFinalVerified: boolean; nextStepIndex: number } => {
+  const current = getStoredNaacDocuments();
+  const nextStepIndex = currentStepIndex + 1;
+  const isNowFinalVerified = nextStepIndex >= Math.max(1, totalSteps);
+  const now = new Date().toISOString();
+
+  current.forEach((doc) => {
+    if (doc && doc.id === docId) {
+      if (workflowId) doc.workflowId = workflowId;
+      doc.currentStepIndex = nextStepIndex;
+      doc.rejectedAtStepIndex = undefined;
+      const historyEntry = {
+        stepNumber: currentStepIndex + 1,
+        roleLabel,
+        approvedBy: approverName,
+        approvedAt: now,
+        action: 'approved' as const,
+        note,
+      };
+      doc.approvalHistory = [...(doc.approvalHistory || []), historyEntry];
+
+      if (isNowFinalVerified) {
+        doc.status = 'university_verified';
+        doc.coordinatorReviewStatus = 'compiled';
+        doc.universityVerifiedBy = approverName;
+        doc.universityVerifiedAt = now;
+      } else if (nextStepIndex === 1) {
+        doc.status = 'submitted_to_school';
+        doc.coordinatorReviewStatus = 'compiled';
+      } else {
+        doc.status = 'submitted_to_university';
+        doc.schoolReviewedBy = approverName;
+        doc.schoolReviewedAt = now;
+      }
+    }
+  });
+
+  saveAllNaacDocuments(current);
+  return { isNowFinalVerified, nextStepIndex };
+};
+
+/**
+ * Reject a NAAC document at its current step in the Approval Workflow
+ */
+export const rejectDocumentWorkflowStep = (
+  docId: string,
+  currentStepIndex: number,
+  roleLabel: string,
+  reviewerName: string,
+  workflowId?: string,
+  reason: string = 'Rejected by approver'
+): void => {
+  const current = getStoredNaacDocuments();
+  const now = new Date().toISOString();
+
+  current.forEach((doc) => {
+    if (doc && doc.id === docId) {
+      if (workflowId) doc.workflowId = workflowId;
+      doc.currentStepIndex = currentStepIndex;
+      doc.rejectedAtStepIndex = currentStepIndex;
+      doc.status = 'changes_requested';
+      doc.coordinatorReviewStatus = 'rejected';
+      doc.coordinatorFeedback = reason;
+      doc.approvalHistory = [
+        ...(doc.approvalHistory || []),
+        {
+          stepNumber: currentStepIndex + 1,
+          roleLabel,
+          approvedBy: reviewerName,
+          approvedAt: now,
+          action: 'rejected' as const,
+          note: reason,
+        },
+      ];
+    }
+  });
+
+  saveAllNaacDocuments(current);
+};
+
+/**
+ * Resubmit a rejected NAAC document (optionally replacing its file and/or metric)
+ * Resets it back to Step 1 (Yellow dot / Pending Approval)
+ */
+export const resubmitRejectedDocument = (
+  docId: string,
+  payload: {
+    fileName?: string;
+    fileUrl?: string;
+    fileSize?: string;
+    criterionCode?: string;
+    keyIndicatorCode?: string;
+    metricCode?: string;
+    resubmittedBy?: string;
+    note?: string;
+    workflowId?: string;
+  }
+): void => {
+  const current = getStoredNaacDocuments();
+  const nowIso = new Date().toISOString();
+  const todayStr = nowIso.split('T')[0];
+
+  current.forEach((doc) => {
+    if (doc && doc.id === docId) {
+      if (payload.fileName) doc.fileName = payload.fileName;
+      if (payload.fileUrl) doc.fileUrl = payload.fileUrl;
+      if (payload.fileSize) doc.fileSize = payload.fileSize;
+      if (payload.criterionCode) {
+        doc.criterionCode = payload.criterionCode;
+        const critMatch = NAAC_CRITERIA_SUMMARY.find((c) => c.code === payload.criterionCode);
+        if (critMatch) doc.criterionId = critMatch.id;
+      }
+      if (payload.keyIndicatorCode) doc.keyIndicatorCode = payload.keyIndicatorCode;
+      if (payload.metricCode) {
+        doc.metricCode = payload.metricCode;
+        const metricMatch = NAAC_METRICS_LIST.find((m) => m.code === payload.metricCode);
+        if (metricMatch) {
+          doc.metricName = metricMatch.name;
+          doc.metricType = metricMatch.metricType;
+        }
+      }
+
+      // Bump version (e.g. v1.0 -> v2.0)
+      const curVerNum = parseInt((doc.version || 'v1').replace(/[^\d]/g, ''), 10) || 1;
+      doc.version = `v${curVerNum + 1}.0`;
+
+      if (payload.workflowId) doc.workflowId = payload.workflowId;
+      doc.status = 'submitted_to_program';
+      doc.coordinatorReviewStatus = 'pending_review';
+      doc.currentStepIndex = 0;
+      doc.rejectedAtStepIndex = undefined;
+      doc.coordinatorFeedback = undefined;
+      doc.uploadedAt = todayStr;
+      if (payload.resubmittedBy) doc.uploadedBy = payload.resubmittedBy;
+
+      doc.approvalHistory = [
+        ...(doc.approvalHistory || []),
+        {
+          stepNumber: 1,
+          roleLabel: 'Uploader Resubmission',
+          approvedBy: payload.resubmittedBy || doc.uploadedBy || 'Faculty Member',
+          approvedAt: nowIso,
+          action: 'resubmitted' as const,
+          note: payload.note || 'Replaced document and resubmitted for approval',
+        },
+      ];
+    }
+  });
+
+  saveAllNaacDocuments(current);
 };
 
 /**

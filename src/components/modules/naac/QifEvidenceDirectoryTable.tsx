@@ -25,13 +25,22 @@ import {
   getStoredNaacDocuments,
   addOrUpdateNaacDocument,
   deleteNaacDocument,
+  advanceDocumentWorkflowStep,
+  rejectDocumentWorkflowStep,
+  resubmitRejectedDocument,
   NAAC_CRITERIA_SUMMARY,
   NAAC_METRICS_LIST,
   KEY_INDICATORS,
   SAMPLE_PDF_URL
 } from '../../../data/naacDmsData';
 import { openFileInNewTab, generateCompiledNaacIndexPdfDataUrl } from '../../../utils/fileHelper';
-import { getWorkflowStepInfoForDocument } from '../../../data/approvalWorkflowData';
+import {
+  getResolvedWorkflowForScope,
+  getStageApproversDisplay,
+  getWorkflowStepInfoForDocument,
+} from '../../../data/approvalWorkflowData';
+import { getStoredAuthUser } from '../../../services/authService';
+import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -117,6 +126,33 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     metric: string;
     file: File | null;
   } | null>(null);
+
+  // Reject Document Reason Modal State
+  const [rejectModalState, setRejectModalState] = useState<{
+    docId: string;
+    fileName: string;
+    metricCode: string;
+    stepIndex: number;
+    stepNumber: number;
+    roleLabel: string;
+    approverName: string;
+    workflowId?: string;
+    reason: string;
+  } | null>(null);
+
+  // Re-upload / Resubmit Rejected Document Modal State
+  const [reuploadModalState, setReuploadModalState] = useState<{
+    docId: string;
+    currentFileName: string;
+    crit: string;
+    ki: string;
+    metric: string;
+    rejectionReason: string;
+    rejectedBy?: string;
+    replacementFile: File | null;
+    note: string;
+  } | null>(null);
+  const reuploadFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isModalDropDragging, setIsModalDropDragging] = useState(false);
   const modalFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -160,17 +196,28 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     return m ? m[1] : '1.1.1';
   };
 
-  // Sync documents with localStorage
+  const [, setWorkflowSyncTick] = useState(0);
+
+  // Sync documents and active approval workflow with localStorage
   const refreshDocuments = () => {
     setDocuments(getStoredNaacDocuments());
   };
 
   useEffect(() => {
+    const syncWorkflow = () => setWorkflowSyncTick((t) => t + 1);
     window.addEventListener('naac-dms-updated', refreshDocuments);
+    window.addEventListener('approval-workflow-changed', syncWorkflow);
+    window.addEventListener('institution-mode-changed', syncWorkflow);
+    window.addEventListener('users-roles-updated', syncWorkflow);
     window.addEventListener('storage', refreshDocuments);
+    window.addEventListener('storage', syncWorkflow);
     return () => {
       window.removeEventListener('naac-dms-updated', refreshDocuments);
+      window.removeEventListener('approval-workflow-changed', syncWorkflow);
+      window.removeEventListener('institution-mode-changed', syncWorkflow);
+      window.removeEventListener('users-roles-updated', syncWorkflow);
       window.removeEventListener('storage', refreshDocuments);
+      window.removeEventListener('storage', syncWorkflow);
     };
   }, []);
 
@@ -212,6 +259,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       const parts = canonicalMetric.split('.');
       const kiCode = parts.length >= 2 ? `${parts[0]}.${parts[1]}` : '1.1';
 
+      const activeWf = getResolvedWorkflowForScope('naac');
+      const step1 = activeWf.stages[0];
+      const step1Approver = getStageApproversDisplay(step1);
+
       const newDocId = `naac-qif-doc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       const newDoc: Partial<NaacEvidenceDocument> = {
         id: newDocId,
@@ -227,8 +278,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
         metricCode: canonicalMetric,
         metricName: metricObj?.name || `Metric ${canonicalMetric} Proof`,
         metricType: metricObj?.metricType || 'QnM',
-        status: 'university_verified',
-        uploadedBy: 'Accreditation Coordinator',
+        status: step1 ? 'submitted_to_program' : 'university_verified',
+        coordinatorReviewStatus: step1 ? 'pending_review' : 'compiled',
+        workflowId: activeWf.id,
+        currentStepIndex: 0,
+        uploadedBy: getStoredAuthUser()?.name || 'Faculty / Coordinator',
         uploadedAt: new Date().toISOString().split('T')[0],
         cycleId: cycleId,
       };
@@ -242,7 +296,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       setExpandedCrits((prev) => ({ ...prev, [critObj.code]: true }));
       setExpandedKis((prev) => ({ ...prev, [kiCode]: true }));
       setExpandedMetrics((prev) => ({ ...prev, [canonicalMetric]: true }));
-      showToast(`Uploaded & filed to ${critObj.code} › KI ${kiCode} › Metric ${canonicalMetric}: ${file.name}`);
+      showToast(
+        step1
+          ? `Uploaded "${file.name}" → Pending Step 1 Approval: ${step1.roleLabel} (${step1Approver.summary})`
+          : `Uploaded & filed to ${critObj.code} › KI ${kiCode} › Metric ${canonicalMetric}: ${file.name}`
+      );
     };
     reader.readAsDataURL(file);
   };
@@ -1195,16 +1253,138 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                                   {/* Right Side: Uploader, Date & Actions */}
                                                   <div className="flex items-center gap-3 shrink-0">
-                                                    {/* Dynamic Workflow Status Badge */}
+                                                    {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions */}
                                                     {(() => {
-                                                      const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
+                                                      const activeWf = getResolvedWorkflowForScope('naac');
+                                                      const stepInfo = getWorkflowStepInfoForDocument(
+                                                        doc.status,
+                                                        doc.coordinatorReviewStatus,
+                                                        activeWf,
+                                                        doc.currentStepIndex
+                                                      );
+                                                      const approverName = stepInfo.approvers?.summary || 'Assigned Approver';
+                                                      const isRejected =
+                                                        doc.status === 'changes_requested' ||
+                                                        doc.coordinatorReviewStatus === 'rejected' ||
+                                                        doc.coordinatorReviewStatus === 'changes_requested';
+
+                                                      const loggedIn = getStoredAuthUser();
+                                                      const assignedIds = stepInfo.currentStage?.userIds && stepInfo.currentStage.userIds.length > 0
+                                                        ? stepInfo.currentStage.userIds
+                                                        : stepInfo.currentStage?.userId ? [stepInfo.currentStage.userId] : [];
+                                                      const canActOnStep =
+                                                        !stepInfo.isCompleted &&
+                                                        !isRejected &&
+                                                        Boolean(stepInfo.currentStage) &&
+                                                        (
+                                                          !loggedIn ||
+                                                          loggedIn.isSuperAdmin ||
+                                                          (Boolean(loggedIn.id) && assignedIds.includes(loggedIn.id!)) ||
+                                                          (loggedIn.roleId === stepInfo.currentStage?.roleId &&
+                                                            (loggedIn.permission === 'Approver' || loggedIn.permission === 'Admin' || !loggedIn.permission))
+                                                        );
+                                                      const actingApproverName = loggedIn && !loggedIn.isSuperAdmin ? loggedIn.name : approverName;
+
                                                       return (
-                                                        <span
-                                                          className={`hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stepInfo.badgeClass}`}
-                                                          title={stepInfo.approvers?.summary ? `Reviewer: ${stepInfo.approvers.summary}` : stepInfo.badgeText}
-                                                        >
-                                                          <span>{stepInfo.badgeText}</span>
-                                                        </span>
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                          <ApprovalProgressDots
+                                                            workflow={activeWf}
+                                                            currentStepIndex={stepInfo.stepIndex}
+                                                            isCompleted={stepInfo.isCompleted}
+                                                            isRejected={isRejected}
+                                                            rejectedAtStepIndex={doc.rejectedAtStepIndex}
+                                                            rejectionReason={doc.coordinatorFeedback}
+                                                          />
+
+                                                          {canActOnStep && stepInfo.currentStage && (
+                                                            <div className="inline-flex items-center gap-1">
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  const res = advanceDocumentWorkflowStep(
+                                                                    doc.id,
+                                                                    stepInfo.totalSteps,
+                                                                    stepInfo.stepIndex,
+                                                                    stepInfo.currentStage?.roleLabel || 'Reviewer',
+                                                                    actingApproverName,
+                                                                    activeWf.id
+                                                                  );
+                                                                  refreshDocuments();
+                                                                  if (res.isNowFinalVerified) {
+                                                                    showToast(`Approved by ${actingApproverName} — Document is now Approved!`);
+                                                                  } else {
+                                                                    const nextStage = activeWf.stages[res.nextStepIndex];
+                                                                    const nextApp = getStageApproversDisplay(nextStage);
+                                                                    showToast(
+                                                                      `Step ${stepInfo.stepNumber} approved by ${actingApproverName} → Now Pending Step ${res.nextStepIndex + 1}: ${nextStage?.roleLabel} (${nextApp.summary})`
+                                                                    );
+                                                                  }
+                                                                }}
+                                                                className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                                                                title={`Approve Step ${stepInfo.stepNumber} as ${actingApproverName}`}
+                                                              >
+                                                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                                <span>Approve</span>
+                                                              </button>
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  setRejectModalState({
+                                                                    docId: doc.id,
+                                                                    fileName: doc.fileName || doc.title,
+                                                                    metricCode: toCanonicalMetric(doc.metricCode || metric.code),
+                                                                    stepIndex: stepInfo.stepIndex,
+                                                                    stepNumber: stepInfo.stepNumber,
+                                                                    roleLabel: stepInfo.currentStage?.roleLabel || 'Reviewer',
+                                                                    approverName: actingApproverName,
+                                                                    workflowId: activeWf.id,
+                                                                    reason: '',
+                                                                  });
+                                                                }}
+                                                                className="px-1.5 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 hover:border-red-300 rounded-md text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                                                title={`Reject Step ${stepInfo.stepNumber} as ${actingApproverName}`}
+                                                              >
+                                                                <X className="w-2.5 h-2.5 stroke-[2.5]" />
+                                                                <span>Reject</span>
+                                                              </button>
+                                                            </div>
+                                                          )}
+
+                                                          {isRejected && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                const lastRejection = [...(doc.approvalHistory || [])]
+                                                                  .reverse()
+                                                                  .find((h) => h.action === 'rejected');
+                                                                setReuploadModalState({
+                                                                  docId: doc.id,
+                                                                  currentFileName: doc.fileName || doc.title,
+                                                                  crit: crit.code,
+                                                                  ki: kiCode,
+                                                                  metric: toCanonicalMetric(doc.metricCode || metric.code),
+                                                                  rejectionReason:
+                                                                    doc.coordinatorFeedback ||
+                                                                    lastRejection?.note ||
+                                                                    'Changes requested by approver.',
+                                                                  rejectedBy: lastRejection
+                                                                    ? `${lastRejection.approvedBy} (${lastRejection.roleLabel})`
+                                                                    : undefined,
+                                                                  replacementFile: null,
+                                                                  note: '',
+                                                                });
+                                                              }}
+                                                              className="px-2 py-0.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 border border-gray-300 hover:border-gray-400 rounded-md text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                                              title="View rejection reason, replace file, and resubmit for approval"
+                                                            >
+                                                              <Upload className="w-2.5 h-2.5 text-gray-500" />
+                                                              <span>Re-upload</span>
+                                                            </button>
+                                                          )}
+                                                        </div>
                                                       );
                                                     })()}
 
@@ -1213,7 +1393,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                         {doc.uploadedBy || 'Faculty / IQAC'}
                                                       </span>
                                                       <span>&bull;</span>
-                                                      <span>{doc.uploadedAt}</span>
+                                                      <span>{(doc.uploadedAt || '').split('T')[0]}</span>
                                                     </div>
 
                                                     <div className="inline-flex items-center gap-1">
@@ -2036,6 +2216,306 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Upload &amp; File Evidence</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* REJECT DOCUMENT REASON MODAL                                        */}
+      {/* =================================================================== */}
+      {rejectModalState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 animate-in fade-in duration-150"
+          onClick={() => setRejectModalState(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-5 py-4 bg-white border-b border-gray-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Reject Document</h3>
+                <p className="text-[11px] text-gray-500">
+                  Step {rejectModalState.stepNumber}: {rejectModalState.roleLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectModalState(null)}
+                className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-4">
+              {/* Document Summary */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-gray-200 flex items-center gap-2.5">
+                <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-gray-900 truncate">
+                    {rejectModalState.fileName}
+                  </p>
+                  <p className="text-[11px] text-gray-500">
+                    Metric {rejectModalState.metricCode} &bull; Rejecting as{' '}
+                    <strong className="text-gray-700">{rejectModalState.approverName}</strong>
+                  </p>
+                </div>
+              </div>
+
+              {/* Reason Textarea */}
+              <div>
+                <label className="block text-xs font-bold text-gray-800 mb-1.5">
+                  Rejection Reason <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={6}
+                  autoFocus
+                  value={rejectModalState.reason}
+                  onChange={(e) =>
+                    setRejectModalState((prev) =>
+                      prev ? { ...prev, reason: e.target.value } : null
+                    )
+                  }
+                  placeholder="Write reason for rejection..."
+                  className="w-full min-h-[130px] px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 resize-y"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-gray-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalState(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!rejectModalState.reason.trim()}
+                onClick={() => {
+                  if (!rejectModalState.reason.trim()) return;
+                  rejectDocumentWorkflowStep(
+                    rejectModalState.docId,
+                    rejectModalState.stepIndex,
+                    rejectModalState.roleLabel,
+                    rejectModalState.approverName,
+                    rejectModalState.workflowId,
+                    rejectModalState.reason.trim()
+                  );
+                  refreshDocuments();
+                  showToast(
+                    `Rejected "${rejectModalState.fileName}" at Step ${rejectModalState.stepNumber}`
+                  );
+                  setRejectModalState(null);
+                }}
+                className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs cursor-pointer transition-colors"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* RE-UPLOAD & RESUBMIT REJECTED DOCUMENT MODAL                        */}
+      {/* =================================================================== */}
+      {reuploadModalState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 animate-in fade-in duration-150"
+          onClick={() => setReuploadModalState(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* White Header */}
+            <div className="px-5 py-4 bg-white border-b border-gray-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Re-upload &amp; Resubmit Document</h3>
+                <p className="text-[11px] text-gray-500">
+                  Address the feedback below and resubmit for approval
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReuploadModalState(null)}
+                className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-4">
+              {/* Rejection Reason Display */}
+              <div className="p-3.5 rounded-xl bg-red-50/70 border border-red-200 space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-red-700">Rejection Feedback</span>
+                  {reuploadModalState.rejectedBy && (
+                    <span className="text-red-600/80 font-medium">{reuploadModalState.rejectedBy}</span>
+                  )}
+                </div>
+                <p className="text-xs text-gray-800 leading-relaxed">
+                  {reuploadModalState.rejectionReason}
+                </p>
+              </div>
+
+              {/* Replace File Picker */}
+              <div>
+                <label className="block text-xs font-bold text-gray-800 mb-1.5">
+                  Upload Corrected File
+                </label>
+                <input
+                  ref={reuploadFileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setReuploadModalState((prev) =>
+                      prev ? { ...prev, replacementFile: f } : null
+                    );
+                  }}
+                />
+                <div
+                  onClick={() => reuploadFileInputRef.current?.click()}
+                  className="p-4 rounded-xl border-2 border-dashed border-gray-300 hover:border-blue-500 hover:bg-blue-50/30 transition-all cursor-pointer flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Upload className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-900 truncate">
+                        {reuploadModalState.replacementFile
+                          ? reuploadModalState.replacementFile.name
+                          : `Current: ${reuploadModalState.currentFileName}`}
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        {reuploadModalState.replacementFile
+                          ? `${(reuploadModalState.replacementFile.size / (1024 * 1024)).toFixed(2)} MB • Click to change file`
+                          : 'Click to browse and replace with updated document'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-white border border-gray-300 text-[11px] font-bold text-gray-700 shrink-0">
+                    Choose File
+                  </span>
+                </div>
+              </div>
+
+              {/* Metric Mapping (in case rejected for wrong metric) */}
+              <div>
+                <label className="block text-xs font-bold text-gray-800 mb-1.5">
+                  NAAC Metric
+                </label>
+                <select
+                  value={reuploadModalState.metric}
+                  onChange={(e) => {
+                    const newMetric = e.target.value;
+                    const metricObj = NAAC_METRICS_LIST.find((m) => m.code === newMetric);
+                    const parts = newMetric.split('.');
+                    setReuploadModalState((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            metric: newMetric,
+                            crit: metricObj?.criterionCode || prev.crit,
+                            ki: parts.length >= 2 ? `${parts[0]}.${parts[1]}` : prev.ki,
+                          }
+                        : null
+                    );
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  {NAAC_METRICS_LIST.map((m) => (
+                    <option key={m.code} value={m.code}>
+                      Metric {m.code} — {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Optional Note to Approver */}
+              <div>
+                <label className="block text-xs font-bold text-gray-800 mb-1.5">
+                  Note to Approver (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={reuploadModalState.note}
+                  onChange={(e) =>
+                    setReuploadModalState((prev) =>
+                      prev ? { ...prev, note: e.target.value } : null
+                    )
+                  }
+                  placeholder="e.g., Added Principal signature and college seal on page 2..."
+                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 resize-y"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-gray-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReuploadModalState(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const activeWf = getResolvedWorkflowForScope('naac');
+                  const loggedIn = getStoredAuthUser();
+                  const finalizeResubmit = (fileDataUrl?: string) => {
+                    resubmitRejectedDocument(reuploadModalState.docId, {
+                      fileName: reuploadModalState.replacementFile?.name,
+                      fileUrl: fileDataUrl,
+                      fileSize: reuploadModalState.replacementFile
+                        ? `${Math.max(
+                            0.4,
+                            Number((reuploadModalState.replacementFile.size / (1024 * 1024)).toFixed(1))
+                          )} MB`
+                        : undefined,
+                      criterionCode: reuploadModalState.crit,
+                      keyIndicatorCode: reuploadModalState.ki,
+                      metricCode: reuploadModalState.metric,
+                      resubmittedBy: loggedIn?.name,
+                      note: reuploadModalState.note.trim() || undefined,
+                      workflowId: activeWf.id,
+                    });
+                    refreshDocuments();
+                    const s1 = getStageApproversDisplay(activeWf.stages[0]);
+                    showToast(
+                      `Resubmitted "${
+                        reuploadModalState.replacementFile?.name || reuploadModalState.currentFileName
+                      }" → Back in Step 1 Approval (${s1.summary})`
+                    );
+                    setReuploadModalState(null);
+                  };
+
+                  if (reuploadModalState.replacementFile) {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      finalizeResubmit((ev.target?.result as string) || SAMPLE_PDF_URL);
+                    };
+                    reader.readAsDataURL(reuploadModalState.replacementFile);
+                  } else {
+                    finalizeResubmit(undefined);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-2xs cursor-pointer transition-colors"
+              >
+                Resubmit for Approval
               </button>
             </div>
           </div>

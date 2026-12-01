@@ -17,7 +17,8 @@ import {
   AlertCircle,
   CheckCircle2,
   BookOpen,
-  Workflow
+  Workflow,
+  Users
 } from 'lucide-react';
 import { MenuItem } from '../../types/navigation';
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
@@ -110,6 +111,11 @@ export const universityCoordinatorMenuItems: MenuItem[] = [
     icon: 'workflow',
   },
   {
+    id: 'manage-users',
+    label: 'Manage Users',
+    icon: 'users',
+  },
+  {
     id: 'univ-drop',
     label: 'Quick Proof Drop',
     icon: 'circle',
@@ -136,6 +142,11 @@ export const superadminMenuItems: MenuItem[] = [
     id: 'approval-flow',
     label: 'Approver Flow',
     icon: 'workflow',
+  },
+  {
+    id: 'manage-users',
+    label: 'Manage Users',
+    icon: 'users',
   },
   {
     id: 'module-studio',
@@ -223,6 +234,11 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       id: 'approval-flow',
       label: 'Approver Flow',
       icon: 'workflow',
+    },
+    {
+      id: 'manage-users',
+      label: 'Manage Users',
+      icon: 'users',
     },
     {
       id: 'naac-dms',
@@ -628,6 +644,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {item.icon === 'circle' && <Circle className="w-4 h-4 stroke-[2] shrink-0" />}
                   {item.icon === 'layers' && <Layers className="w-4 h-4 shrink-0" />}
                   {item.icon === 'workflow' && <Workflow className="w-4 h-4 shrink-0" />}
+                  {item.icon === 'users' && <Users className="w-4 h-4 shrink-0" />}
                   {item.icon === 'briefcase' && <Briefcase className="w-4 h-4 shrink-0" />}
                   <span className="truncate">{item.label}</span>
                 </div>

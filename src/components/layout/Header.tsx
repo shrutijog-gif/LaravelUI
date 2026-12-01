@@ -43,10 +43,29 @@ export const Header: React.FC<HeaderProps> = ({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isDemoDrawerOpen, setIsDemoDrawerOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const currentUser = getStoredAuthUser();
+  const [currentUser, setCurrentUser] = useState(() => getStoredAuthUser());
   const isSuperadmin = portalRole === 'superadmin';
   const [isResettingDemo, setIsResettingDemo] = useState(false);
   const [resetToast, setResetToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncAuth = () => setCurrentUser(getStoredAuthUser());
+    window.addEventListener('auth-changed', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('auth-changed', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
+
+  const getUserInitials = (name?: string): string => {
+    if (!name) return 'SA';
+    const cleaned = name.replace(/^(Dr\.|Prof\.|Shri\.|Chef|Mr\.|Ms\.|Mrs\.)\s*/gi, '').trim();
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'SA';
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
 
   const handleResetDemo = () => {
     setIsResettingDemo(true);
@@ -199,21 +218,16 @@ export const Header: React.FC<HeaderProps> = ({
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#0f2748] text-white flex items-center justify-center text-xs sm:text-sm font-semibold shadow-xs select-none cursor-pointer hover:ring-2 hover:ring-blue-500/50 hover:opacity-95 transition-all"
             title="Account Menu"
           >
-            {currentUser?.name ? (
-              currentUser.name.includes('Ramesh') ? 'RG' :
-              currentUser.name.includes('Anita') ? 'AV' :
-              currentUser.name.includes('Rajesh') ? 'RS' :
-              currentUser.name.includes('Vikram') ? 'VM' : 'SJ'
-            ) : 'SJ'}
+            {getUserInitials(currentUser?.name)}
           </button>
 
           {isProfileOpen && (
             <div className="absolute right-0 mt-2 w-56 sm:w-60 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="px-4 py-2.5 border-b border-gray-100">
-                <p className="text-xs font-bold text-gray-900">{currentUser?.name || 'Shruti Jog'}</p>
-                <p className="text-[11px] text-gray-500 font-mono truncate">{currentUser?.email || 'admin@college.edu'}</p>
+                <p className="text-xs font-bold text-gray-900">{currentUser?.name || 'Super Admin'}</p>
+                <p className="text-[11px] text-gray-500 font-mono truncate">{currentUser?.email || 'admin@college.edu.in'}</p>
                 <span className="inline-block mt-1 text-[10px] font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
-                  {currentUser?.role || 'Administrator'}
+                  {currentUser?.role || 'Super Administrator'}
                 </span>
               </div>
 

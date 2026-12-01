@@ -3044,7 +3044,7 @@ export const ProgramCoordinatorDesk: React.FC<ProgramCoordinatorDeskProps> = ({
 
           {/* Intimating Approver Card */}
           {(() => {
-            const activeWf = getResolvedWorkflowForScope('naac', 'sch-tech');
+            const activeWf = getResolvedWorkflowForScope('naac');
             const nextStage = activeWf.stages[1] || activeWf.stages[0];
             const nextApprover = getStageApproversDisplay(nextStage);
             return (

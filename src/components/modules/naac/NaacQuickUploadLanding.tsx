@@ -60,6 +60,8 @@ import {
   getStageApproversDisplay,
   getWorkflowStepInfoForDocument,
 } from '../../../data/approvalWorkflowData';
+import { getStoredAuthUser } from '../../../services/authService';
+import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
 
 export interface NaacQuickUploadLandingProps {
   academicYear: string;
@@ -2105,9 +2107,12 @@ Respond in JSON ONLY:
           fileUrl: safeDataUrl,
           fileName: file.name,
           fileSize: sizeStr,
-          uploadedBy: uploaderName || (role === 'school' ? 'Dean (School Coordinator)' : role === 'university' ? 'IQAC Central Committee' : 'Prof. Anita Verma'),
+          uploadedBy: getStoredAuthUser()?.name || uploaderName || (role === 'school' ? 'Dean (School Coordinator)' : role === 'university' ? 'IQAC Central Committee' : 'Faculty Member'),
           uploadedAt: new Date().toISOString().split('T')[0],
-          status: 'draft',
+          status: 'submitted_to_program',
+          coordinatorReviewStatus: 'pending_review',
+          workflowId: getResolvedWorkflowForScope('naac').id,
+          currentStepIndex: 0,
           version: 'v1.0',
           aiReason: useAi ? initialReason : undefined,
           aiAutoFiled: Boolean(useAi),
@@ -2355,10 +2360,13 @@ Respond in JSON ONLY:
         fileUrl: uploadedFile.dataUrl,
         fileName,
         fileSize: uploadedFile.size,
-        status: 'draft',
+        status: 'submitted_to_program',
+        coordinatorReviewStatus: 'pending_review',
+        workflowId: getResolvedWorkflowForScope('naac').id,
+        currentStepIndex: 0,
         schoolId: schoolId || 'sch-tech',
         programId: programId || (role === 'school' ? 'school-common' : role === 'university' ? 'univ-master' : 'prog-cse'),
-        uploadedBy: uploaderName || (role === 'school' ? 'Dean (School Coordinator)' : role === 'university' ? 'IQAC Central Committee' : 'Prof. Anita Verma'),
+        uploadedBy: getStoredAuthUser()?.name || uploaderName || (role === 'school' ? 'Dean (School Coordinator)' : role === 'university' ? 'IQAC Central Committee' : 'Faculty Member'),
         cycleId: selectedCycleId,
         docNature: singleNature,
         readinessScore: `${singleAudit.score}/${singleAudit.totalChecks}`,
@@ -2472,7 +2480,13 @@ Respond in JSON ONLY:
       return;
     }
 
-    const nextStatus: NaacWorkflowStatus = submitTargetLabel === 'Program Coordinator'
+    const activeWf = getResolvedWorkflowForScope('naac');
+    const step1 = activeWf.stages[0];
+    const step1Info = getStageApproversDisplay(step1);
+
+    const nextStatus: NaacWorkflowStatus = step1
+      ? 'submitted_to_program'
+      : submitTargetLabel === 'Program Coordinator'
       ? 'submitted_to_program'
       : role === 'school'
       ? 'submitted_to_university'
@@ -2480,14 +2494,16 @@ Respond in JSON ONLY:
       ? 'university_verified'
       : 'submitted_to_program';
 
-    const targetLabel = submitTargetLabel;
+    const targetLabel = step1 ? `${step1.roleLabel} (${step1Info.summary})` : submitTargetLabel;
 
     const count = submitBatchNaacDocuments(targetDocIds, nextStatus, {
-      coordinatorReviewStatus: (submitTargetLabel === 'Program Coordinator' || role === 'program') ? 'pending_review' : undefined,
-      schoolReviewedBy: role === 'school' && submitTargetLabel !== 'Program Coordinator' ? (uploaderName || 'Dean (School Coordinator)') : undefined,
-      schoolReviewedAt: role === 'school' && submitTargetLabel !== 'Program Coordinator' ? new Date().toISOString() : undefined,
-      universityVerifiedBy: role === 'university' ? (uploaderName || 'IQAC Central Committee') : undefined,
-      universityVerifiedAt: role === 'university' ? new Date().toISOString() : undefined,
+      coordinatorReviewStatus: (step1 || submitTargetLabel === 'Program Coordinator' || role === 'program') ? 'pending_review' : undefined,
+      workflowId: activeWf.id,
+      currentStepIndex: 0,
+      schoolReviewedBy: role === 'school' && !step1 && submitTargetLabel !== 'Program Coordinator' ? (uploaderName || 'Dean (School Coordinator)') : undefined,
+      schoolReviewedAt: role === 'school' && !step1 && submitTargetLabel !== 'Program Coordinator' ? new Date().toISOString() : undefined,
+      universityVerifiedBy: role === 'university' && !step1 ? (uploaderName || 'IQAC Central Committee') : undefined,
+      universityVerifiedAt: role === 'university' && !step1 ? new Date().toISOString() : undefined,
     });
 
     setSelectedDocIds([]);
@@ -5569,15 +5585,21 @@ Respond in JSON ONLY:
                                       {/* 4. Status: 4-Tier Workflow */}
                                       <td className="py-2 px-3 align-middle text-center whitespace-nowrap">
                                         {(() => {
-                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
-                                          const approverSummary = stepInfo.approvers?.summary || stepInfo.nextApprovers?.summary;
+                                          const activeWf = getResolvedWorkflowForScope('naac');
+                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus, activeWf, doc.currentStepIndex);
+                                          const isRejected =
+                                            doc.status === 'changes_requested' ||
+                                            doc.coordinatorReviewStatus === 'rejected' ||
+                                            doc.coordinatorReviewStatus === 'changes_requested';
                                           return (
-                                            <span 
-                                              className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${stepInfo.badgeClass}`}
-                                              title={approverSummary ? `Reviewer: ${approverSummary}` : stepInfo.badgeText}
-                                            >
-                                              {stepInfo.badgeText}
-                                            </span>
+                                            <ApprovalProgressDots
+                                              workflow={activeWf}
+                                              currentStepIndex={stepInfo.stepIndex}
+                                              isCompleted={stepInfo.isCompleted}
+                                              isRejected={isRejected}
+                                              rejectedAtStepIndex={doc.rejectedAtStepIndex}
+                                              rejectionReason={doc.coordinatorFeedback}
+                                            />
                                           );
                                         })()}
                                       </td>
@@ -5700,15 +5722,21 @@ Respond in JSON ONLY:
                                       </td>
                                       <td className="py-2 px-3 align-middle text-center whitespace-nowrap">
                                         {(() => {
-                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus);
-                                          const approverSummary = stepInfo.approvers?.summary || stepInfo.nextApprovers?.summary;
+                                          const activeWf = getResolvedWorkflowForScope('naac');
+                                          const stepInfo = getWorkflowStepInfoForDocument(doc.status, doc.coordinatorReviewStatus, activeWf, doc.currentStepIndex);
+                                          const isRejected =
+                                            doc.status === 'changes_requested' ||
+                                            doc.coordinatorReviewStatus === 'rejected' ||
+                                            doc.coordinatorReviewStatus === 'changes_requested';
                                           return (
-                                            <span 
-                                              className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${stepInfo.badgeClass}`}
-                                              title={approverSummary ? `Reviewer: ${approverSummary}` : stepInfo.badgeText}
-                                            >
-                                              {stepInfo.badgeText}
-                                            </span>
+                                            <ApprovalProgressDots
+                                              workflow={activeWf}
+                                              currentStepIndex={stepInfo.stepIndex}
+                                              isCompleted={stepInfo.isCompleted}
+                                              isRejected={isRejected}
+                                              rejectedAtStepIndex={doc.rejectedAtStepIndex}
+                                              rejectionReason={doc.coordinatorFeedback}
+                                            />
                                           );
                                         })()}
                                       </td>
@@ -5767,10 +5795,10 @@ Respond in JSON ONLY:
                     <Send className="w-3.5 h-3.5 text-blue-200 shrink-0" />
                     <span>
                       {(() => {
-                        const activeWf = getResolvedWorkflowForScope('naac', 'sch-tech');
+                        const activeWf = getResolvedWorkflowForScope('naac');
                         const step1 = activeWf.stages[0];
                         const step1Info = getStageApproversDisplay(step1);
-                        const targetName = (role === 'faculty' && step1) ? `${step1.roleLabel} (${step1Info.summary})` : submitTargetLabel;
+                        const targetName = step1 ? `${step1.roleLabel} (${step1Info.summary})` : submitTargetLabel;
                         return `Submit to ${targetName}${selectedDocIds.length > 0 ? ` (${selectedDocIds.length})` : ''}`;
                       })()}
                     </span>

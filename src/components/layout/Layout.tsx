@@ -28,6 +28,7 @@ import { SchoolCoordinatorDesk } from '../modules/naac/SchoolCoordinatorDesk';
 import { UniversityCoordinatorDesk } from '../modules/naac/UniversityCoordinatorDesk';
 import { FacultyDesk } from '../modules/naac/FacultyDesk';
 import { ApprovalFlowModule } from '../modules/approval/ApprovalFlowModule';
+import { ManageUsersModule } from '../modules/users/ManageUsersModule';
 
 interface LayoutProps {
   initialPortalRole?: 'superadmin' | 'collegeadmin';
@@ -270,6 +271,8 @@ export const Layout: React.FC<LayoutProps> = ({
               />
             ) : activeModuleId === 'approval-flow' ? (
               <ApprovalFlowModule />
+            ) : activeModuleId === 'manage-users' || activeModuleId === 'setup-manage-users' || activeModuleId === 'user-roles' ? (
+              <ManageUsersModule />
             ) : activeModuleId.startsWith('naac-') ? (
               <NaacDmsWorkspace initialRole={getInitialNaacRole(activeModuleId)} />
             ) : (

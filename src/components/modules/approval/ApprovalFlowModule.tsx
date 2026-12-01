@@ -4,20 +4,13 @@ import {
   Plus,
   Trash2,
   CheckCircle2,
-  RotateCcw,
   Save,
   ChevronDown,
-  Building2,
-  School,
-  Landmark,
   ArrowDown,
   X,
   Edit3,
-  SlidersHorizontal,
   Check,
-  Calendar,
   Layers,
-  ArrowRight,
   Info,
   FileText
 } from 'lucide-react';
@@ -25,8 +18,8 @@ import {
   ApprovalWorkflowConfig,
   ApprovalStage,
   ApprovalModuleType,
-  TRACK_APPROVER_ROLES,
-  USERS_BY_ROLE,
+  getDynamicRolesForTrack,
+  getDynamicUsersForRole,
   getAllStoredWorkflows,
   saveWorkflowToList,
   deleteWorkflowFromList,
@@ -35,17 +28,18 @@ import {
 import {
   InstitutionDemoMode,
   getStoredInstitutionMode,
-  setStoredInstitutionMode,
-  MULTI_COLLEGE_UNIVERSITY_PROFILE,
+  getActiveInstitutionProfile,
 } from '../../../data/institutionHierarchyData';
 
 // Approver Flow Module - Multi-Tier Reviewer Chains & Workflow Management
 export const ApprovalFlowModule: React.FC = () => {
+  // Active institution demo mode driven exclusively by the right-side Demo Settings drawer
+  const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const activeProfile = useMemo(() => getActiveInstitutionProfile(), [demoMode]);
+  const isUniversity3Tier = demoMode === 'multi_college_university';
+
   // Master list of workflows
   const [workflows, setWorkflows] = useState<ApprovalWorkflowConfig[]>(() => getAllStoredWorkflows());
-  
-  // Track filter in list
-  const [activeFilter, setActiveFilter] = useState<'all' | InstitutionDemoMode>('all');
 
   // Drawer Open/Close State
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -60,8 +54,9 @@ export const ApprovalFlowModule: React.FC = () => {
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [rolesSyncTick, setRolesSyncTick] = useState(0);
 
-  // Refresh workflows on mount and listen to custom events
+  // Refresh workflows on mount and listen to custom events (including right-drawer demo switches)
   useEffect(() => {
     setWorkflows(getAllStoredWorkflows());
 
@@ -69,12 +64,27 @@ export const ApprovalFlowModule: React.FC = () => {
       setWorkflows(getAllStoredWorkflows());
     };
 
+    const handleModeSync = () => {
+      setDemoMode(getStoredInstitutionMode());
+      setIsDrawerOpen(false);
+    };
+
+    const handleUsersRolesSync = () => {
+      setRolesSyncTick((t) => t + 1);
+    };
+
     window.addEventListener('approval-workflow-changed', handleSync);
+    window.addEventListener('institution-mode-changed', handleModeSync);
+    window.addEventListener('users-roles-updated', handleUsersRolesSync);
     window.addEventListener('storage', handleSync);
+    window.addEventListener('storage', handleUsersRolesSync);
 
     return () => {
       window.removeEventListener('approval-workflow-changed', handleSync);
+      window.removeEventListener('institution-mode-changed', handleModeSync);
+      window.removeEventListener('users-roles-updated', handleUsersRolesSync);
       window.removeEventListener('storage', handleSync);
+      window.removeEventListener('storage', handleUsersRolesSync);
     };
   }, []);
 
@@ -91,41 +101,40 @@ export const ApprovalFlowModule: React.FC = () => {
     { id: 'careers', name: 'Recruitment & Job Postings' },
   ];
 
-  // College options based on selected institution track
-  const availableColleges = useMemo(() => {
-    if (drawerConfig.institutionMode === 'multi_college_university') {
+  // Scope options adapt automatically to active demo mode (Constituent Colleges for 3-tier, Departments for 2-tier)
+  const availableScopes = useMemo(() => {
+    if (isUniversity3Tier) {
       return [
-        { id: 'all', name: 'All 5 Constituent Colleges (Default Policy)' },
-        ...MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => ({
+        { id: 'all', name: 'All Constituent Colleges (Default Policy)' },
+        ...activeProfile.schools.map((s) => ({
           id: s.id,
           name: s.name,
         })),
       ];
     }
-    if (drawerConfig.institutionMode === 'affiliated_college') {
-      return [
-        { id: 'elite-autonomous', name: 'Elite Autonomous College (Main Campus)' },
-        { id: 'elite-annex', name: 'Elite College Annex (South Campus)' },
-        { id: 'all-departments', name: 'All Academic Departments (College-Wide)' },
-      ];
-    }
     return [
-      { id: 'elite-institute', name: 'Elite Educational Institute (Main Campus)' },
-      { id: 'exec-center', name: 'Executive Education Center (City Campus)' },
-      { id: 'all-units', name: 'All Institute Centers & Units (Institute-Wide)' },
+      { id: 'all', name: `All Departments — ${activeProfile.shortName} (Default Policy)` },
+      ...activeProfile.departments.map((d) => ({
+        id: d.id,
+        name: d.name,
+      })),
     ];
-  }, [drawerConfig.institutionMode]);
+  }, [activeProfile, isUniversity3Tier]);
 
-  // Filtered workflows for grid/table
+  // Filtered workflows strictly for the active institution demo mode
   const filteredWorkflows = useMemo(() => {
-    if (activeFilter === 'all') return workflows;
-    return workflows.filter((w) => w.institutionMode === activeFilter);
-  }, [workflows, activeFilter]);
+    return workflows.filter((w) => w.institutionMode === demoMode);
+  }, [workflows, demoMode]);
 
   // Open Drawer for Create
   const handleOpenCreateDrawer = () => {
-    const currentMode = getStoredInstitutionMode();
-    const fresh = createInitialSingleStepWorkflow('naac', currentMode, 'all');
+    const defaultScope = availableScopes[0];
+    const fresh = createInitialSingleStepWorkflow(
+      'naac',
+      demoMode,
+      defaultScope?.id || 'all',
+      defaultScope?.name || 'All Departments (Default Policy)'
+    );
     setDrawerConfig(fresh);
     setIsDirty(false);
     setIsDrawerOpen(true);
@@ -133,7 +142,7 @@ export const ApprovalFlowModule: React.FC = () => {
 
   // Open Drawer for Edit
   const handleOpenEditDrawer = (wf: ApprovalWorkflowConfig) => {
-    setDrawerConfig({ ...wf });
+    setDrawerConfig({ ...wf, institutionMode: demoMode });
     setIsDirty(false);
     setIsDrawerOpen(true);
   };
@@ -165,46 +174,21 @@ export const ApprovalFlowModule: React.FC = () => {
     setIsDirty(true);
   };
 
-  // Handle Type Change in Drawer
-  const handleTypeChange = (newType: InstitutionDemoMode) => {
-    setStoredInstitutionMode(newType);
-    let defaultCollegeId = 'all';
-    let defaultCollegeName = 'All 5 Constituent Colleges (Default Policy)';
-
-    if (newType === 'affiliated_college') {
-      defaultCollegeId = 'elite-autonomous';
-      defaultCollegeName = 'Elite Autonomous College (Main Campus)';
-    } else if (newType === 'educational_institute') {
-      defaultCollegeId = 'elite-institute';
-      defaultCollegeName = 'Elite Educational Institute (Main Campus)';
-    }
-
-    const fresh = createInitialSingleStepWorkflow(
-      drawerConfig.moduleId || 'naac',
-      newType,
-      defaultCollegeId,
-      defaultCollegeName
-    );
-    setDrawerConfig(fresh);
-    setIsDirty(true);
-  };
-
-  // Handle College Change in Drawer
-  const handleCollegeChange = (newCollegeId: string) => {
-    const matched = availableColleges.find((c) => c.id === newCollegeId);
+  // Handle Scope (College or Department) Change in Drawer
+  const handleScopeChange = (newScopeId: string) => {
+    const matched = availableScopes.find((c) => c.id === newScopeId);
     setDrawerConfig((prev) => ({
       ...prev,
-      scopeTargetId: newCollegeId,
-      scopeTargetName: matched ? matched.name : newCollegeId,
+      scopeTargetId: newScopeId,
+      scopeTargetName: matched ? matched.name : newScopeId,
     }));
     setIsDirty(true);
   };
 
-  // Roles available for active drawer type (excluding custom role)
+  // Roles available for active demo mode (live synced with Manage Users)
   const availableRoles = useMemo(() => {
-    const rawRoles = TRACK_APPROVER_ROLES[drawerConfig.institutionMode] || TRACK_APPROVER_ROLES.multi_college_university;
-    return rawRoles.filter((r) => r.id !== 'custom');
-  }, [drawerConfig.institutionMode]);
+    return getDynamicRolesForTrack(demoMode);
+  }, [demoMode, rolesSyncTick]);
 
   // Handle Step Role Change
   const handleRoleChange = (stageId: string, newRoleId: string) => {
@@ -213,7 +197,7 @@ export const ApprovalFlowModule: React.FC = () => {
         if (stage.id !== stageId) return stage;
 
         const roleObj = availableRoles.find((r) => r.id === newRoleId);
-        const usersForRole = USERS_BY_ROLE[newRoleId] || [];
+        const usersForRole = getDynamicUsersForRole(newRoleId);
         const firstUser = usersForRole[0];
 
         return {
@@ -239,7 +223,7 @@ export const ApprovalFlowModule: React.FC = () => {
       const updatedStages = prev.stages.map((stage) => {
         if (stage.id !== stageId) return stage;
 
-        const usersForRole = USERS_BY_ROLE[stage.roleId] || [];
+        const usersForRole = getDynamicUsersForRole(stage.roleId);
         const currentSelected: string[] = (stage.userIds && stage.userIds.length > 0)
           ? stage.userIds
           : stage.userId ? [stage.userId] : (usersForRole[0] ? [usersForRole[0].id] : []);
@@ -279,7 +263,7 @@ export const ApprovalFlowModule: React.FC = () => {
       const updatedStages = prev.stages.map((stage) => {
         if (stage.id !== stageId) return stage;
 
-        const usersForRole = USERS_BY_ROLE[stage.roleId] || [];
+        const usersForRole = getDynamicUsersForRole(stage.roleId);
         const allIds = usersForRole.map((u) => u.id);
         const allNames = usersForRole.map((u) => u.name);
 
@@ -301,8 +285,8 @@ export const ApprovalFlowModule: React.FC = () => {
   // Add Step: "then it should be approved by..."
   const handleAddNextStep = () => {
     const nextStepNum = drawerConfig.stages.length + 1;
-    const defaultRole = availableRoles[Math.min(nextStepNum - 1, availableRoles.length - 2)] || availableRoles[0];
-    const usersForRole = USERS_BY_ROLE[defaultRole.id] || [];
+    const defaultRole = availableRoles[Math.min(nextStepNum - 1, Math.max(0, availableRoles.length - 1))] || availableRoles[0];
+    const usersForRole = defaultRole ? getDynamicUsersForRole(defaultRole.id) : [];
     const firstUser = usersForRole[0];
 
     const newStage: ApprovalStage = {
@@ -357,41 +341,15 @@ export const ApprovalFlowModule: React.FC = () => {
       showToast('⚠️ Please add at least 1 approval step before saving.');
       return;
     }
-    const saved = saveWorkflowToList(drawerConfig);
+    const saved = saveWorkflowToList({ ...drawerConfig, institutionMode: demoMode });
     setWorkflows(getAllStoredWorkflows());
     setIsDrawerOpen(false);
     setIsDirty(false);
     showToast(`✅ Approver Flow saved for "${saved.scopeTargetName}"!`);
   };
 
-  // Helper badge for track
-  const getTrackBadge = (mode: InstitutionDemoMode) => {
-    if (mode === 'multi_college_university') {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-          <Landmark className="w-3.5 h-3.5 shrink-0" />
-          <span>Multi-College University (3-Tier)</span>
-        </span>
-      );
-    }
-    if (mode === 'affiliated_college') {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-          <School className="w-3.5 h-3.5 shrink-0" />
-          <span>Affiliated College (2-Tier)</span>
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-        <Building2 className="w-3.5 h-3.5 shrink-0" />
-        <span>Educational Institute (Stand-alone)</span>
-      </span>
-    );
-  };
-
   return (
-    <div className="min-h-full space-y-6">
+    <div className="min-h-full space-y-5">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl border border-slate-800 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2">
@@ -400,11 +358,19 @@ export const ApprovalFlowModule: React.FC = () => {
         </div>
       )}
 
-      {/* Standard CMS Breadcrumb */}
-      <nav className="flex items-center gap-2 text-sm text-gray-500">
-        <Home className="w-4 h-4 text-slate-600" />
-        <span>/</span>
-        <span className="text-gray-600">Approver Flow</span>
+      {/* Standard CMS Breadcrumb + Active Demo Context Pill */}
+      <nav className="flex items-center justify-between gap-2 text-xs text-gray-500 font-medium">
+        <div className="flex items-center gap-2">
+          <Home className="w-3.5 h-3.5 text-gray-400" />
+          <span>/</span>
+          <span className="text-gray-800 font-semibold">Approver Flow</span>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-bold">
+          <span>{activeProfile.badge}</span>
+          <span className="text-blue-400 hidden sm:inline">•</span>
+          <span className="text-blue-700 font-medium hidden sm:inline">{activeProfile.hierarchyPath}</span>
+        </span>
       </nav>
 
       {/* Standard CMS Header Row */}
@@ -412,7 +378,9 @@ export const ApprovalFlowModule: React.FC = () => {
         <div>
           <h1 className="text-xl font-semibold text-gray-800">Approver Flow</h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Configure multi-tier reviewer sequences, approver chains, and document release gates.
+            {isUniversity3Tier
+              ? 'Configure approval chains across Constituent Colleges and central university authorities.'
+              : `Configure approval chains for ${activeProfile.shortName} departments and institutional authorities.`}
           </p>
         </div>
 
@@ -429,67 +397,17 @@ export const ApprovalFlowModule: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Tabs Bar */}
-      <div className="flex items-center gap-2 flex-wrap pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveFilter('all')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-            activeFilter === 'all'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-              : 'bg-white hover:bg-slate-50 text-gray-700 border-gray-200'
-          }`}
-        >
-          All Workflows ({workflows.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveFilter('multi_college_university')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-            activeFilter === 'multi_college_university'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-              : 'bg-white hover:bg-slate-50 text-gray-700 border-gray-200'
-          }`}
-        >
-          🎓 University (3-Tier)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveFilter('affiliated_college')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-            activeFilter === 'affiliated_college'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-              : 'bg-white hover:bg-slate-50 text-gray-700 border-gray-200'
-          }`}
-        >
-          🏛️ Affiliated College (2-Tier)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveFilter('educational_institute')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-            activeFilter === 'educational_institute'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-              : 'bg-white hover:bg-slate-50 text-gray-700 border-gray-200'
-          }`}
-        >
-          🏢 Educational Institute (Stand-alone)
-        </button>
-      </div>
-
       {/* ========================================================================= */}
-      {/* APPROVAL WORKFLOWS TABLE VIEW (100% Full Width)                          */}
+      {/* APPROVAL WORKFLOWS TABLE VIEW (Scoped to active Demo Institution Mode)    */}
       {/* ========================================================================= */}
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-gray-200 text-gray-500 font-bold text-[10px] uppercase tracking-wider sticky top-0">
               <tr>
-                <th className="py-3 px-4 min-w-[240px]">Workflow Title &amp; Scope</th>
-                <th className="py-3 px-4 whitespace-nowrap">Institutional Track</th>
+                <th className="py-3 px-4 min-w-[260px]">
+                  Workflow Title &amp; {isUniversity3Tier ? 'College Scope' : 'Department Scope'}
+                </th>
                 <th className="py-3 px-4 whitespace-nowrap">Module</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Steps</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Status</th>
@@ -506,21 +424,16 @@ export const ApprovalFlowModule: React.FC = () => {
                       className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
                     >
                       {/* Workflow Title & Scope */}
-                      <td className="py-3.5 px-4 min-w-[240px]">
+                      <td className="py-3.5 px-4 min-w-[260px]">
                         <span className="font-bold text-sm text-gray-900 group-hover:text-blue-700 transition-colors block">
                           {wf.workflowTitle || wf.scopeTargetName}
                         </span>
                         <span className="text-[11px] text-gray-500 block mt-0.5">
                           {wf.scopeTargetName}
                           <span className="text-gray-400 ml-1.5">
-                            ({wf.scopeTargetId === 'all' ? 'Default Policy' : 'Constituent Policy'})
+                            ({wf.scopeTargetId === 'all' ? 'Default Policy' : isUniversity3Tier ? 'College Policy' : 'Department Policy'})
                           </span>
                         </span>
-                      </td>
-
-                      {/* Institutional Track */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {getTrackBadge(wf.institutionMode)}
                       </td>
 
                       {/* Module */}
@@ -572,13 +485,13 @@ export const ApprovalFlowModule: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center">
+                  <td colSpan={5} className="py-12 text-center">
                     <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2">
                       <Layers className="w-5 h-5" />
                     </div>
-                    <h4 className="text-xs font-bold text-gray-800">No approval workflows found</h4>
+                    <h4 className="text-xs font-bold text-gray-800">No approval workflows configured yet</h4>
                     <p className="text-[11px] text-gray-500 mt-0.5">
-                      Try switching the filter or create a new approval workflow.
+                      Create an approval workflow for {activeProfile.shortName}.
                     </p>
                     <button
                       type="button"
@@ -617,7 +530,9 @@ export const ApprovalFlowModule: React.FC = () => {
                 <h2 className="text-base font-bold text-gray-900 tracking-tight">
                   {drawerConfig.id ? 'Configure Approver Flow' : 'Add New Approver Flow'}
                 </h2>
-                <span className="text-xs text-gray-400 hidden sm:inline">• Sequential reviewer & release gates</span>
+                <span className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                  {activeProfile.badge}
+                </span>
               </div>
 
               <button
@@ -633,13 +548,13 @@ export const ApprovalFlowModule: React.FC = () => {
             {/* Drawer Body (Scrollable, Compact Layout for Maximum Approval Area) */}
             <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
               
-              {/* COMPACT CONFIGURATION CONTROL STRIP (Title + Scope combined) */}
-              <div className="bg-slate-50/80 border border-gray-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
-                {/* Row 1: Workflow Title & Module Name */}
+              {/* COMPACT SINGLE-BAND CONFIGURATION STRIP (Title + Module + Scope) */}
+              <div className="bg-slate-50/80 border border-gray-200 rounded-xl p-3.5 shadow-2xs">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                  <div className="md:col-span-8 flex items-center gap-2.5">
+                  {/* Workflow Title */}
+                  <div className="md:col-span-5 flex items-center gap-2">
                     <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
-                      Workflow Title:
+                      Title:
                     </label>
                     <input
                       type="text"
@@ -648,12 +563,13 @@ export const ApprovalFlowModule: React.FC = () => {
                         setDrawerConfig((prev) => ({ ...prev, workflowTitle: e.target.value }));
                         setIsDirty(true);
                       }}
-                      placeholder="e.g. College-Wide Standard Approval Flow"
+                      placeholder="e.g. Standard NAAC Approval Flow"
                       className="flex-1 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 shadow-2xs transition-all"
                     />
                   </div>
 
-                  <div className="md:col-span-4 flex items-center gap-2">
+                  {/* Module */}
+                  <div className="md:col-span-3 flex items-center gap-2">
                     <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
                       Module:
                     </label>
@@ -661,7 +577,7 @@ export const ApprovalFlowModule: React.FC = () => {
                       <select
                         value={drawerConfig.moduleId}
                         onChange={(e) => handleModuleChange(e.target.value as ApprovalModuleType)}
-                        className="w-full appearance-none px-2.5 py-1.5 pr-8 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
+                        className="w-full appearance-none px-2.5 py-1.5 pr-7 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
                       >
                         {APPROVAL_MODULE_OPTIONS.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -669,50 +585,28 @@ export const ApprovalFlowModule: React.FC = () => {
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 2: Institution Type & College Dropdowns */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center pt-2 border-t border-gray-200/70">
-                  {/* 1. Institution Type Dropdown */}
-                  <div className="md:col-span-6 flex items-center gap-2.5">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
-                      Institution:
-                    </label>
-                    <div className="relative flex-1">
-                      <select
-                        value={drawerConfig.institutionMode}
-                        onChange={(e) => handleTypeChange(e.target.value as InstitutionDemoMode)}
-                        className="w-full appearance-none px-2.5 py-1.5 pr-8 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
-                      >
-                        <option value="affiliated_college">🏛️ Affiliated College (2-Tier)</option>
-                        <option value="multi_college_university">🎓 Multi-College University (3-Tier)</option>
-                        <option value="educational_institute">🏢 Educational Institute (Stand-alone)</option>
-                      </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
                   </div>
 
-                  {/* 2. College Dropdown */}
-                  <div className="md:col-span-6 flex items-center gap-2">
+                  {/* Adaptive Scope (College for 3-tier University, Department for 2-tier College/Institute) */}
+                  <div className="md:col-span-4 flex items-center gap-2">
                     <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
-                      College:
+                      {isUniversity3Tier ? 'College:' : 'Department:'}
                     </label>
                     <div className="relative flex-1">
                       <select
                         value={drawerConfig.scopeTargetId}
-                        onChange={(e) => handleCollegeChange(e.target.value)}
-                        className="w-full appearance-none px-2.5 py-1.5 pr-8 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
+                        onChange={(e) => handleScopeChange(e.target.value)}
+                        className="w-full appearance-none px-2.5 py-1.5 pr-7 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
                       >
-                        {availableColleges.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
+                        {availableScopes.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
                   </div>
                 </div>
@@ -759,7 +653,7 @@ export const ApprovalFlowModule: React.FC = () => {
                 <div className="space-y-2.5">
                   {drawerConfig.stages.map((stage, index) => {
                     const isFirst = index === 0;
-                    const usersForRole = USERS_BY_ROLE[stage.roleId] || [];
+                    const usersForRole = getDynamicUsersForRole(stage.roleId);
                     const selectedUserIds: string[] = (stage.userIds && stage.userIds.length > 0)
                       ? stage.userIds
                       : stage.userId ? [stage.userId] : (usersForRole[0] ? [usersForRole[0].id] : []);
@@ -869,6 +763,11 @@ export const ApprovalFlowModule: React.FC = () => {
 
                                       {/* Option Checkbox List */}
                                       <div className="max-h-52 overflow-y-auto space-y-1">
+                                        {usersForRole.length === 0 && (
+                                          <div className="px-3 py-3 text-center text-[11px] text-gray-500">
+                                            No active users assigned to this role yet. Add one in <strong>Manage Users</strong>.
+                                          </div>
+                                        )}
                                         {usersForRole.map((u) => {
                                           const isChecked = selectedUserIds.includes(u.id);
                                           return (
