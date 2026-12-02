@@ -20,6 +20,7 @@ import {
   SAMPLE_PDF_URL 
 } from '../../../data/naacDmsData';
 import { openFileInNewTab } from '../../../utils/fileHelper';
+import { DeleteActionButton } from '../../common/RowActionButtons';
 
 interface DvvClarificationsWorkspaceProps {
   cycleId: string;
@@ -51,7 +52,16 @@ export const DvvClarificationsWorkspace: React.FC<DvvClarificationsWorkspaceProp
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setDocuments(getStoredDvvDocuments(cycleId));
+    const sync = () => setDocuments(getStoredDvvDocuments(cycleId));
+    sync();
+    window.addEventListener('institution-mode-changed', sync);
+    window.addEventListener('naac-dvv-docs-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('institution-mode-changed', sync);
+      window.removeEventListener('naac-dvv-docs-updated', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [cycleId]);
 
   const showToast = (msg: string) => {
@@ -406,14 +416,10 @@ export const DvvClarificationsWorkspace: React.FC<DvvClarificationsWorkspaceProp
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
+                  <DeleteActionButton
                     onClick={() => handleDeleteDocument(doc.id, doc.fileName)}
-                    className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
                     title="Delete Document"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  />
                 </div>
               </div>
             </div>

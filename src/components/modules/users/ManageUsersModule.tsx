@@ -39,6 +39,7 @@ import {
   getStoredInstitutionMode,
   getActiveInstitutionProfile,
 } from '../../../data/institutionHierarchyData';
+import { RowActionButtons } from '../../common/RowActionButtons';
 
 const ICON_OPTIONS = ['📋', '🏛️', '🛡️', '🎓', '📜', '👑', '🏢', '💼', '⚙️', '👤', '🎖️', '📊'];
 
@@ -70,6 +71,26 @@ const getPermissionBadgeStyle = (perm: UserPermission): string => {
   return 'bg-slate-100 text-slate-600 border-slate-200';
 };
 
+type RoleScopeLevel = 'institution' | 'college' | 'department';
+
+const getRoleScopeLevel = (roleId: string, isUniversity3Tier: boolean): RoleScopeLevel => {
+  if (!roleId) return 'department';
+  if (isUniversity3Tier) {
+    if (['university_iqac', 'registrar', 'vice_chancellor', 'cms_admin'].includes(roleId)) {
+      return 'institution';
+    }
+    if (['college_iqac', 'dean'].includes(roleId)) {
+      return 'college';
+    }
+    return 'department';
+  }
+  // 2-tier Affiliated College or Educational Institute
+  if (['college_iqac', 'principal', 'vice_principal', 'director', 'trustee', 'cms_admin'].includes(roleId)) {
+    return 'institution';
+  }
+  return 'department';
+};
+
 export const ManageUsersModule: React.FC = () => {
   // Active demo institution mode driven exclusively by the right-side Demo Settings drawer
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
@@ -77,7 +98,7 @@ export const ManageUsersModule: React.FC = () => {
   const isUniversity3Tier = demoMode === 'multi_college_university';
 
   const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
-  const [users, setUsers] = useState<ManagedUser[]>(() => getStoredUsers());
+  const [users, setUsers] = useState<ManagedUser[]>(() => getStoredUsers(getStoredInstitutionMode()));
   const [allRoles, setAllRoles] = useState<ManagedRole[]>(() => getStoredRoles());
 
   // Roles strictly scoped to the active institution demo type
@@ -157,13 +178,16 @@ export const ManageUsersModule: React.FC = () => {
   // Sync on right-drawer demo mode switches and user/role updates
   useEffect(() => {
     const syncMode = () => {
-      setDemoMode(getStoredInstitutionMode());
+      const nextMode = getStoredInstitutionMode();
+      setDemoMode(nextMode);
+      setUsers(getStoredUsers(nextMode));
       setCollegeFilter('all');
       setDeptFilter('all');
       setRoleFilter('all');
+      setIsUserDrawerOpen(false);
     };
     const syncData = () => {
-      setUsers(getStoredUsers());
+      setUsers(getStoredUsers(getStoredInstitutionMode()));
       setAllRoles(getStoredRoles());
     };
 
@@ -341,7 +365,7 @@ export const ManageUsersModule: React.FC = () => {
     const newRow: UserScopeAssignment = {
       id: draftAssignment.editingAssignmentId || `asg-${Date.now()}`,
       schoolId: schoolObj?.id,
-      schoolName: schoolObj?.name,
+      schoolName: isUniversity3Tier ? (schoolObj?.name || 'All Colleges') : undefined,
       departmentId: deptObj?.id,
       departmentName: deptObj?.name || 'All Departments',
       roleId: draftAssignment.roleId,
@@ -463,10 +487,11 @@ export const ManageUsersModule: React.FC = () => {
       roleIds: Array.from(new Set(finalAssignments.map((a) => a.roleId))),
       assignments: finalAssignments,
       status: userForm.status,
+      institutionMode: demoMode,
       createdAt: existing?.createdAt || new Date().toISOString(),
     };
 
-    const updated = saveUser(nextUser);
+    const updated = saveUser(nextUser, demoMode);
     setUsers(updated);
     setIsUserDrawerOpen(false);
     showToast(
@@ -479,14 +504,14 @@ export const ManageUsersModule: React.FC = () => {
   // Delete User
   const handleDeleteUser = (u: ManagedUser) => {
     if (!window.confirm(`Delete user "${u.name}"?`)) return;
-    setUsers(deleteUserById(u.id));
+    setUsers(deleteUserById(u.id, demoMode));
     showToast(`Deleted user "${u.name}"`);
   };
 
   // Toggle status
   const handleToggleUserStatus = (u: ManagedUser) => {
     const next: ManagedUser = { ...u, status: u.status === 'active' ? 'inactive' : 'active' };
-    setUsers(saveUser(next));
+    setUsers(saveUser(next, demoMode));
     showToast(`${u.name} marked as ${next.status === 'active' ? 'Active' : 'Inactive'}`);
   };
 
@@ -558,26 +583,17 @@ export const ManageUsersModule: React.FC = () => {
         : `Delete role "${r.name}"?`;
     if (!window.confirm(msg)) return;
     setAllRoles(deleteRoleById(r.id));
-    setUsers(getStoredUsers());
+    setUsers(getStoredUsers(demoMode));
     showToast(`Deleted role "${r.name}"`);
   };
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300 pb-12">
       {/* Breadcrumb */}
-      <div className="flex items-center justify-between gap-2 text-xs text-gray-500 font-medium">
-        <div className="flex items-center gap-2">
-          <Home className="w-3.5 h-3.5 text-gray-400" />
-          <span>/</span>
-          <span className="text-gray-800 font-semibold">Manage Users</span>
-        </div>
-
-        {/* Active Demo Mode Context Indicator */}
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-bold">
-          <span>{activeProfile.badge}</span>
-          <span className="text-blue-400 hidden sm:inline">•</span>
-          <span className="text-blue-700 font-medium hidden sm:inline">{activeProfile.hierarchyPath}</span>
-        </span>
+      <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
+        <Home className="w-3.5 h-3.5 text-gray-400" />
+        <span>/</span>
+        <span className="text-gray-800 font-semibold">Manage Users</span>
       </div>
 
       {/* Header */}
@@ -861,24 +877,12 @@ export const ManageUsersModule: React.FC = () => {
 
                         {/* Actions */}
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditUser(u)}
-                              className="p-1.5 bg-white hover:bg-blue-50 text-gray-700 hover:text-blue-700 border border-gray-200 hover:border-blue-300 rounded-lg transition-all cursor-pointer"
-                              title="Edit user"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(u)}
-                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg border border-gray-200 hover:border-red-200 transition-colors cursor-pointer"
-                              title="Delete user"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionButtons
+                            onEdit={() => handleOpenEditUser(u)}
+                            onDelete={() => handleDeleteUser(u)}
+                            editTitle="Edit user"
+                            deleteTitle="Delete user"
+                          />
                         </td>
                       </tr>
                     );
@@ -994,24 +998,12 @@ export const ManageUsersModule: React.FC = () => {
                         </td>
 
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditRole(r)}
-                              className="p-1.5 bg-white hover:bg-blue-50 text-gray-700 hover:text-blue-700 border border-gray-200 hover:border-blue-300 rounded-lg transition-all cursor-pointer"
-                              title="Edit role"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteRole(r)}
-                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg border border-gray-200 hover:border-red-200 transition-colors cursor-pointer"
-                              title="Delete role"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionButtons
+                            onEdit={() => handleOpenEditRole(r)}
+                            onDelete={() => handleDeleteRole(r)}
+                            editTitle="Edit role"
+                            deleteTitle="Delete role"
+                          />
                         </td>
                       </tr>
                     );
@@ -1201,127 +1193,152 @@ export const ManageUsersModule: React.FC = () => {
                     </button>
                   </div>
 
-                  <div
-                    className={`grid grid-cols-1 gap-3 items-end ${
-                      isUniversity3Tier ? 'md:grid-cols-12' : 'md:grid-cols-10'
-                    }`}
-                  >
-                    {/* College / School Dropdown (Only in Multi-College University 3-Tier mode) */}
-                    {isUniversity3Tier && (
-                      <div className="md:col-span-3">
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                          Constituent College
-                        </label>
-                        <div className="relative">
-                          <select
-                            value={draftAssignment.schoolId}
-                            onChange={(e) =>
-                              setDraftAssignment((p) => ({
-                                ...p,
-                                schoolId: e.target.value,
-                                departmentId: '',
-                              }))
-                            }
-                            className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
+                  {(() => {
+                    const roleScope = getRoleScopeLevel(draftAssignment.roleId, isUniversity3Tier);
+                    const showCollegePicker = isUniversity3Tier && (roleScope === 'college' || roleScope === 'department');
+                    const showDeptPicker = roleScope === 'department';
+
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        {/* 1. User Role FIRST */}
+                        <div className={roleScope === 'institution' ? 'md:col-span-4' : 'md:col-span-3'}>
+                          <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                            User Role <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <select
+                              value={draftAssignment.roleId}
+                              onChange={(e) => {
+                                const nextRoleId = e.target.value;
+                                const nextScope = getRoleScopeLevel(nextRoleId, isUniversity3Tier);
+                                setDraftAssignment((p) => ({
+                                  ...p,
+                                  roleId: nextRoleId,
+                                  schoolId: nextScope === 'institution' ? '' : p.schoolId,
+                                  departmentId: nextScope !== 'department' ? '' : p.departmentId,
+                                }));
+                              }}
+                              className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
+                            >
+                              <option value="">Select user role</option>
+                              {activeModeRoles.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </div>
+                        </div>
+
+                        {/* 2. Permission */}
+                        <div className="md:col-span-2">
+                          <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                            Permission <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <select
+                              value={draftAssignment.permission}
+                              onChange={(e) =>
+                                setDraftAssignment((p) => ({
+                                  ...p,
+                                  permission: e.target.value as UserPermission | '',
+                                }))
+                              }
+                              className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
+                            >
+                              <option value="">Select</option>
+                              {USER_PERMISSIONS.map((perm) => (
+                                <option key={perm} value={perm}>
+                                  {perm}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </div>
+                        </div>
+
+                        {/* 3. Adaptive Scope */}
+                        {roleScope === 'institution' && (
+                          <div className="md:col-span-4">
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Scope
+                            </label>
+                            <div className="px-3 py-2 bg-blue-50/60 border border-blue-200/80 rounded-lg text-xs font-semibold text-blue-900 truncate">
+                              {isUniversity3Tier
+                                ? 'All Colleges (University-Wide)'
+                                : `All Departments (${activeProfile.shortName})`}
+                            </div>
+                          </div>
+                        )}
+
+                        {showCollegePicker && (
+                          <div className={showDeptPicker ? 'md:col-span-3' : 'md:col-span-5'}>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Constituent College
+                            </label>
+                            <div className="relative">
+                              <select
+                                value={draftAssignment.schoolId}
+                                onChange={(e) =>
+                                  setDraftAssignment((p) => ({
+                                    ...p,
+                                    schoolId: e.target.value,
+                                    departmentId: '',
+                                  }))
+                                }
+                                className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
+                              >
+                                <option value="">All Colleges</option>
+                                {activeProfile.schools.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                          </div>
+                        )}
+
+                        {showDeptPicker && (
+                          <div className={showCollegePicker ? 'md:col-span-2' : 'md:col-span-5'}>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Department
+                            </label>
+                            <div className="relative">
+                              <select
+                                value={draftAssignment.departmentId}
+                                onChange={(e) =>
+                                  setDraftAssignment((p) => ({ ...p, departmentId: e.target.value }))
+                                }
+                                className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
+                              >
+                                <option value="">All Departments</option>
+                                {drawerDepartments.map((d) => (
+                                  <option key={d.id} value={d.id}>
+                                    {d.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 4. Add / Update Row Button */}
+                        <div className="md:col-span-2">
+                          <button
+                            type="button"
+                            onClick={handleAddAssignmentRow}
+                            className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                           >
-                            <option value="">All Colleges</option>
-                            {activeProfile.schools.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            {draftAssignment.editingAssignmentId ? 'Update' : 'Add'}
+                          </button>
                         </div>
                       </div>
-                    )}
-
-                    {/* Department Dropdown */}
-                    <div className="md:col-span-3">
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        Department
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={draftAssignment.departmentId}
-                          onChange={(e) =>
-                            setDraftAssignment((p) => ({ ...p, departmentId: e.target.value }))
-                          }
-                          className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
-                        >
-                          <option value="">All Departments (N/A)</option>
-                          {drawerDepartments.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    {/* User Role Dropdown */}
-                    <div className={isUniversity3Tier ? 'md:col-span-2' : 'md:col-span-3'}>
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        User Role <span className="text-red-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={draftAssignment.roleId}
-                          onChange={(e) =>
-                            setDraftAssignment((p) => ({ ...p, roleId: e.target.value }))
-                          }
-                          className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
-                        >
-                          <option value="">Select user role</option>
-                          {activeModeRoles.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    {/* Permission Dropdown */}
-                    <div className="md:col-span-2">
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        Permission <span className="text-red-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={draftAssignment.permission}
-                          onChange={(e) =>
-                            setDraftAssignment((p) => ({
-                              ...p,
-                              permission: e.target.value as UserPermission | '',
-                            }))
-                          }
-                          className="w-full pl-3 pr-7 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 appearance-none focus:outline-none focus:border-blue-500 cursor-pointer"
-                        >
-                          <option value="">Select permission</option>
-                          {USER_PERMISSIONS.map((perm) => (
-                            <option key={perm} value={perm}>
-                              {perm}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    {/* Add / Update Row Button */}
-                    <div className="md:col-span-2">
-                      <button
-                        type="button"
-                        onClick={handleAddAssignmentRow}
-                        className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-2xs transition-colors cursor-pointer"
-                      >
-                        {draftAssignment.editingAssignmentId ? 'Update' : 'Add'}
-                      </button>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Assigned Rows Table (Matches Screenshot 5.png) */}
@@ -1361,21 +1378,14 @@ export const ManageUsersModule: React.FC = () => {
                                 {row.permission}
                               </span>
                             </td>
-                            <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-3">
-                              <button
-                                type="button"
-                                onClick={() => handleEditAssignmentRow(row)}
-                                className="text-blue-600 hover:underline font-semibold cursor-pointer"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteAssignmentRow(row.id)}
-                                className="text-red-600 hover:underline font-semibold cursor-pointer"
-                              >
-                                Delete
-                              </button>
+                            <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                              <RowActionButtons
+                                size="sm"
+                                onEdit={() => handleEditAssignmentRow(row)}
+                                onDelete={() => handleDeleteAssignmentRow(row.id)}
+                                editTitle="Edit assignment"
+                                deleteTitle="Remove assignment"
+                              />
                             </td>
                           </tr>
                         );

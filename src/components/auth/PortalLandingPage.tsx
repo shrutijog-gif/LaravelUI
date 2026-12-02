@@ -54,7 +54,7 @@ export const PortalLandingPage: React.FC<PortalLandingPageProps> = ({
     },
     {
       id: 'superadmin' as PortalType,
-      title: 'WhiteCode Master Console',
+      title: 'White Code Master Console',
       badge: 'Platform Superadmin',
       badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
       icon: ShieldCheck,
@@ -127,7 +127,7 @@ export const PortalLandingPage: React.FC<PortalLandingPageProps> = ({
           </div>
           <div>
             <span className="text-white font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2 drop-shadow-sm">
-              WhiteCode Higher Education Cloud
+              White Code Higher Education Cloud
               <span className="hidden sm:inline-block text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 border border-blue-400/30">
                 Live Demos & Portals
               </span>
@@ -364,7 +364,7 @@ export const PortalLandingPage: React.FC<PortalLandingPageProps> = ({
 
       {/* Bottom Footer */}
       <footer className="w-full text-center text-xs text-gray-400 pt-4 pb-2 border-t border-white/10 z-10 max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-        <p>© 2026 WhiteCode Technologies. All Rights Reserved.</p>
+        <p>© 2026 White Code Technologies. All Rights Reserved.</p>
         <p className="text-gray-400 font-medium">
           ITM Skills University • Multi-Campus Educational Trust Cloud
         </p>

@@ -6,8 +6,9 @@
  * 3. Preset NAAC demo portal accounts (univ.coordinator, school.coordinator, program.coordinator, faculty.member)
  */
 
-import { getStoredUsers, getStoredRoles } from '../data/userRoleData';
+import { getAllUsersAcrossModes, getStoredRoles, type ManagedUser } from '../data/userRoleData';
 import { setActiveNaacRole, type NaacSimRole } from '../data/naacDmsData';
+import { getStoredInstitutionMode, setStoredInstitutionMode } from '../data/institutionHierarchyData';
 
 export interface AuthUser {
   id?: string;
@@ -17,6 +18,10 @@ export interface AuthUser {
   role: string;
   roleId?: string;
   permission?: string;
+  schoolId?: string;
+  schoolName?: string;
+  departmentId?: string;
+  departmentName?: string;
   isSuperAdmin?: boolean;
 }
 
@@ -58,7 +63,7 @@ export const isAuthenticated = (): boolean => {
 const mapRoleIdToNaacSimRole = (roleId?: string): NaacSimRole => {
   if (!roleId) return 'university';
   if (roleId === 'faculty') return 'faculty';
-  if (roleId === 'hod') return 'program';
+  if (roleId === 'hod' || roleId === 'department_iqac') return 'program';
   if (roleId === 'dean') return 'school';
   return 'university';
 };
@@ -71,15 +76,16 @@ export const login = (
   const cleanIdentifier = username.trim().toLowerCase();
   const cleanPassword = password.trim();
 
-  // 1. Check real users created in Manage Users (by Email or Username)
-  const managedUsers = getStoredUsers();
-  const matchedUser = managedUsers.find(
-    (u) =>
+  // 1. Check real users created in Manage Users across all demo modes (active mode checked first)
+  const allEntries = getAllUsersAcrossModes();
+  const matchedEntry = allEntries.find(
+    ({ user: u }) =>
       u.email.trim().toLowerCase() === cleanIdentifier ||
       u.username.trim().toLowerCase() === cleanIdentifier
   );
+  const matchedUser = matchedEntry?.user;
 
-  if (matchedUser) {
+  if (matchedUser && matchedEntry) {
     if (matchedUser.status === 'inactive') {
       return {
         success: false,
@@ -100,6 +106,11 @@ export const login = (
       };
     }
 
+    // Automatically switch to the user's institution demo mode if different
+    if (matchedEntry.mode !== getStoredInstitutionMode()) {
+      setStoredInstitutionMode(matchedEntry.mode);
+    }
+
     const roles = getStoredRoles();
     const primaryAssignment = matchedUser.assignments?.[0];
     const primaryRoleId = primaryAssignment?.roleId || matchedUser.roleIds?.[0];
@@ -115,6 +126,10 @@ export const login = (
       role: permission ? `${roleName} (${permission})` : roleName,
       roleId: primaryRoleId,
       permission,
+      schoolId: primaryAssignment?.schoolId,
+      schoolName: primaryAssignment?.schoolName,
+      departmentId: primaryAssignment?.departmentId,
+      departmentName: primaryAssignment?.departmentName,
       isSuperAdmin: primaryRoleId === 'cms_admin' && permission === 'Admin',
     };
 
@@ -195,6 +210,49 @@ export const login = (
     success: false,
     error: 'Invalid credentials. Sign in with a user from Manage Users or use admin / admin.',
   };
+};
+
+export const impersonateManagedUser = (managedUser: ManagedUser | null): AuthUser => {
+  if (!managedUser) {
+    const superAdmin: AuthUser = {
+      username: 'admin',
+      name: 'Super Admin',
+      email: 'admin@college.edu.in',
+      role: 'Super Administrator',
+      isSuperAdmin: true,
+    };
+    setActiveNaacRole('university');
+    localStorage.setItem(AUTH_KEY, JSON.stringify(superAdmin));
+    window.dispatchEvent(new Event('auth-changed'));
+    return superAdmin;
+  }
+
+  const roles = getStoredRoles();
+  const primaryAssignment = managedUser.assignments?.[0];
+  const primaryRoleId = primaryAssignment?.roleId || managedUser.roleIds?.[0];
+  const primaryRoleObj = roles.find((r) => r.id === primaryRoleId);
+  const roleName = primaryRoleObj?.name || managedUser.title || 'User';
+  const permission = primaryAssignment?.permission;
+
+  const authUser: AuthUser = {
+    id: managedUser.id,
+    username: managedUser.username,
+    name: managedUser.name,
+    email: managedUser.email,
+    role: permission ? `${roleName} (${permission})` : roleName,
+    roleId: primaryRoleId,
+    permission,
+    schoolId: primaryAssignment?.schoolId,
+    schoolName: primaryAssignment?.schoolName,
+    departmentId: primaryAssignment?.departmentId,
+    departmentName: primaryAssignment?.departmentName,
+    isSuperAdmin: primaryRoleId === 'cms_admin' && permission === 'Admin',
+  };
+
+  setActiveNaacRole(mapRoleIdToNaacSimRole(primaryRoleId));
+  localStorage.setItem(AUTH_KEY, JSON.stringify(authUser));
+  window.dispatchEvent(new Event('auth-changed'));
+  return authUser;
 };
 
 export const logout = (): void => {

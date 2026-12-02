@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Product, CategorySlug, ProductUnit } from '../../../types/ecommerce';
 import { mockCategories } from '../../../data/mockEcommerceData';
+import { RowActionButtons } from '../../common/RowActionButtons';
 
 interface ProductsListProps {
   products: Product[];
@@ -304,22 +305,12 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                     </td>
 
                     <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => handleOpenEditModal(product)}
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Edit Product"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => onDeleteProduct(product.id)}
-                          className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Delete Product"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <RowActionButtons
+                        onEdit={() => handleOpenEditModal(product)}
+                        onDelete={() => onDeleteProduct(product.id)}
+                        editTitle="Edit Product"
+                        deleteTitle="Delete Product"
+                      />
                     </td>
                   </tr>
                 ))

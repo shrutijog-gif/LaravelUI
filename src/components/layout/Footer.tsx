@@ -11,7 +11,7 @@ export const Footer: React.FC = () => {
         className="text-blue-600 font-medium hover:underline cursor-pointer"
         onClick={(e) => e.preventDefault()}
       >
-        WhiteCode
+        White Code
       </a>
     </footer>
   );

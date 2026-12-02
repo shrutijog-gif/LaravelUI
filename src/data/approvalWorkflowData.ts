@@ -12,12 +12,24 @@
 import { InstitutionDemoMode, getStoredInstitutionMode } from './institutionHierarchyData';
 import { getStoredRoles, getStoredUsers } from './userRoleData';
 
-export type ApprovalModuleType = 'naac' | 'webpage' | 'events' | 'careers';
+export type ApprovalModuleType =
+  | 'naac'
+  | 'naac_aqar'
+  | 'departments'
+  | 'faculty'
+  | 'news_notices'
+  | 'research'
+  | 'testimonials'
+  | 'webpage'
+  | 'events'
+  | 'careers';
 
 export type ApproverRoleId = 
   | 'faculty'
   | 'hod'
+  | 'department_iqac'
   | 'dean'
+  | 'coe'
   | 'college_iqac'
   | 'university_iqac'
   | 'institute_iqac'
@@ -68,6 +80,12 @@ export const USERS_BY_ROLE: Record<string, RoleUserOption[]> = {
     { id: 'u-arvind', name: 'Dr. Arvind Joshi', title: 'College Dean', departmentOrSchool: 'College of Pharmacy & Life Sciences' },
     { id: 'u-michael', name: 'Chef Michael D\'Souza', title: 'College Dean', departmentOrSchool: 'College of Hospitality & Culinary Studies' },
   ],
+  department_iqac: [
+    { id: 'u-auto-suniti', name: 'Dr. Suniti Sen', title: 'Department IQAC Coordinator', departmentOrSchool: 'Department IQAC' },
+  ],
+  coe: [
+    { id: 'u-auto-coe', name: 'Dr. K. Raman', title: 'Controller of Examinations (CoE)', departmentOrSchool: 'Examination Cell' },
+  ],
   college_iqac: [
     { id: 'u-vikram', name: 'Dr. Vikram Malhotra', title: 'College IQAC Coordinator', departmentOrSchool: 'College IQAC' },
     { id: 'u-nair-iqac', name: 'Dr. S. K. Nair', title: 'IQAC Dy. Coordinator', departmentOrSchool: 'Quality Cell' },
@@ -115,6 +133,14 @@ export const TRACK_APPROVER_ROLES: Record<InstitutionDemoMode, ApproverRoleOptio
       description: 'Verifies departmental accuracy, completeness, and student attainments',
     },
     {
+      id: 'department_iqac',
+      label: 'Department IQAC Coordinator',
+      defaultPersonName: 'Dr. Meera Kulkarni',
+      levelBadge: 'L1 Dept IQAC',
+      avatarIcon: '🛡️',
+      description: 'Coordinates departmental NAAC evidence compilation and reviews faculty submissions',
+    },
+    {
       id: 'college_iqac',
       label: 'College IQAC Coordinator',
       defaultPersonName: 'Dr. Vikram Malhotra',
@@ -136,7 +162,58 @@ export const TRACK_APPROVER_ROLES: Record<InstitutionDemoMode, ApproverRoleOptio
       defaultPersonName: 'Institutional Appointee',
       levelBadge: 'Custom Authority',
       avatarIcon: '⚙️',
-      description: 'User-specified designation (e.g. Dean of Research, Academic Coordinator)',
+      description: 'User-specified designation (e.g. Academic Coordinator, Criteria Lead)',
+    },
+  ],
+
+  autonomous_college: [
+    {
+      id: 'hod',
+      label: 'Department HOD / BoS Chairperson',
+      defaultPersonName: 'Dr. Neha Agarwal',
+      levelBadge: 'L1 Dept / BoS',
+      avatarIcon: '📋',
+      description: 'Verifies departmental syllabus revisions, BoS minutes, and academic proofs',
+    },
+    {
+      id: 'department_iqac',
+      label: 'Department IQAC Coordinator',
+      defaultPersonName: 'Dr. Suniti Sen',
+      levelBadge: 'L1 Dept IQAC',
+      avatarIcon: '🛡️',
+      description: 'Compiles autonomous departmental evidence and validates NAAC readiness',
+    },
+    {
+      id: 'coe',
+      label: 'Controller of Examinations (CoE)',
+      defaultPersonName: 'Dr. K. Raman',
+      levelBadge: 'L2 Exam Authority',
+      avatarIcon: '📝',
+      description: 'Certifies autonomous examination reforms, CIE schedules, and pass percentages',
+    },
+    {
+      id: 'college_iqac',
+      label: 'Autonomous IQAC Coordinator',
+      defaultPersonName: 'Dr. Vikram Malhotra',
+      levelBadge: 'L2 Quality Directorate',
+      avatarIcon: '🛡️',
+      description: 'Reviews Autonomous College NAAC SSR metrics and audit compliance',
+    },
+    {
+      id: 'principal',
+      label: 'Principal',
+      defaultPersonName: 'Dr. Vandana Joshi',
+      levelBadge: 'L3 Head of Institution',
+      avatarIcon: '🏛️',
+      description: 'Apex institutional & Academic Council sign-off for SSR release',
+    },
+    {
+      id: 'custom',
+      label: 'Other / Custom Role...',
+      defaultPersonName: 'Institutional Appointee',
+      levelBadge: 'Custom Authority',
+      avatarIcon: '⚙️',
+      description: 'User-specified designation (e.g. Dean Academics, Academic Council Member)',
     },
   ],
 
@@ -270,12 +347,12 @@ export interface ApprovalWorkflowConfig {
 export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
   {
     id: 'wf-univ-default',
-    workflowTitle: 'University Standard 3-Tier SSR Approval',
+    workflowTitle: 'Apex University 3-Tier SSR Approval',
     moduleId: 'naac',
     institutionMode: 'multi_college_university',
     scopeTargetId: 'all',
-    scopeTargetName: 'All 5 Constituent Colleges (Default Policy)',
-    moduleName: 'NAAC Document Submissions',
+    scopeTargetName: 'All 3 Constituent Colleges (Default Policy)',
+    moduleName: 'NAAC: SSR',
     moduleDescription: 'Standard university-wide multi-tier compliance sequence.',
     isEnabled: true,
     activePreset: 'custom',
@@ -319,7 +396,7 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
         stepNumber: 3,
         title: 'Step 3 Approval',
         roleId: 'university_iqac',
-        roleLabel: 'Central University IQAC Director',
+        roleLabel: 'University IQAC Coordinator',
         userId: 'u-vikram-univ',
         personName: 'Dr. Vikram Malhotra',
         isCustomRole: false,
@@ -336,9 +413,9 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
     workflowTitle: 'Engineering Constituent Fast-Track Approval',
     moduleId: 'naac',
     institutionMode: 'multi_college_university',
-    scopeTargetId: 'school-tech',
-    scopeTargetName: 'College of Technology & Engineering',
-    moduleName: 'NAAC Document Submissions',
+    scopeTargetId: 'school-eng',
+    scopeTargetName: 'Apex College of Engineering',
+    moduleName: 'NAAC: SSR',
     moduleDescription: 'Custom fast-track engineering approval chain.',
     isEnabled: true,
     activePreset: 'custom',
@@ -382,7 +459,7 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
         stepNumber: 3,
         title: 'Step 3 Approval',
         roleId: 'university_iqac',
-        roleLabel: 'Central University IQAC Director',
+        roleLabel: 'University IQAC Coordinator',
         userId: 'u-vikram-univ',
         personName: 'Dr. Vikram Malhotra',
         isCustomRole: false,
@@ -396,13 +473,13 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
   },
   {
     id: 'wf-col-default',
-    workflowTitle: 'Autonomous College Departmental Approval',
+    workflowTitle: 'Saraswati College Departmental Approval',
     moduleId: 'naac',
     institutionMode: 'affiliated_college',
     scopeTargetId: 'all',
-    scopeTargetName: 'Elite Autonomous College (Main Campus)',
-    moduleName: 'NAAC Document Submissions',
-    moduleDescription: 'Autonomous college departmental verification to IQAC.',
+    scopeTargetName: 'Saraswati College (All 5 Departments)',
+    moduleName: 'NAAC: SSR',
+    moduleDescription: 'Affiliated college departmental verification to IQAC and Principal.',
     isEnabled: true,
     activePreset: 'custom',
     autoPublishOnFinalApproval: true,
@@ -458,14 +535,77 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
     ],
   },
   {
-    id: 'wf-inst-default',
-    workflowTitle: 'Institute Governance & Trustee Sign-off',
+    id: 'wf-auto-default',
+    workflowTitle: 'Horizon Autonomous College SSR & BoS Approval',
     moduleId: 'naac',
+    institutionMode: 'autonomous_college',
+    scopeTargetId: 'all',
+    scopeTargetName: 'Horizon Autonomous College (All 6 Departments)',
+    moduleName: 'NAAC: SSR',
+    moduleDescription: 'Autonomous college verification via Dept HOD, Autonomous IQAC, and Principal.',
+    isEnabled: true,
+    activePreset: 'custom',
+    autoPublishOnFinalApproval: true,
+    requireRevisionFeedback: true,
+    allowAuthorWithdrawal: true,
+    updatedAt: new Date(Date.now() - 3600000 * 24 * 3).toISOString(),
+    stages: [
+      {
+        id: 'stg-a-1',
+        stepNumber: 1,
+        title: 'Step 1 Approval',
+        roleId: 'hod',
+        roleLabel: 'Department HOD / BoS Chairperson',
+        userId: 'u-auto-neha',
+        personName: 'Dr. Neha Agarwal',
+        isCustomRole: false,
+        actionRequired: 'review_endorse',
+        allowRejectionNotes: true,
+        canEditEvidence: false,
+        autoNotifyNext: true,
+        slaDays: 2,
+      },
+      {
+        id: 'stg-a-2',
+        stepNumber: 2,
+        title: 'Step 2 Approval',
+        roleId: 'college_iqac',
+        roleLabel: 'Autonomous IQAC Coordinator',
+        userId: 'u-auto-vikram',
+        personName: 'Dr. Vikram Malhotra',
+        isCustomRole: false,
+        actionRequired: 'review_endorse',
+        allowRejectionNotes: true,
+        canEditEvidence: true,
+        autoNotifyNext: true,
+        slaDays: 2,
+      },
+      {
+        id: 'stg-a-3',
+        stepNumber: 3,
+        title: 'Step 3 Approval',
+        roleId: 'principal',
+        roleLabel: 'Principal',
+        userId: 'u-auto-principal',
+        personName: 'Dr. Vandana Joshi',
+        isCustomRole: false,
+        actionRequired: 'final_verify_lock',
+        allowRejectionNotes: true,
+        canEditEvidence: false,
+        autoNotifyNext: true,
+        slaDays: 2,
+      },
+    ],
+  },
+  {
+    id: 'wf-inst-default',
+    workflowTitle: 'Society News & Public Notices Approval',
+    moduleId: 'news_notices',
     institutionMode: 'educational_institute',
     scopeTargetId: 'all',
-    scopeTargetName: 'Elite Educational Institute (Main Campus)',
-    moduleName: 'NAAC Document Submissions',
-    moduleDescription: 'Institute governance with trust management sign-off.',
+    scopeTargetName: 'Gyanodaya Education Society (Central Trust)',
+    moduleName: 'News & Notices',
+    moduleDescription: 'Society-level public notices and central portal publishing flow.',
     isEnabled: true,
     activePreset: 'custom',
     autoPublishOnFinalApproval: true,
@@ -477,21 +617,6 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
         id: 'stg-i-1',
         stepNumber: 1,
         title: 'Step 1 Approval',
-        roleId: 'hod',
-        roleLabel: 'Department Head (HOD)',
-        userId: 'u-sharma',
-        personName: 'Dr. Anita Sharma',
-        isCustomRole: false,
-        actionRequired: 'review_endorse',
-        allowRejectionNotes: true,
-        canEditEvidence: false,
-        autoNotifyNext: true,
-        slaDays: 3,
-      },
-      {
-        id: 'stg-i-2',
-        stepNumber: 2,
-        title: 'Step 2 Approval',
         roleId: 'director',
         roleLabel: 'Institute Director / Principal',
         userId: 'u-rajesh-d',
@@ -504,9 +629,9 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
         slaDays: 2,
       },
       {
-        id: 'stg-i-3',
-        stepNumber: 3,
-        title: 'Step 3 Approval',
+        id: 'stg-i-2',
+        stepNumber: 2,
+        title: 'Step 2 Approval',
         roleId: 'trustee',
         roleLabel: 'Society General Secretary / Trustee',
         userId: 'u-singhania',
@@ -534,7 +659,116 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        let changed = false;
+
+        // Migrate legacy seeded institution titles/scopes from earlier demo versions to the 4-track galaxy
+        const migratedList: ApprovalWorkflowConfig[] = parsed.map((w: ApprovalWorkflowConfig) => {
+          let next = w;
+
+          // Migrate legacy Affiliated College default workflow naming
+          if (
+            next.institutionMode === 'affiliated_college' &&
+            (next.scopeTargetName?.includes('Elite Autonomous College') ||
+              next.workflowTitle?.includes('Elite Autonomous College') ||
+              next.workflowTitle === 'Autonomous College Departmental Approval')
+          ) {
+            changed = true;
+            next = {
+              ...next,
+              workflowTitle:
+                next.workflowTitle?.includes('Elite Autonomous College') ||
+                next.workflowTitle === 'Autonomous College Departmental Approval' ||
+                !next.workflowTitle
+                  ? 'Saraswati College Departmental Approval'
+                  : next.workflowTitle,
+              scopeTargetName: next.scopeTargetName?.includes('Elite Autonomous College')
+                ? 'Saraswati College (All 5 Departments)'
+                : next.scopeTargetName,
+            };
+          }
+
+          // Migrate legacy Multi-College University naming to Apex University (3 Constituent Colleges)
+          if (next.institutionMode === 'multi_college_university') {
+            if (next.scopeTargetName?.includes('All 5 Constituent Colleges')) {
+              changed = true;
+              next = {
+                ...next,
+                workflowTitle:
+                  next.workflowTitle === 'University Standard 3-Tier SSR Approval'
+                    ? 'Apex University 3-Tier SSR Approval'
+                    : next.workflowTitle,
+                scopeTargetName: 'All 3 Constituent Colleges (Default Policy)',
+              };
+            }
+            if (next.scopeTargetId === 'school-tech' || next.scopeTargetName === 'College of Technology & Engineering') {
+              changed = true;
+              next = {
+                ...next,
+                scopeTargetId: 'school-eng',
+                scopeTargetName: 'Apex College of Engineering',
+              };
+            }
+          }
+
+          // Backfill missing or blank workflowTitle on legacy stored workflows so Dashboard & Approver Flow always show real titles
+          if (!next.workflowTitle || !next.workflowTitle.trim()) {
+            changed = true;
+            const defaultMatch = DEFAULT_PRESEEDED_WORKFLOWS.find((d) => d.id === next.id);
+            next = {
+              ...next,
+              workflowTitle:
+                defaultMatch?.workflowTitle ||
+                (next.scopeTargetName && next.scopeTargetName !== 'all'
+                  ? `${next.scopeTargetName} — Approval Flow`
+                  : `${next.moduleName || 'NAAC: SSR'} Approval Flow`),
+            };
+          }
+
+          // Migrate legacy module labels to concise module names
+          if (next.moduleId === 'naac' && next.moduleName === 'NAAC Document Submissions') {
+            changed = true;
+            next = { ...next, moduleName: 'NAAC: SSR' };
+          }
+          if (next.moduleId === 'webpage' || next.moduleName === 'Webpage & Public Disclosures') {
+            changed = true;
+            next = { ...next, moduleId: 'news_notices', moduleName: 'News & Notices' };
+          }
+
+          // Migrate legacy Educational Institute default workflow away from NAAC & Elite branding
+          if (
+            next.institutionMode === 'educational_institute' &&
+            (next.scopeTargetName?.includes('Elite Educational Institute') ||
+              next.id === 'wf-inst-default')
+          ) {
+            if (next.moduleId === 'naac' || next.scopeTargetName?.includes('Elite Educational Institute')) {
+              changed = true;
+              next = {
+                ...next,
+                workflowTitle: 'Society News & Public Notices Approval',
+                moduleId: 'news_notices',
+                moduleName: 'News & Notices',
+                scopeTargetName: 'Gyanodaya Education Society (Central Trust)',
+              };
+            }
+          }
+
+          return next;
+        });
+
+        // Ensure autonomous_college default workflow exists for previously-initialized localStorage
+        const hasAutonomous = migratedList.some((w) => w.institutionMode === 'autonomous_college');
+        if (!hasAutonomous) {
+          const autoDef = DEFAULT_PRESEEDED_WORKFLOWS.find((w) => w.institutionMode === 'autonomous_college');
+          if (autoDef) {
+            migratedList.push(autoDef);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          localStorage.setItem(STORAGE_KEY_WORKFLOW_LIST, JSON.stringify(migratedList));
+        }
+        return migratedList;
       }
     }
     // Pre-seed default list
@@ -608,7 +842,15 @@ export const createInitialSingleStepWorkflow = (
 
   const defaultTitle = workflowTitle || (
     scopeTargetId === 'all'
-      ? `${mode === 'multi_college_university' ? 'University-Wide' : mode === 'affiliated_college' ? 'College-Wide' : 'Institute'} Standard Approval Flow`
+      ? `${
+          mode === 'multi_college_university'
+            ? 'University-Wide'
+            : mode === 'autonomous_college'
+            ? 'Autonomous College'
+            : mode === 'affiliated_college'
+            ? 'College-Wide'
+            : 'Society-Wide'
+        } Standard Approval Flow`
       : `${scopeTargetName} Custom Approval Flow`
   );
 
@@ -619,7 +861,7 @@ export const createInitialSingleStepWorkflow = (
     institutionMode: mode,
     scopeTargetId,
     scopeTargetName,
-    moduleName: moduleId === 'naac' ? 'NAAC Document Submissions' : 'CMS Document Publishing',
+    moduleName: moduleId === 'naac' ? 'NAAC: SSR' : moduleId === 'naac_aqar' ? 'NAAC: AQAR' : 'News & Notices',
     moduleDescription: 'Approver workflow sequence for document verification and publishing.',
     isEnabled: true,
     activePreset: 'custom',

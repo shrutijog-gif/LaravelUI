@@ -1,15 +1,21 @@
 /**
- * Institutional Hierarchy Data Architecture
+ * Institutional Hierarchy Data Architecture — 4-Institution Demo Galaxy
  * Supports 1-Click Demo Switching between:
- * 1. Affiliated College Demo: College ──▶ Academic Departments
- * 2. Multi-College University Demo: University ──▶ Constituent Colleges / Schools ──▶ Departments / Programs
+ * 1. Affiliated College Demo: Saraswati College (1 College ──▶ 5 Departments)
+ * 2. Autonomous College Demo: Horizon Autonomous College (1 Autonomous College ──▶ 6 Departments across Arts, Commerce & Science)
+ * 3. Multi-College University Demo: Apex University (University ──▶ 3 Constituent Colleges ──▶ 9 Departments)
+ * 4. Educational Institute Demo: Gyanodaya Education Society (Society ──▶ 7 Independent Colleges + 3 Schools)
  * 100% Client-Side LocalStorage with Live Sync
  */
 
-import { setTenantHierarchyMode, setActiveNaacRole, NaacSimRole, NaacHierarchyMode } from './naacDmsData';
+import { setTenantHierarchyMode, setActiveNaacRole, NaacSimRole } from './naacDmsData';
 import { setActiveTenantId } from './tenantData';
 
-export type InstitutionDemoMode = 'affiliated_college' | 'multi_college_university' | 'educational_institute';
+export type InstitutionDemoMode =
+  | 'affiliated_college'
+  | 'autonomous_college'
+  | 'multi_college_university'
+  | 'educational_institute';
 
 export interface DepartmentNode {
   id: string;
@@ -20,6 +26,7 @@ export interface DepartmentNode {
   facultyCount: number;
   studentCount: number;
   schoolId?: string;
+  stream?: string;
 }
 
 export interface SchoolCollegeNode {
@@ -29,6 +36,28 @@ export interface SchoolCollegeNode {
   deanName: string;
   deanEmail?: string;
   departments: DepartmentNode[];
+}
+
+export interface SocietyUnitNode {
+  id: string;
+  name: string;
+  code: string;
+  unitType: 'college' | 'school';
+  headTitle: string;
+  headName: string;
+  headEmail?: string;
+  affiliationOrBoard: string;
+  accreditationStatus: string;
+  naacCycle?: string;
+  naacGrade?: string;
+  naacScore?: string;
+  validUntil?: string;
+  nextCycleDue?: string;
+  nextCycleStatus?: 'valid' | 'due_soon' | 'in_progress' | 'not_applicable';
+  departmentCount?: number;
+  gradeRange?: string;
+  facultyCount: number;
+  studentCount: number;
 }
 
 export interface WorkflowRoleNode {
@@ -42,6 +71,7 @@ export interface WorkflowRoleNode {
 
 export interface InstitutionHierarchyProfile {
   id: InstitutionDemoMode;
+  trackLabel: string;
   name: string;
   shortName: string;
   subtitle: string;
@@ -50,359 +80,658 @@ export interface InstitutionHierarchyProfile {
   hierarchyDepth: 2 | 3;
   hierarchyPath: string;
   description: string;
+  naacManualName: string;
+  naacManualHighlights: string[];
   schools: SchoolCollegeNode[];
   departments: DepartmentNode[];
+  societyUnits?: SocietyUnitNode[];
   roles: WorkflowRoleNode[];
 }
 
 export const AFFILIATED_COLLEGE_PROFILE: InstitutionHierarchyProfile = {
   id: 'affiliated_college',
-  name: 'Elite College of Arts, Science and Commerce (Autonomous)',
-  shortName: 'Elite Autonomous College',
-  subtitle: 'Autonomous Affiliated College • Grade A++ (CGPA 3.78)',
-  badge: '🏛️ Affiliated College Demo',
+  trackLabel: 'Affiliated College',
+  name: 'Saraswati College',
+  shortName: 'Saraswati College',
+  subtitle: 'Affiliated College • 5 Academic Departments • NAAC Grade A',
+  badge: '🏛️ Affiliated College',
   tenantId: 'elite-autonomous',
   hierarchyDepth: 2,
-  hierarchyPath: 'College ──▶ Academic Departments',
-  description: 'Designed for single-campus autonomous and affiliated colleges. Authors submit within their department directly to the College IQAC Coordinator.',
+  hierarchyPath: 'College ──▶ 5 Academic Departments',
+  description:
+    'Single-campus college affiliated to a state university. Follows the university-prescribed syllabus with focus on curriculum delivery, CIE, and 2-tier IQAC verification.',
+  naacManualName: 'NAAC Affiliated College Manual',
+  naacManualHighlights: [
+    'University-prescribed curriculum delivery (Metric 1.1.1)',
+    'Continuous Internal Evaluation (CIE) & University exam results',
+    '2-Tier Review: Faculty ➔ Dept HOD / IQAC ➔ College IQAC & Principal',
+  ],
   schools: [],
   departments: [
     {
-      id: 'dept-cs',
-      name: 'Department of Computer Science & Data Analytics',
-      code: 'CS-DEPT',
-      hodName: 'Dr. Ramesh Gupta',
-      hodEmail: 'hod.cs@elitecollege.edu',
-      facultyCount: 22,
-      studentCount: 420,
+      id: 'aff-dept-eng',
+      name: 'Department of English',
+      code: 'ENG',
+      hodName: 'Dr. Meera Kulkarni',
+      hodEmail: 'hod.english@saraswaticollege.edu.in',
+      facultyCount: 12,
+      studentCount: 240,
+      stream: 'Humanities',
     },
     {
-      id: 'dept-comm',
-      name: 'Department of Commerce & Financial Management',
-      code: 'COMM-DEPT',
-      hodName: 'Dr. Anita Sharma',
-      hodEmail: 'hod.commerce@elitecollege.edu',
-      facultyCount: 18,
-      studentCount: 560,
-    },
-    {
-      id: 'dept-biotech',
-      name: 'Department of Food Science & Clinical Nutrition',
-      code: 'FSN-DEPT',
-      hodName: 'Dr. Suniti Sen',
-      hodEmail: 'hod.foodsci@elitecollege.edu',
-      facultyCount: 14,
+      id: 'aff-dept-eco',
+      name: 'Department of Economics',
+      code: 'ECO',
+      hodName: 'Dr. Sanjay Deshmukh',
+      hodEmail: 'hod.economics@saraswaticollege.edu.in',
+      facultyCount: 10,
       studentCount: 280,
+      stream: 'Social Sciences',
     },
     {
-      id: 'dept-phys',
-      name: 'Department of Physical Sciences & Electronics',
-      code: 'PHYS-DEPT',
-      hodName: 'Dr. S. K. Nair',
-      hodEmail: 'hod.physics@elitecollege.edu',
+      id: 'aff-dept-acc',
+      name: 'Department of Accountancy',
+      code: 'ACC',
+      hodName: 'Dr. Anita Sharma',
+      hodEmail: 'hod.accountancy@saraswaticollege.edu.in',
       facultyCount: 16,
-      studentCount: 310,
+      studentCount: 460,
+      stream: 'Commerce',
     },
     {
-      id: 'dept-hum',
-      name: 'Department of Humanities & Social Sciences',
-      code: 'HUM-DEPT',
-      hodName: 'Dr. Meenakshi Sundaram',
-      hodEmail: 'hod.humanities@elitecollege.edu',
-      facultyCount: 15,
-      studentCount: 340,
+      id: 'aff-dept-phy',
+      name: 'Department of Physics',
+      code: 'PHY',
+      hodName: 'Dr. S. K. Nair',
+      hodEmail: 'hod.physics@saraswaticollege.edu.in',
+      facultyCount: 14,
+      studentCount: 220,
+      stream: 'Sciences',
+    },
+    {
+      id: 'aff-dept-bca',
+      name: 'Department of Computer Applications',
+      code: 'BCA',
+      hodName: 'Dr. Ramesh Gupta',
+      hodEmail: 'hod.bca@saraswaticollege.edu.in',
+      facultyCount: 18,
+      studentCount: 360,
+      stream: 'Computing',
     },
   ],
   roles: [
     {
       id: 'faculty',
-      title: '✍️ Author (Faculty)',
+      title: '✍️ Faculty Member',
       personName: 'Dr. Ramesh Gupta',
-      unitLabel: 'Dept. of Computer Science',
+      unitLabel: 'Dept. of Computer Applications',
       badgeColor: 'amber',
       description: 'Uploads documents, drafts qualitative SSR narratives, and attaches verified proof.',
     },
     {
       id: 'program',
-      title: '📋 HOD / Reviewer',
+      title: '📋 HOD / Dept Reviewer',
       personName: 'Dr. Anita Sharma',
-      unitLabel: 'Dept. Reviewer',
+      unitLabel: 'Dept. of Accountancy',
       badgeColor: 'emerald',
-      description: 'Verifies departmental accuracy before submitting forward to IQAC.',
+      description: 'Verifies departmental accuracy before submitting forward to College IQAC.',
     },
     {
       id: 'university',
       title: '🛡️ College IQAC Coordinator',
       personName: 'Dr. Vikram Malhotra',
-      unitLabel: 'College IQAC Directorate',
+      unitLabel: 'Saraswati College IQAC',
       badgeColor: 'purple',
       description: 'Reviews, approves, and publishes accredited documents to the Public SSR / Website.',
     },
   ],
 };
 
-export const EDUCATIONAL_INSTITUTE_PROFILE: InstitutionHierarchyProfile = {
-  id: 'educational_institute',
-  name: 'Elite Institute of Technology & Management',
-  shortName: 'Elite Educational Institute',
-  subtitle: 'Stand-alone Professional Institute • AICTE & NAAC Approved',
-  badge: '🏢 Educational Institute Demo',
-  tenantId: 'elite-tech',
+export const AUTONOMOUS_COLLEGE_PROFILE: InstitutionHierarchyProfile = {
+  id: 'autonomous_college',
+  trackLabel: 'Autonomous College',
+  name: 'Horizon Autonomous College',
+  shortName: 'Horizon Autonomous College',
+  subtitle: 'Autonomous College • 6 Departments (Arts, Commerce & Science Streams) • NAAC Grade A++',
+  badge: '🎓 Autonomous College',
+  tenantId: 'elite-autonomous',
   hierarchyDepth: 2,
-  hierarchyPath: 'Institute ──▶ Academic Departments',
-  description: 'Designed for stand-alone polytechnics, engineering/management institutes, and specialized academies.',
+  hierarchyPath: 'Autonomous College ──▶ 6 Departments + Academic Council / CoE',
+  description:
+    'UGC-conferred autonomous college spanning Arts, Commerce, and Science disciplines with its own Board of Studies (BoS), syllabus revision autonomy, Academic Council, and Controller of Examinations.',
+  naacManualName: 'NAAC Autonomous College Manual',
+  naacManualHighlights: [
+    'Own Board of Studies (BoS) & Curriculum Revision metrics (1.1.2, 1.2.1)',
+    'Dedicated Controller of Examinations (CoE) & exam reforms (2.5.1–2.5.3)',
+    'Academic Council & Governing Body autonomy governance (6.1–6.2)',
+  ],
   schools: [],
   departments: [
     {
-      id: 'inst-dept-cs',
-      name: 'Department of Computer Science & Engineering',
-      code: 'CS-DEPT',
-      hodName: 'Dr. Ramesh Gupta',
-      hodEmail: 'hod.cs@eliteinstitute.edu',
-      facultyCount: 20,
-      studentCount: 380,
+      id: 'auto-dept-hum',
+      name: 'Department of History & Humanities',
+      code: 'HUM',
+      hodName: 'Dr. Vandana Joshi',
+      hodEmail: 'hod.humanities@horizonautonomous.edu.in',
+      facultyCount: 14,
+      studentCount: 260,
+      stream: 'Arts',
     },
     {
-      id: 'inst-dept-mech',
-      name: 'Department of Mechanical & Mechatronics Engineering',
-      code: 'ME-DEPT',
-      hodName: 'Dr. V. K. Sharma',
-      hodEmail: 'hod.mech@eliteinstitute.edu',
+      id: 'auto-dept-eco',
+      name: 'Department of Economics',
+      code: 'ECO',
+      hodName: 'Dr. Arvind Patwardhan',
+      hodEmail: 'hod.economics@horizonautonomous.edu.in',
+      facultyCount: 12,
+      studentCount: 310,
+      stream: 'Arts',
+    },
+    {
+      id: 'auto-dept-fin',
+      name: 'Department of Financial Accounting',
+      code: 'FIN',
+      hodName: 'Dr. Neha Agarwal',
+      hodEmail: 'hod.finance@horizonautonomous.edu.in',
+      facultyCount: 20,
+      studentCount: 540,
+      stream: 'Commerce',
+    },
+    {
+      id: 'auto-dept-phy',
+      name: 'Department of Physics',
+      code: 'PHY',
+      hodName: 'Dr. K. Raman',
+      hodEmail: 'hod.physics@horizonautonomous.edu.in',
+      facultyCount: 15,
+      studentCount: 270,
+      stream: 'Science',
+    },
+    {
+      id: 'auto-dept-chem',
+      name: 'Department of Chemistry',
+      code: 'CHEM',
+      hodName: 'Dr. Suniti Sen',
+      hodEmail: 'hod.chemistry@horizonautonomous.edu.in',
       facultyCount: 16,
       studentCount: 290,
+      stream: 'Science',
     },
     {
-      id: 'inst-dept-mgmt',
-      name: 'Department of Management Studies (MBA)',
-      code: 'MBA-DEPT',
-      hodName: 'Dr. Anita Sharma',
-      hodEmail: 'hod.mba@eliteinstitute.edu',
-      facultyCount: 14,
-      studentCount: 240,
-    },
-    {
-      id: 'inst-dept-app',
-      name: 'Department of Applied Sciences & Humanities',
-      code: 'ASH-DEPT',
-      hodName: 'Dr. Suniti Sen',
-      hodEmail: 'hod.ash@eliteinstitute.edu',
-      facultyCount: 12,
-      studentCount: 210,
+      id: 'auto-dept-cs',
+      name: 'Department of Computer Applications',
+      code: 'CS',
+      hodName: 'Dr. Pravin Kulkarni',
+      hodEmail: 'hod.cs@horizonautonomous.edu.in',
+      facultyCount: 22,
+      studentCount: 440,
+      stream: 'Science',
     },
   ],
   roles: [
     {
       id: 'faculty',
-      title: '✍️ Faculty (Author)',
-      personName: 'Dr. Ramesh Gupta',
-      unitLabel: 'Dept. of Computer Science',
+      title: '✍️ Faculty & BoS Member',
+      personName: 'Dr. Pravin Kulkarni',
+      unitLabel: 'Dept. of Computer Applications',
       badgeColor: 'amber',
-      description: 'Uploads documents, drafts qualitative SSR narratives, and attaches verified proof.',
+      description: 'Uploads syllabus revisions, BoS minutes, CIE rubrics, and criterion proofs.',
     },
     {
       id: 'program',
-      title: '📋 HOD / Reviewer',
-      personName: 'Dr. Anita Sharma',
-      unitLabel: 'Department Head',
+      title: '📋 HOD / BoS Chairperson',
+      personName: 'Dr. Neha Agarwal',
+      unitLabel: 'Dept. of Financial Accounting',
       badgeColor: 'emerald',
-      description: 'Verifies departmental accuracy before submitting forward to IQAC.',
+      description: 'Endorses departmental curriculum revisions and forwards to College IQAC / CoE.',
     },
     {
       id: 'university',
-      title: '🛡️ Institute IQAC Coordinator',
+      title: '🛡️ Autonomous IQAC Coordinator',
       personName: 'Dr. Vikram Malhotra',
-      unitLabel: 'Institute IQAC Directorate',
-      badgeColor: 'blue',
-      description: 'Reviews, approves, and locks accredited documentation for final SSR Dossier.',
+      unitLabel: 'Horizon IQAC & Academic Council',
+      badgeColor: 'purple',
+      description: 'Validates Autonomous SSR metrics, CoE exam records, and locks final dossier.',
     },
   ],
 };
 
 export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
   id: 'multi_college_university',
-  name: 'ITM Skills University',
-  shortName: 'ITM Skills University',
-  subtitle: 'Multi-Campus University • 5 Constituent Colleges • 18 Programs',
-  badge: '🎓 Multi-College University Demo',
+  trackLabel: 'Multi-College University',
+  name: 'Apex University',
+  shortName: 'Apex University',
+  subtitle: 'Multi-College University • 3 Constituent Colleges • 9 Departments',
+  badge: '🏫 Multi-College University',
   tenantId: 'elite-tech',
   hierarchyDepth: 3,
-  hierarchyPath: 'University ──▶ Constituent Colleges ──▶ Departments / Programs',
-  description: 'Designed for state, central, and private universities managing multiple constituent colleges and academic departments.',
+  hierarchyPath: 'University ──▶ 3 Constituent Colleges ──▶ 9 Departments',
+  description:
+    'Multi-campus university managing 3 constituent colleges with dedicated Deans, College IQAC cells, and a Central University IQAC Directorate.',
+  naacManualName: 'NAAC University Manual',
+  naacManualHighlights: [
+    '3-Tier Consolidation: Dept ➔ Constituent College ➔ Central University IQAC',
+    'University-wide Research, Patents & Ph.D. Supervision (Criterion 3)',
+    'Central Academic Council, Board of Management & Registrar Sign-off',
+  ],
   schools: [
     {
-      id: 'school-tech',
-      name: 'College of Technology & Engineering',
-      code: 'COE',
+      id: 'school-eng',
+      name: 'Apex College of Engineering',
+      code: 'ACE',
       deanName: 'Dr. Rajesh Sharma',
-      deanEmail: 'dean.tech@itmuniversity.edu',
+      deanEmail: 'dean.eng@apexuniversity.edu.in',
       departments: [
         {
-          id: 'prog-cse',
-          name: 'B.Tech Computer Science & Engineering',
-          code: 'BTECH-CSE',
+          id: 'dept-cse',
+          name: 'Computer Science & Engineering',
+          code: 'CSE',
           hodName: 'Prof. Anita Verma',
-          hodEmail: 'hod.cse@itmuniversity.edu',
+          hodEmail: 'hod.cse@apexuniversity.edu.in',
           facultyCount: 28,
           studentCount: 540,
-          schoolId: 'school-tech',
+          schoolId: 'school-eng',
         },
         {
-          id: 'prog-ai',
-          name: 'B.Tech AI & Data Science',
-          code: 'BTECH-AIDS',
+          id: 'dept-ai',
+          name: 'AI & Data Science',
+          code: 'AIDS',
           hodName: 'Dr. K. Raman',
-          hodEmail: 'hod.aids@itmuniversity.edu',
+          hodEmail: 'hod.ai@apexuniversity.edu.in',
           facultyCount: 18,
           studentCount: 320,
-          schoolId: 'school-tech',
+          schoolId: 'school-eng',
         },
         {
-          id: 'prog-ece',
-          name: 'B.Tech Electronics & Communication',
-          code: 'BTECH-ECE',
+          id: 'dept-mech',
+          name: 'Mechanical Engineering',
+          code: 'MECH',
           hodName: 'Dr. V. Pillai',
-          hodEmail: 'hod.ece@itmuniversity.edu',
-          facultyCount: 16,
-          studentCount: 260,
-          schoolId: 'school-tech',
+          hodEmail: 'hod.mech@apexuniversity.edu.in',
+          facultyCount: 20,
+          studentCount: 290,
+          schoolId: 'school-eng',
         },
       ],
     },
     {
-      id: 'school-mgmt',
-      name: 'College of Commerce & Business Studies',
-      code: 'CCBS',
+      id: 'school-biz',
+      name: 'Apex Business School',
+      code: 'ABS',
       deanName: 'Dr. Sunita Singhania',
-      deanEmail: 'dean.mgmt@itmuniversity.edu',
+      deanEmail: 'dean.business@apexuniversity.edu.in',
       departments: [
         {
-          id: 'prog-mba',
+          id: 'dept-mba',
           name: 'Master of Business Administration (MBA)',
           code: 'MBA',
           hodName: 'Prof. R. K. Goel',
-          hodEmail: 'hod.mba@itmuniversity.edu',
+          hodEmail: 'hod.mba@apexuniversity.edu.in',
           facultyCount: 24,
           studentCount: 380,
-          schoolId: 'school-mgmt',
+          schoolId: 'school-biz',
         },
         {
-          id: 'prog-bcom',
-          name: 'B.Com Honors & Financial Markets',
-          code: 'BCOM-FIN',
+          id: 'dept-bba',
+          name: 'Bachelor of Business Administration (BBA)',
+          code: 'BBA',
           hodName: 'Dr. Neha Agarwal',
-          hodEmail: 'hod.bcom@itmuniversity.edu',
-          facultyCount: 15,
-          studentCount: 420,
-          schoolId: 'school-mgmt',
+          hodEmail: 'hod.bba@apexuniversity.edu.in',
+          facultyCount: 16,
+          studentCount: 410,
+          schoolId: 'school-biz',
+        },
+        {
+          id: 'dept-fin',
+          name: 'Financial Markets & Analytics',
+          code: 'FMA',
+          hodName: 'Dr. Tarun Roy',
+          hodEmail: 'hod.finance@apexuniversity.edu.in',
+          facultyCount: 14,
+          studentCount: 260,
+          schoolId: 'school-biz',
         },
       ],
     },
     {
-      id: 'school-health',
-      name: 'College of Life Sciences & Health Technologies',
-      code: 'CLSH',
-      deanName: 'Dr. Alok Mathur',
-      deanEmail: 'dean.health@itmuniversity.edu',
+      id: 'school-design',
+      name: 'Apex College of Design & Media',
+      code: 'ACDM',
+      deanName: 'Dr. Vandana Joshi',
+      deanEmail: 'dean.design@apexuniversity.edu.in',
       departments: [
         {
-          id: 'prog-nutr',
-          name: 'M.Sc Clinical Nutrition & Dietetics',
-          code: 'MSC-CND',
-          hodName: 'Dr. Suniti Sen',
-          hodEmail: 'hod.nutr@itmuniversity.edu',
+          id: 'dept-ux',
+          name: 'User Experience (UX) Design',
+          code: 'UXD',
+          hodName: 'Dr. Maya Iyer',
+          hodEmail: 'hod.ux@apexuniversity.edu.in',
           facultyCount: 12,
           studentCount: 190,
-          schoolId: 'school-health',
+          schoolId: 'school-design',
         },
         {
-          id: 'prog-biotech',
-          name: 'B.Sc Medical Biotechnology',
-          code: 'BSC-BIOTECH',
-          hodName: 'Dr. Tarun Roy',
-          hodEmail: 'hod.biotech@itmuniversity.edu',
-          facultyCount: 14,
-          studentCount: 210,
-          schoolId: 'school-health',
-        },
-      ],
-    },
-    {
-      id: 'school-arts',
-      name: 'School of Humanities, Media & Design',
-      code: 'SHMD',
-      deanName: 'Dr. Vandana Joshi',
-      deanEmail: 'dean.arts@itmuniversity.edu',
-      departments: [
-        {
-          id: 'prog-media',
-          name: 'B.A. Media & Digital Communication',
-          code: 'BA-MEDIA',
+          id: 'dept-jour',
+          name: 'Journalism & Mass Communication',
+          code: 'JMC',
           hodName: 'Prof. S. Bose',
-          hodEmail: 'hod.media@itmuniversity.edu',
+          hodEmail: 'hod.journalism@apexuniversity.edu.in',
           facultyCount: 14,
-          studentCount: 280,
-          schoolId: 'school-arts',
+          studentCount: 240,
+          schoolId: 'school-design',
         },
         {
-          id: 'prog-design',
-          name: 'B.Des User Experience & Digital Arts',
-          code: 'BDES-UX',
-          hodName: 'Dr. Maya Iyer',
-          hodEmail: 'hod.design@itmuniversity.edu',
+          id: 'dept-viscom',
+          name: 'Visual Communication',
+          code: 'VISCOM',
+          hodName: 'Prof. Manisha Patil',
+          hodEmail: 'hod.viscom@apexuniversity.edu.in',
           facultyCount: 11,
-          studentCount: 170,
-          schoolId: 'school-arts',
+          studentCount: 180,
+          schoolId: 'school-design',
         },
       ],
     },
   ],
   departments: [
-    // Flat convenience list for university mode
-    { id: 'prog-cse', name: 'B.Tech Computer Science & Engineering', code: 'BTECH-CSE', hodName: 'Prof. Anita Verma', facultyCount: 28, studentCount: 540, schoolId: 'school-tech' },
-    { id: 'prog-ai', name: 'B.Tech AI & Data Science', code: 'BTECH-AIDS', hodName: 'Dr. K. Raman', facultyCount: 18, studentCount: 320, schoolId: 'school-tech' },
-    { id: 'prog-ece', name: 'B.Tech Electronics & Communication', code: 'BTECH-ECE', hodName: 'Dr. V. Pillai', facultyCount: 16, studentCount: 260, schoolId: 'school-tech' },
-    { id: 'prog-mba', name: 'Master of Business Administration (MBA)', code: 'MBA', hodName: 'Prof. R. K. Goel', facultyCount: 24, studentCount: 380, schoolId: 'school-mgmt' },
-    { id: 'prog-bcom', name: 'B.Com Honors & Financial Markets', code: 'BCOM-FIN', hodName: 'Dr. Neha Agarwal', facultyCount: 15, studentCount: 420, schoolId: 'school-mgmt' },
-    { id: 'prog-nutr', name: 'M.Sc Clinical Nutrition & Dietetics', code: 'MSC-CND', hodName: 'Dr. Suniti Sen', facultyCount: 12, studentCount: 190, schoolId: 'school-health' },
-    { id: 'prog-biotech', name: 'B.Sc Medical Biotechnology', code: 'BSC-BIOTECH', hodName: 'Dr. Tarun Roy', facultyCount: 14, studentCount: 210, schoolId: 'school-health' },
-    { id: 'prog-media', name: 'B.A. Media & Digital Communication', code: 'BA-MEDIA', hodName: 'Prof. S. Bose', facultyCount: 14, studentCount: 280, schoolId: 'school-arts' },
-    { id: 'prog-design', name: 'B.Des User Experience & Digital Arts', code: 'BDES-UX', hodName: 'Dr. Maya Iyer', facultyCount: 11, studentCount: 170, schoolId: 'school-arts' },
+    { id: 'dept-cse', name: 'Computer Science & Engineering', code: 'CSE', hodName: 'Prof. Anita Verma', facultyCount: 28, studentCount: 540, schoolId: 'school-eng' },
+    { id: 'dept-ai', name: 'AI & Data Science', code: 'AIDS', hodName: 'Dr. K. Raman', facultyCount: 18, studentCount: 320, schoolId: 'school-eng' },
+    { id: 'dept-mech', name: 'Mechanical Engineering', code: 'MECH', hodName: 'Dr. V. Pillai', facultyCount: 20, studentCount: 290, schoolId: 'school-eng' },
+    { id: 'dept-mba', name: 'Master of Business Administration (MBA)', code: 'MBA', hodName: 'Prof. R. K. Goel', facultyCount: 24, studentCount: 380, schoolId: 'school-biz' },
+    { id: 'dept-bba', name: 'Bachelor of Business Administration (BBA)', code: 'BBA', hodName: 'Dr. Neha Agarwal', facultyCount: 16, studentCount: 410, schoolId: 'school-biz' },
+    { id: 'dept-fin', name: 'Financial Markets & Analytics', code: 'FMA', hodName: 'Dr. Tarun Roy', facultyCount: 14, studentCount: 260, schoolId: 'school-biz' },
+    { id: 'dept-ux', name: 'User Experience (UX) Design', code: 'UXD', hodName: 'Dr. Maya Iyer', facultyCount: 12, studentCount: 190, schoolId: 'school-design' },
+    { id: 'dept-jour', name: 'Journalism & Mass Communication', code: 'JMC', hodName: 'Prof. S. Bose', facultyCount: 14, studentCount: 240, schoolId: 'school-design' },
+    { id: 'dept-viscom', name: 'Visual Communication', code: 'VISCOM', hodName: 'Prof. Manisha Patil', facultyCount: 11, studentCount: 180, schoolId: 'school-design' },
   ],
   roles: [
     {
       id: 'faculty',
       title: '✍️ Department Faculty',
       personName: 'Dr. Ramesh Gupta',
-      unitLabel: 'B.Tech CSE (Dept Faculty)',
+      unitLabel: 'CSE • Apex College of Engineering',
       badgeColor: 'amber',
       description: 'Uploads ground proof and prepares criteria metric writeups.',
     },
     {
       id: 'program',
-      title: '📋 Program Coordinator (HOD)',
+      title: '📋 Department HOD / Dept IQAC',
       personName: 'Prof. Anita Verma',
-      unitLabel: 'B.Tech CSE (HOD)',
+      unitLabel: 'CSE (HOD)',
       badgeColor: 'emerald',
-      description: 'Compiles departmental submissions and forwards to College/School Dean.',
+      description: 'Compiles departmental submissions and forwards to Constituent College Dean.',
     },
     {
       id: 'school',
-      title: '🏛️ College / School Dean',
+      title: '🏛️ Constituent College Dean',
       personName: 'Dr. Rajesh Sharma',
-      unitLabel: 'School of Technology Dean',
+      unitLabel: 'Apex College of Engineering',
       badgeColor: 'blue',
-      description: 'Reviews constituent college readiness across all programs.',
+      description: 'Reviews constituent college readiness across all its departments.',
     },
     {
       id: 'university',
-      title: '🛡️ Central University IQAC',
+      title: '🛡️ University IQAC Coordinator',
       personName: 'Dr. Vikram Malhotra',
-      unitLabel: 'Central IQAC Directorate',
+      unitLabel: 'Apex University Central IQAC',
       badgeColor: 'purple',
       description: 'Final university accreditation authority; approves and publishes to Public SSR.',
     },
   ],
 };
+
+export const EDUCATIONAL_INSTITUTE_PROFILE: InstitutionHierarchyProfile = {
+  id: 'educational_institute',
+  trackLabel: 'Educational Institute',
+  name: 'Gyanodaya Education Society',
+  shortName: 'Gyanodaya Education Society',
+  subtitle: 'Umbrella Trust / Society • 7 Independent Colleges & 3 Schools',
+  badge: '🏢 Educational Institute',
+  tenantId: 'elite-tech',
+  hierarchyDepth: 2,
+  hierarchyPath: 'Education Society ──▶ 7 Independent Colleges + 3 Schools',
+  description:
+    'Multi-institution educational trust governing 7 independent colleges (each with its own Principal & statutory accreditation) and 3 K-12 schools under a single Governing Board.',
+  naacManualName: 'Multi-Institution Society & Trust Governance',
+  naacManualHighlights: [
+    '7 Independent Colleges with distinct regulatory bodies (UGC, AICTE, PCI, BCI, NCTE)',
+    '3 Independent K-12 Schools (CBSE & State Board compliance)',
+    'Central Society Trust Board & General Secretary oversight across all 10 campuses',
+  ],
+  schools: [],
+  societyUnits: [
+    // 7 Independent Colleges
+    {
+      id: 'ges-senior',
+      name: 'Gyanodaya Senior College',
+      code: 'GSC',
+      unitType: 'college',
+      headTitle: 'Principal',
+      headName: 'Dr. Ashok Deshpande',
+      headEmail: 'principal.senior@gyanodaya.edu.in',
+      affiliationOrBoard: 'State Affiliating University',
+      accreditationStatus: 'NAAC Grade A+ (Cycle 3)',
+      naacCycle: 'Cycle 3',
+      naacGrade: 'A+',
+      naacScore: '3.42',
+      validUntil: 'Oct 2027',
+      nextCycleDue: 'Cycle 4 • Oct 2027',
+      nextCycleStatus: 'valid',
+      departmentCount: 8,
+      facultyCount: 64,
+      studentCount: 1850,
+    },
+    {
+      id: 'ges-engg',
+      name: 'Gyanodaya Engineering College',
+      code: 'GEC',
+      unitType: 'college',
+      headTitle: 'Principal',
+      headName: 'Dr. Rajesh Sharma',
+      headEmail: 'principal.engg@gyanodaya.edu.in',
+      affiliationOrBoard: 'AICTE • Technical University',
+      accreditationStatus: 'NAAC Grade A • NBA',
+      naacCycle: 'Cycle 2',
+      naacGrade: 'A',
+      naacScore: '3.18',
+      validUntil: 'Mar 2027',
+      nextCycleDue: 'Cycle 3 • Mar 2027',
+      nextCycleStatus: 'due_soon',
+      departmentCount: 6,
+      facultyCount: 82,
+      studentCount: 1620,
+    },
+    {
+      id: 'ges-pharm',
+      name: 'Gyanodaya College of Pharmacy',
+      code: 'GCP',
+      unitType: 'college',
+      headTitle: 'Principal',
+      headName: 'Dr. Kavita Gokhale',
+      headEmail: 'principal.pharmacy@gyanodaya.edu.in',
+      affiliationOrBoard: 'PCI • Health Sciences Univ',
+      accreditationStatus: 'NAAC Cycle 1 (SSR Ready)',
+      naacCycle: 'Cycle 1',
+      naacGrade: 'In Progress',
+      naacScore: '—',
+      validUntil: 'First Cycle',
+      nextCycleDue: 'SSR Filing • Feb 2027',
+      nextCycleStatus: 'in_progress',
+      departmentCount: 4,
+      facultyCount: 34,
+      studentCount: 480,
+    },
+    {
+      id: 'ges-law',
+      name: 'Gyanodaya Law College',
+      code: 'GLC',
+      unitType: 'college',
+      headTitle: 'Principal',
+      headName: 'Dr. Nitin Joshi',
+      headEmail: 'principal.law@gyanodaya.edu.in',
+      affiliationOrBoard: 'Bar Council of India (BCI)',
+      accreditationStatus: 'NAAC Cycle 1 (In Progress)',
+      naacCycle: 'Cycle 1',
+      naacGrade: 'Preparing',
+      naacScore: '—',
+      validUntil: 'First Cycle',
+      nextCycleDue: 'IIQA Due • Jun 2027',
+      nextCycleStatus: 'in_progress',
+      departmentCount: 3,
+      facultyCount: 24,
+      studentCount: 540,
+    },
+    {
+      id: 'ges-mgmt',
+      name: 'Gyanodaya Management Institute',
+      code: 'GMI',
+      unitType: 'college',
+      headTitle: 'Director',
+      headName: 'Dr. Anita Sharma',
+      headEmail: 'director.mgmt@gyanodaya.edu.in',
+      affiliationOrBoard: 'AICTE • MBA / MCA',
+      accreditationStatus: 'NAAC Grade A (Cycle 2)',
+      naacCycle: 'Cycle 2',
+      naacGrade: 'A',
+      naacScore: '3.12',
+      validUntil: 'Nov 2028',
+      nextCycleDue: 'Cycle 3 • Nov 2028',
+      nextCycleStatus: 'valid',
+      departmentCount: 4,
+      facultyCount: 36,
+      studentCount: 620,
+    },
+    {
+      id: 'ges-bed',
+      name: 'Gyanodaya College of Education (B.Ed.)',
+      code: 'GCE',
+      unitType: 'college',
+      headTitle: 'Principal',
+      headName: 'Dr. Sunanda Patkar',
+      headEmail: 'principal.bed@gyanodaya.edu.in',
+      affiliationOrBoard: 'NCTE • State University',
+      accreditationStatus: 'NAAC Grade B++ (Cycle 2)',
+      naacCycle: 'Cycle 2',
+      naacGrade: 'B++',
+      naacScore: '2.88',
+      validUntil: 'Jan 2027',
+      nextCycleDue: 'Cycle 3 • Jan 2027',
+      nextCycleStatus: 'due_soon',
+      departmentCount: 2,
+      facultyCount: 18,
+      studentCount: 220,
+    },
+    {
+      id: 'ges-junior',
+      name: 'Gyanodaya Junior College',
+      code: 'GJC',
+      unitType: 'college',
+      headTitle: 'Vice Principal',
+      headName: 'Prof. Mahesh Sawant',
+      headEmail: 'vp.junior@gyanodaya.edu.in',
+      affiliationOrBoard: 'State HSC Board (XI–XII)',
+      accreditationStatus: 'State Govt. Graded A',
+      naacCycle: 'Not Applicable',
+      naacGrade: 'N/A',
+      naacScore: '—',
+      validUntil: 'State HSC Board',
+      nextCycleDue: 'Board Inspection • 2027',
+      nextCycleStatus: 'not_applicable',
+      departmentCount: 3,
+      facultyCount: 42,
+      studentCount: 1140,
+    },
+    // 3 Independent Schools
+    {
+      id: 'ges-primary',
+      name: 'Gyanodaya Primary School',
+      code: 'GPS',
+      unitType: 'school',
+      headTitle: 'Headmistress',
+      headName: 'Mrs. Deepa Chitale',
+      headEmail: 'head.primary@gyanodaya.edu.in',
+      affiliationOrBoard: 'State Primary Board',
+      accreditationStatus: 'ISO 9001 Certified',
+      gradeRange: 'Grades I – V',
+      facultyCount: 28,
+      studentCount: 680,
+    },
+    {
+      id: 'ges-high',
+      name: 'Gyanodaya High School',
+      code: 'GHS',
+      unitType: 'school',
+      headTitle: 'Headmaster',
+      headName: 'Shri. Vivek Kulkarni',
+      headEmail: 'head.highschool@gyanodaya.edu.in',
+      affiliationOrBoard: 'State SSC Board',
+      accreditationStatus: '99.2% Board Result Award',
+      gradeRange: 'Grades VI – X',
+      facultyCount: 40,
+      studentCount: 960,
+    },
+    {
+      id: 'ges-public',
+      name: 'Gyanodaya Public School',
+      code: 'GPBS',
+      unitType: 'school',
+      headTitle: 'Principal',
+      headName: 'Mrs. Shobha Menon',
+      headEmail: 'principal.publicschool@gyanodaya.edu.in',
+      affiliationOrBoard: 'CBSE Affiliated',
+      accreditationStatus: 'CBSE Affiliation Renewed',
+      gradeRange: 'Grades I – XII',
+      facultyCount: 58,
+      studentCount: 1320,
+    },
+  ],
+  departments: [
+    // Mapped to the 7 independent colleges + 3 schools so user/workflow scope pickers work seamlessly
+    { id: 'ges-senior', name: 'Gyanodaya Senior College', code: 'GSC', hodName: 'Dr. Ashok Deshpande', facultyCount: 64, studentCount: 1850, stream: 'College' },
+    { id: 'ges-engg', name: 'Gyanodaya Engineering College', code: 'GEC', hodName: 'Dr. Rajesh Sharma', facultyCount: 82, studentCount: 1620, stream: 'College' },
+    { id: 'ges-pharm', name: 'Gyanodaya College of Pharmacy', code: 'GCP', hodName: 'Dr. Kavita Gokhale', facultyCount: 34, studentCount: 480, stream: 'College' },
+    { id: 'ges-law', name: 'Gyanodaya Law College', code: 'GLC', hodName: 'Dr. Nitin Joshi', facultyCount: 24, studentCount: 540, stream: 'College' },
+    { id: 'ges-mgmt', name: 'Gyanodaya Management Institute', code: 'GMI', hodName: 'Dr. Anita Sharma', facultyCount: 36, studentCount: 620, stream: 'College' },
+    { id: 'ges-bed', name: 'Gyanodaya College of Education (B.Ed.)', code: 'GCE', hodName: 'Dr. Sunanda Patkar', facultyCount: 18, studentCount: 220, stream: 'College' },
+    { id: 'ges-junior', name: 'Gyanodaya Junior College', code: 'GJC', hodName: 'Prof. Mahesh Sawant', facultyCount: 42, studentCount: 1140, stream: 'College' },
+    { id: 'ges-primary', name: 'Gyanodaya Primary School', code: 'GPS', hodName: 'Mrs. Deepa Chitale', facultyCount: 28, studentCount: 680, stream: 'School' },
+    { id: 'ges-high', name: 'Gyanodaya High School', code: 'GHS', hodName: 'Shri. Vivek Kulkarni', facultyCount: 40, studentCount: 960, stream: 'School' },
+    { id: 'ges-public', name: 'Gyanodaya Public School', code: 'GPBS', hodName: 'Mrs. Shobha Menon', facultyCount: 58, studentCount: 1320, stream: 'School' },
+  ],
+  roles: [
+    {
+      id: 'faculty',
+      title: '✍️ Unit Coordinator / Faculty',
+      personName: 'Dr. Ramesh Gupta',
+      unitLabel: 'Gyanodaya Engineering College',
+      badgeColor: 'amber',
+      description: 'Uploads institutional compliance files, accreditation proofs, and annual reports.',
+    },
+    {
+      id: 'program',
+      title: '📋 College Principal / School Head',
+      personName: 'Dr. Ashok Deshpande',
+      unitLabel: 'Gyanodaya Senior College',
+      badgeColor: 'emerald',
+      description: 'Reviews unit-level documents before submitting to Central Society Governance.',
+    },
+    {
+      id: 'university',
+      title: '🛡️ Society IQAC & Trust Secretary',
+      personName: 'Shri. M. K. Singhania',
+      unitLabel: 'Gyanodaya Education Society',
+      badgeColor: 'blue',
+      description: 'Oversees all 7 colleges & 3 schools and signs off statutory disclosures.',
+    },
+  ],
+};
+
+export const ALL_INSTITUTION_PROFILES: InstitutionHierarchyProfile[] = [
+  AFFILIATED_COLLEGE_PROFILE,
+  AUTONOMOUS_COLLEGE_PROFILE,
+  MULTI_COLLEGE_UNIVERSITY_PROFILE,
+  EDUCATIONAL_INSTITUTE_PROFILE,
+];
 
 const STORAGE_KEY_INSTITUTION_MODE = 'cms_institution_demo_mode';
 
@@ -412,20 +741,39 @@ const STORAGE_KEY_INSTITUTION_MODE = 'cms_institution_demo_mode';
 export const getStoredInstitutionMode = (): InstitutionDemoMode => {
   if (typeof window === 'undefined') return 'affiliated_college';
   const saved = localStorage.getItem(STORAGE_KEY_INSTITUTION_MODE) as InstitutionDemoMode | null;
-  if (saved === 'affiliated_college' || saved === 'multi_college_university' || saved === 'educational_institute') {
+  if (
+    saved === 'affiliated_college' ||
+    saved === 'autonomous_college' ||
+    saved === 'multi_college_university' ||
+    saved === 'educational_institute'
+  ) {
     return saved;
   }
   return 'affiliated_college';
 };
 
 /**
+ * Get profile by mode
+ */
+export const getInstitutionProfileByMode = (mode: InstitutionDemoMode): InstitutionHierarchyProfile => {
+  switch (mode) {
+    case 'autonomous_college':
+      return AUTONOMOUS_COLLEGE_PROFILE;
+    case 'multi_college_university':
+      return MULTI_COLLEGE_UNIVERSITY_PROFILE;
+    case 'educational_institute':
+      return EDUCATIONAL_INSTITUTE_PROFILE;
+    case 'affiliated_college':
+    default:
+      return AFFILIATED_COLLEGE_PROFILE;
+  }
+};
+
+/**
  * Get active profile based on stored mode
  */
 export const getActiveInstitutionProfile = (): InstitutionHierarchyProfile => {
-  const mode = getStoredInstitutionMode();
-  if (mode === 'multi_college_university') return MULTI_COLLEGE_UNIVERSITY_PROFILE;
-  if (mode === 'educational_institute') return EDUCATIONAL_INSTITUTE_PROFILE;
-  return AFFILIATED_COLLEGE_PROFILE;
+  return getInstitutionProfileByMode(getStoredInstitutionMode());
 };
 
 /**
@@ -445,16 +793,22 @@ export const setStoredInstitutionMode = (mode: InstitutionDemoMode): void => {
     setActiveTenantId('elite-tech');
     setActiveNaacRole('university');
   } else {
+    // affiliated_college or autonomous_college
     setTenantHierarchyMode('elite-autonomous', 'college_departments');
     setActiveTenantId('elite-autonomous');
     setActiveNaacRole('university');
   }
 
-  // Dispatch events for all listening components
+  // Dispatch events for all listening components (including isolated NAAC buckets)
   window.dispatchEvent(new CustomEvent('institution-mode-changed', { detail: { mode } }));
   window.dispatchEvent(new Event('tenant-changed'));
   window.dispatchEvent(new Event('naac-hierarchy-changed'));
   window.dispatchEvent(new Event('naac-role-changed'));
+  window.dispatchEvent(new Event('naac-dms-updated'));
+  window.dispatchEvent(new Event('naac-cycles-updated'));
+  window.dispatchEvent(new Event('naac-extended-profile-updated'));
+  window.dispatchEvent(new Event('naac-dvv-updated'));
+  window.dispatchEvent(new Event('naac-dvv-docs-updated'));
 };
 
 /**
@@ -462,7 +816,7 @@ export const setStoredInstitutionMode = (mode: InstitutionDemoMode): void => {
  */
 export const getActiveDepartments = (schoolId?: string): DepartmentNode[] => {
   const profile = getActiveInstitutionProfile();
-  if (profile.id === 'affiliated_college') {
+  if (profile.id !== 'multi_college_university') {
     return profile.departments;
   }
   if (schoolId) {

@@ -1522,9 +1522,59 @@ const INITIAL_NAAC_DOCUMENTS: NaacEvidenceDocument[] = [
 const NAAC_STORAGE_KEY = 'itm_naac_dms_documents';
 const NAAC_DELETED_IDS_KEY = 'itm_naac_deleted_doc_ids';
 
+const getActiveDemoModeKey = (): string => {
+  if (typeof window === 'undefined') return 'affiliated_college';
+  const saved = localStorage.getItem('cms_institution_demo_mode');
+  if (
+    saved === 'multi_college_university' ||
+    saved === 'educational_institute' ||
+    saved === 'autonomous_college' ||
+    saved === 'affiliated_college'
+  ) {
+    return saved;
+  }
+  return 'affiliated_college';
+};
+
+const getScopedDocsKey = () => `${NAAC_STORAGE_KEY}_${getActiveDemoModeKey()}`;
+const getScopedDeletedIdsKey = () => `${NAAC_DELETED_IDS_KEY}_${getActiveDemoModeKey()}`;
+
+/**
+ * Filter NAAC documents belonging strictly to a specific SSR cycle.
+ * Legacy/pre-seeded documents without an explicit cycleId belong to the default 'cycle-3',
+ * so any newly initiated cycle starts completely empty (0 documents).
+ */
+export const filterDocumentsForCycle = (
+  docs: NaacEvidenceDocument[],
+  cycleId?: string | null
+): NaacEvidenceDocument[] => {
+  if (!cycleId) return docs;
+  return docs.filter((d) => (d.cycleId || 'cycle-3') === cycleId);
+};
+
+const normalizeSchoolForUniversity = (doc: NaacEvidenceDocument): NaacEvidenceDocument => {
+  const sid = (doc.schoolId || '').toLowerCase();
+  if (sid === 'school-eng' || sid === 'school-tech' || sid === 'sch-tech') {
+    return { ...doc, schoolId: 'school-eng', schoolName: 'Apex College of Engineering' };
+  }
+  if (sid === 'school-biz' || sid === 'school-mgmt' || sid === 'sch-mgmt') {
+    return { ...doc, schoolId: 'school-biz', schoolName: 'Apex Business School' };
+  }
+  if (sid === 'school-design' || sid === 'school-arts' || sid === 'sch-arts' || sid === 'sch-design' || sid === 'sch-hosp' || sid === 'school-health' || sid === 'sch-health') {
+    return { ...doc, schoolId: 'school-design', schoolName: 'Apex College of Design & Media' };
+  }
+  return { ...doc, schoolId: 'school-eng', schoolName: 'Apex College of Engineering' };
+};
+
 const getDeletedDocIds = (): Set<string> => {
   try {
-    const raw = localStorage.getItem(NAAC_DELETED_IDS_KEY);
+    const mode = getActiveDemoModeKey();
+    const scopedKey = getScopedDeletedIdsKey();
+    let raw = localStorage.getItem(scopedKey);
+    if (!raw && mode === 'affiliated_college') {
+      raw = localStorage.getItem(NAAC_DELETED_IDS_KEY);
+      if (raw) localStorage.setItem(scopedKey, raw);
+    }
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return new Set(parsed);
@@ -1537,31 +1587,54 @@ const getDeletedDocIds = (): Set<string> => {
 
 export const getStoredNaacDocuments = (): NaacEvidenceDocument[] => {
   try {
+    const mode = getActiveDemoModeKey();
+    const scopedKey = getScopedDocsKey();
     const deletedIds = getDeletedDocIds();
-    const raw = localStorage.getItem(NAAC_STORAGE_KEY);
+    let raw = localStorage.getItem(scopedKey);
+
+    // One-time migration of legacy shared NAAC documents into affiliated_college demo only
+    if (!raw && mode === 'affiliated_college') {
+      const legacyRaw = localStorage.getItem(NAAC_STORAGE_KEY);
+      if (legacyRaw) {
+        localStorage.setItem(scopedKey, legacyRaw);
+        raw = legacyRaw;
+      }
+    }
+
+    const baseInitialDocs =
+      mode === 'multi_college_university'
+        ? INITIAL_NAAC_DOCUMENTS.map(normalizeSchoolForUniversity)
+        : INITIAL_NAAC_DOCUMENTS;
+
     if (!raw) {
-      const initialFiltered = INITIAL_NAAC_DOCUMENTS.filter(d => !deletedIds.has(d.id));
-      localStorage.setItem(NAAC_STORAGE_KEY, JSON.stringify(initialFiltered));
+      const initialFiltered = baseInitialDocs.filter(d => !deletedIds.has(d.id));
+      localStorage.setItem(scopedKey, JSON.stringify(initialFiltered));
       return initialFiltered;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      // Ensure all standard initial documents (except deleted ones) are present so newly added samples show up
       let updated = false;
       const validParsed = parsed.filter(
         (d): d is NaacEvidenceDocument => Boolean(d && typeof d === 'object' && !deletedIds.has(d.id))
       );
       const parsedIds = new Set(validParsed.map(d => d?.id).filter(Boolean));
       const merged = [...validParsed];
-      INITIAL_NAAC_DOCUMENTS.forEach(initDoc => {
+      baseInitialDocs.forEach(initDoc => {
         if (initDoc?.id && !parsedIds.has(initDoc.id) && !deletedIds.has(initDoc.id)) {
           merged.push(initDoc);
           updated = true;
         }
       });
-      // Ensure coordinator-uploaded documents show Prof. Anita Verma (person's name without designation)
-      merged.forEach(d => {
+      merged.forEach((d, idx) => {
         if (!d) return;
+        if (mode === 'multi_college_university') {
+          const normalized = normalizeSchoolForUniversity(d);
+          if (normalized.schoolId !== d.schoolId || normalized.schoolName !== d.schoolName) {
+            merged[idx] = normalized;
+            d = normalized;
+            updated = true;
+          }
+        }
         if (
           d.fileName?.toLowerCase().includes('trishna-saraf') ||
           (Boolean(d.id?.startsWith('naac-doc-')) && d.uploadedBy === 'Prof. Priyanka Deshmukh') ||
@@ -1578,16 +1651,17 @@ export const getStoredNaacDocuments = (): NaacEvidenceDocument[] => {
         }
       });
       if (updated) {
-        localStorage.setItem(NAAC_STORAGE_KEY, JSON.stringify(merged));
+        localStorage.setItem(scopedKey, JSON.stringify(merged));
       }
       return merged.map(d => {
-        if (d && d.id && sessionFileUrlCache.has(d.id)) {
-          return { ...d, fileUrl: sessionFileUrlCache.get(d.id)! };
+        const cacheKey = `${mode}:${d.id}`;
+        if (d && d.id && sessionFileUrlCache.has(cacheKey)) {
+          return { ...d, fileUrl: sessionFileUrlCache.get(cacheKey)! };
         }
         return d;
       });
     }
-    return INITIAL_NAAC_DOCUMENTS;
+    return baseInitialDocs;
   } catch {
     return INITIAL_NAAC_DOCUMENTS;
   }
@@ -1597,25 +1671,26 @@ export const getStoredNaacDocuments = (): NaacEvidenceDocument[] => {
 const sessionFileUrlCache = new Map<string, string>();
 
 export const saveAllNaacDocuments = (docs: NaacEvidenceDocument[]): void => {
+  const mode = getActiveDemoModeKey();
+  const scopedKey = getScopedDocsKey();
   docs.forEach(d => {
     if (d && d.id && d.fileUrl && (d.fileUrl.startsWith('data:') || d.fileUrl.startsWith('blob:'))) {
-      sessionFileUrlCache.set(d.id, d.fileUrl);
+      sessionFileUrlCache.set(`${mode}:${d.id}`, d.fileUrl);
     }
   });
   try {
-    localStorage.setItem(NAAC_STORAGE_KEY, JSON.stringify(docs));
+    localStorage.setItem(scopedKey, JSON.stringify(docs));
     window.dispatchEvent(new Event('naac-dms-updated'));
   } catch (err) {
     console.warn('Direct localStorage save failed (likely quota limit), stripping large base64 URLs:', err);
     try {
-      // Stripping oversized base64 data URLs ensures metadata is 100% saved without failing
       const lightweightDocs = docs.map(d => ({
         ...d,
         fileUrl: (d.fileUrl && d.fileUrl.length > 50000)
           ? 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'
           : (d.fileUrl || 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf')
       }));
-      localStorage.setItem(NAAC_STORAGE_KEY, JSON.stringify(lightweightDocs));
+      localStorage.setItem(scopedKey, JSON.stringify(lightweightDocs));
       window.dispatchEvent(new Event('naac-dms-updated'));
     } catch (innerErr) {
       console.error('Critical quota error saving NAAC documents', innerErr);
@@ -1624,8 +1699,9 @@ export const saveAllNaacDocuments = (docs: NaacEvidenceDocument[]): void => {
 };
 
 export const addOrUpdateNaacDocument = (doc: Partial<NaacEvidenceDocument>): NaacEvidenceDocument => {
+  const mode = getActiveDemoModeKey();
   if (doc?.id && doc.fileUrl && (doc.fileUrl.startsWith('data:') || doc.fileUrl.startsWith('blob:'))) {
-    sessionFileUrlCache.set(doc.id, doc.fileUrl);
+    sessionFileUrlCache.set(`${mode}:${doc.id}`, doc.fileUrl);
   }
   const current = getStoredNaacDocuments();
   const existingIdx = doc?.id ? current.findIndex(d => d && d.id === doc.id) : -1;
@@ -2118,7 +2194,7 @@ export const deleteNaacDocument = (docId: string): boolean => {
   try {
     const deletedIds = getDeletedDocIds();
     deletedIds.add(docId);
-    localStorage.setItem(NAAC_DELETED_IDS_KEY, JSON.stringify(Array.from(deletedIds)));
+    localStorage.setItem(getScopedDeletedIdsKey(), JSON.stringify(Array.from(deletedIds)));
   } catch {
     // ignore
   }
@@ -2127,13 +2203,16 @@ export const deleteNaacDocument = (docId: string): boolean => {
 };
 
 /**
- * Reset NAAC Demo: Sets all documents to 'draft' (so My Documents drawer has all documents as Draft with active checkboxes ready to submit), clears reviews, and restores default tracked doc IDs
+ * Reset NAAC Demo (Current Institution Demo Only): Resets approval progress to Step 1 pending
  */
 export const resetNaacDemoData = (): void => {
   const current = getStoredNaacDocuments();
   const resetDocs: NaacEvidenceDocument[] = current.map(doc => ({
     ...doc,
     status: 'draft' as NaacWorkflowStatus,
+    currentStepIndex: 0,
+    rejectedAtStepIndex: undefined,
+    approvalHistory: [],
     coordinatorReviewStatus: undefined,
     coordinatorFeedback: undefined,
     compiledAt: undefined,
@@ -2183,6 +2262,8 @@ export interface NaacSsrCycle {
   yearFrom: string;    // e.g. '2024-25'
   yearTo: string;      // e.g. '2028-29'
   status: 'Active' | 'Submitted' | 'Completed';
+  naacGrade?: string;  // e.g. 'A+', 'A', 'B++' (for Completed cycles)
+  naacScore?: string;  // e.g. '3.42', '3.12' (CGPA out of 4.00)
   ssrReportUrl?: string;
   ssrReportFileName?: string;
   createdAt: string;
@@ -2207,6 +2288,8 @@ export const DEFAULT_NAAC_CYCLES: NaacSsrCycle[] = [
     yearFrom: '2016-17',
     yearTo: '2020-21',
     status: 'Completed',
+    naacGrade: 'A+',
+    naacScore: '3.42',
     createdAt: '2021-05-15',
   },
   {
@@ -2215,16 +2298,41 @@ export const DEFAULT_NAAC_CYCLES: NaacSsrCycle[] = [
     yearFrom: '2011-12',
     yearTo: '2015-16',
     status: 'Completed',
+    naacGrade: 'A',
+    naacScore: '3.12',
     createdAt: '2016-04-10',
   },
 ];
 
 export const getStoredNaacCycles = (): NaacSsrCycle[] => {
   try {
-    const raw = localStorage.getItem(NAAC_CYCLES_STORAGE_KEY);
+    const mode = getActiveDemoModeKey();
+    const scopedKey = `${NAAC_CYCLES_STORAGE_KEY}_${mode}`;
+    let raw = localStorage.getItem(scopedKey);
+    if (!raw && mode === 'affiliated_college') {
+      const legacy = localStorage.getItem(NAAC_CYCLES_STORAGE_KEY);
+      if (legacy) {
+        localStorage.setItem(scopedKey, legacy);
+        raw = legacy;
+      }
+    }
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        // Backfill NAAC grade/score on completed default cycles if missing
+        return parsed.map((c: NaacSsrCycle) => {
+          if (c.status === 'Completed' && (!c.naacGrade || !c.naacScore)) {
+            if (c.id === 'cycle-2' || c.cycleNumber.includes('2')) {
+              return { ...c, naacGrade: c.naacGrade || 'A+', naacScore: c.naacScore || '3.42' };
+            }
+            if (c.id === 'cycle-1' || c.cycleNumber.includes('1')) {
+              return { ...c, naacGrade: c.naacGrade || 'A', naacScore: c.naacScore || '3.12' };
+            }
+            return { ...c, naacGrade: c.naacGrade || 'A', naacScore: c.naacScore || '3.18' };
+          }
+          return c;
+        });
+      }
     }
   } catch {
     // ignore
@@ -2234,7 +2342,8 @@ export const getStoredNaacCycles = (): NaacSsrCycle[] => {
 
 export const saveNaacCycles = (cycles: NaacSsrCycle[]): void => {
   try {
-    localStorage.setItem(NAAC_CYCLES_STORAGE_KEY, JSON.stringify(cycles));
+    const scopedKey = `${NAAC_CYCLES_STORAGE_KEY}_${getActiveDemoModeKey()}`;
+    localStorage.setItem(scopedKey, JSON.stringify(cycles));
     window.dispatchEvent(new Event('naac-cycles-updated'));
   } catch {
     // ignore
@@ -2637,21 +2746,38 @@ const EXTENDED_PROFILE_STORAGE_KEY_PREFIX = 'cms_naac_extended_profile_';
 
 export const getStoredExtendedProfile = (cycleId?: string): ExtendedProfileMetric[] => {
   const cid = cycleId || 'default';
+  const mode = getActiveDemoModeKey();
+  const scopedKey = `${EXTENDED_PROFILE_STORAGE_KEY_PREFIX}${mode}_${cid}`;
   try {
-    const raw = localStorage.getItem(`${EXTENDED_PROFILE_STORAGE_KEY_PREFIX}${cid}`);
+    let raw = localStorage.getItem(scopedKey);
+    if (!raw && mode === 'affiliated_college') {
+      const legacy = localStorage.getItem(`${EXTENDED_PROFILE_STORAGE_KEY_PREFIX}${cid}`);
+      if (legacy) {
+        localStorage.setItem(scopedKey, legacy);
+        raw = legacy;
+      }
+    }
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {
     // ignore
+  }
+  // Newly initiated cycles start clean with zero pre-uploaded proofs
+  if (cid !== 'cycle-3') {
+    return DEFAULT_EXTENDED_PROFILE_METRICS.map((m) => ({
+      ...m,
+      documentProofs: [],
+    }));
   }
   return DEFAULT_EXTENDED_PROFILE_METRICS;
 };
 
 export const saveExtendedProfile = (cycleId: string, metrics: ExtendedProfileMetric[]): void => {
   try {
-    localStorage.setItem(`${EXTENDED_PROFILE_STORAGE_KEY_PREFIX}${cycleId}`, JSON.stringify(metrics));
+    const scopedKey = `${EXTENDED_PROFILE_STORAGE_KEY_PREFIX}${getActiveDemoModeKey()}_${cycleId}`;
+    localStorage.setItem(scopedKey, JSON.stringify(metrics));
     window.dispatchEvent(new Event('naac-extended-profile-updated'));
   } catch {
     // ignore
@@ -2723,21 +2849,35 @@ const DVV_DOCUMENTS_STORAGE_KEY_PREFIX = 'cms_naac_dvv_docs_';
 
 export const getStoredDvvDocuments = (cycleId?: string): DvvClarificationDocument[] => {
   const cid = cycleId || 'default';
+  const mode = getActiveDemoModeKey();
+  const scopedKey = `${DVV_DOCUMENTS_STORAGE_KEY_PREFIX}${mode}_${cid}`;
   try {
-    const raw = localStorage.getItem(`${DVV_DOCUMENTS_STORAGE_KEY_PREFIX}${cid}`);
+    let raw = localStorage.getItem(scopedKey);
+    if (!raw && mode === 'affiliated_college') {
+      const legacy = localStorage.getItem(`${DVV_DOCUMENTS_STORAGE_KEY_PREFIX}${cid}`);
+      if (legacy) {
+        localStorage.setItem(scopedKey, legacy);
+        raw = legacy;
+      }
+    }
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {
     // ignore
+  }
+  // Newly initiated cycles start clean with zero pre-uploaded DVV documents
+  if (cid !== 'cycle-3') {
+    return [];
   }
   return DEFAULT_DVV_DOCUMENTS;
 };
 
 export const saveDvvDocuments = (cycleId: string, docs: DvvClarificationDocument[]): void => {
   try {
-    localStorage.setItem(`${DVV_DOCUMENTS_STORAGE_KEY_PREFIX}${cycleId}`, JSON.stringify(docs));
+    const scopedKey = `${DVV_DOCUMENTS_STORAGE_KEY_PREFIX}${getActiveDemoModeKey()}_${cycleId}`;
+    localStorage.setItem(scopedKey, JSON.stringify(docs));
     window.dispatchEvent(new Event('naac-dvv-docs-updated'));
   } catch {
     // ignore
@@ -2847,11 +2987,20 @@ const DVV_STORAGE_KEY_PREFIX = 'cms_naac_dvv_queries_';
 
 export const getStoredDvvQueries = (cycleId?: string): NaacDvvQuery[] => {
   const cid = cycleId || 'default';
+  const mode = getActiveDemoModeKey();
+  const scopedKey = `${DVV_STORAGE_KEY_PREFIX}${mode}_${cid}`;
   try {
-    const raw = localStorage.getItem(`${DVV_STORAGE_KEY_PREFIX}${cid}`);
+    let raw = localStorage.getItem(scopedKey);
+    if (!raw && mode === 'affiliated_college') {
+      const legacy = localStorage.getItem(`${DVV_STORAGE_KEY_PREFIX}${cid}`);
+      if (legacy) {
+        localStorage.setItem(scopedKey, legacy);
+        raw = legacy;
+      }
+    }
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {
     // ignore
@@ -2861,7 +3010,8 @@ export const getStoredDvvQueries = (cycleId?: string): NaacDvvQuery[] => {
 
 export const saveDvvQueries = (cycleId: string, queries: NaacDvvQuery[]): void => {
   try {
-    localStorage.setItem(`${DVV_STORAGE_KEY_PREFIX}${cycleId}`, JSON.stringify(queries));
+    const scopedKey = `${DVV_STORAGE_KEY_PREFIX}${getActiveDemoModeKey()}_${cycleId}`;
+    localStorage.setItem(scopedKey, JSON.stringify(queries));
     window.dispatchEvent(new Event('naac-dvv-updated'));
   } catch {
     // ignore

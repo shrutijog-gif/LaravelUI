@@ -41,6 +41,7 @@ import {
   type NaacSimRole,
   HIERARCHY_CONFIGS,
   getStoredNaacDocuments,
+  filterDocumentsForCycle,
   addOrUpdateNaacDocument,
   getStoredNaacCycles,
   saveNaacCycles,
@@ -54,6 +55,7 @@ import { openFileInNewTab } from '../../../utils/fileHelper';
 import { NaacQuickUploadLanding } from './NaacQuickUploadLanding';
 import { ExtendedProfileWorkspace } from './ExtendedProfileWorkspace';
 import { DvvClarificationsWorkspace } from './DvvClarificationsWorkspace';
+import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import { QifEvidenceDirectoryTable } from './QifEvidenceDirectoryTable';
 
 interface NaacSsrCycleModuleProps {
@@ -396,10 +398,6 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   };
 
   const handleDeleteCycle = (id: string) => {
-    if (cycles.length <= 1) {
-      showToast('At least one active NAAC Cycle is required.');
-      return;
-    }
     const updated = cycles.filter((c) => c.id !== id);
     setCycles(updated);
     saveNaacCycles(updated);
@@ -463,9 +461,10 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
     }
   };
 
-  // Filter documents by current role & selected filters
+  // Filter documents by current role, active cycle & selected filters
   const getFilteredMetricDocs = (metricCode: string) => {
     return documents.filter((d) => {
+      if (selectedCycleId && (d.cycleId || 'cycle-3') !== selectedCycleId) return false;
       if (d.metricCode !== metricCode) return false;
       if (selectedSchoolFilter !== 'ALL' && d.schoolId !== selectedSchoolFilter) return false;
       if (selectedProgramFilter !== 'ALL' && d.programId !== selectedProgramFilter) return false;
@@ -680,14 +679,14 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             <Home className="w-3.5 h-3.5 text-gray-500" />
             <span>/</span>
             <span className="text-gray-900 font-bold">
-              {mode === 'aqar' ? 'AQAR Cycles' : 'SSR'}
+              {mode === 'aqar' ? 'AQAR Cycles' : 'SSR Cycles'}
             </span>
           </div>
 
           {/* Header Bar with "Initiate Cycle" button matching 2.png */}
           <div className="flex items-center justify-between">
             <h1 className="text-lg sm:text-xl font-bold text-gray-900">
-              {mode === 'aqar' ? 'AQAR (Annual Quality Assurance Report)' : 'SSR'}
+              {mode === 'aqar' ? 'AQAR (Annual Quality Assurance Report)' : 'SSR Cycles'}
             </h1>
             <button
               onClick={() => handleOpenInitiateDrawer()}
@@ -700,11 +699,12 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
           {/* List of Initiated Cycles matching 2.png */}
           <div className="space-y-3">
             {cycles.map((cycle) => {
-              const totalCycleDocs = documents.length;
-              const publishedDocs = documents.filter(
+              const cycleDocs = filterDocumentsForCycle(documents, cycle.id);
+              const totalCycleDocs = cycleDocs.length;
+              const publishedDocs = cycleDocs.filter(
                 (d) => d.status === 'university_verified'
               ).length;
-              const pendingDocs = documents.filter(
+              const pendingDocs = cycleDocs.filter(
                 (d) => d.status !== 'university_verified' && d.status !== 'draft'
               ).length;
 
@@ -742,33 +742,48 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                     </div>
                   </div>
 
-                  {/* Right Action Icons matching 2.png: Edit Pencil, Layers (Open Criteria), Trash */}
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
+                  {/* Right Action Icons: Standard Edit, Layers (Open Criteria), Standard Delete */}
+                  <div className="flex items-center gap-1 self-end sm:self-auto">
+                    <EditActionButton
                       onClick={() => handleOpenInitiateDrawer(cycle)}
-                      className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 transition-colors cursor-pointer"
                       title="Edit Cycle"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
+                    />
                     <button
+                      type="button"
                       onClick={() => handleChooseCycle(cycle.id)}
-                      className="p-2 rounded-lg border border-blue-200 bg-blue-50/50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                       title="Open SSR Criteria & AI Quick Upload"
                     >
                       <Layers className="w-4 h-4" />
                     </button>
-                    <button
+                    <DeleteActionButton
                       onClick={() => handleDeleteCycle(cycle.id)}
-                      className="p-2 rounded-lg border border-gray-200 hover:bg-rose-50 hover:border-rose-200 text-gray-700 hover:text-rose-600 transition-colors cursor-pointer"
                       title="Delete Cycle"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    />
                   </div>
                 </div>
               );
             })}
+            {cycles.length === 0 && (
+              <div className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-bold text-gray-800">No SSR Cycles created yet</p>
+                <p className="text-xs text-gray-500">
+                  Click <strong>Initiate Cycle</strong> to start a new SSR assessment cycle.
+                </p>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenInitiateDrawer()}
+                    className="px-4 py-2 bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                  >
+                    Initiate Cycle
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -792,7 +807,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 onClick={() => handleChooseCycle(null)}
                 className="hover:text-blue-600 underline cursor-pointer"
               >
-                SSR
+                SSR Cycles
               </button>
               <span>/</span>
               <span className="text-gray-700 font-bold">
@@ -1097,7 +1112,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               }}
               className="hover:text-blue-600 underline cursor-pointer"
             >
-             SSR
+              SSR Cycles
             </button>
             <span>/</span>
             <button

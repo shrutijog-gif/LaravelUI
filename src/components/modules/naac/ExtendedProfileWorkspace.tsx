@@ -23,6 +23,7 @@ import {
   SAMPLE_PDF_URL 
 } from '../../../data/naacDmsData';
 import { openFileInNewTab } from '../../../utils/fileHelper';
+import { DeleteActionButton } from '../../common/RowActionButtons';
 
 const NAAC_SUGGESTED_DOCS_BY_METRIC: Record<string, string[]> = {
   '1.1': [
@@ -95,7 +96,16 @@ export const ExtendedProfileWorkspace: React.FC<ExtendedProfileWorkspaceProps> =
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
-    setMetrics(getStoredExtendedProfile(cycleId));
+    const sync = () => setMetrics(getStoredExtendedProfile(cycleId));
+    sync();
+    window.addEventListener('institution-mode-changed', sync);
+    window.addEventListener('naac-extended-profile-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('institution-mode-changed', sync);
+      window.removeEventListener('naac-extended-profile-updated', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [cycleId]);
 
   const showToast = (msg: string) => {
@@ -450,14 +460,10 @@ export const ExtendedProfileWorkspace: React.FC<ExtendedProfileWorkspaceProps> =
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  type="button"
+                                <DeleteActionButton
                                   onClick={() => handleRemoveProof(metric.id, proof.id)}
-                                  className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
                                   title="Delete Document"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                />
                               </div>
                             </div>
                           </div>

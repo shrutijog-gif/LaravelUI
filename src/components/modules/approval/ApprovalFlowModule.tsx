@@ -30,6 +30,8 @@ import {
   getStoredInstitutionMode,
   getActiveInstitutionProfile,
 } from '../../../data/institutionHierarchyData';
+import { InstitutionLogoBadge } from '../../common/InstitutionLogoBadge';
+import { RowActionButtons, DeleteActionButton } from '../../common/RowActionButtons';
 
 // Approver Flow Module - Multi-Tier Reviewer Chains & Workflow Management
 export const ApprovalFlowModule: React.FC = () => {
@@ -37,6 +39,7 @@ export const ApprovalFlowModule: React.FC = () => {
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
   const activeProfile = useMemo(() => getActiveInstitutionProfile(), [demoMode]);
   const isUniversity3Tier = demoMode === 'multi_college_university';
+  const isEducationalInstitute = demoMode === 'educational_institute';
 
   // Master list of workflows
   const [workflows, setWorkflows] = useState<ApprovalWorkflowConfig[]>(() => getAllStoredWorkflows());
@@ -66,6 +69,7 @@ export const ApprovalFlowModule: React.FC = () => {
 
     const handleModeSync = () => {
       setDemoMode(getStoredInstitutionMode());
+      setWorkflows(getAllStoredWorkflows());
       setIsDrawerOpen(false);
     };
 
@@ -93,48 +97,71 @@ export const ApprovalFlowModule: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Master list of available approval modules
-  const APPROVAL_MODULE_OPTIONS: { id: ApprovalModuleType; name: string }[] = [
-    { id: 'naac', name: 'NAAC Document Submissions' },
-    { id: 'webpage', name: 'Webpage & Public Disclosures' },
-    { id: 'events', name: 'Campus Events & Announcements' },
-    { id: 'careers', name: 'Recruitment & Job Postings' },
-  ];
+  // Master list of available approval modules (NAAC is per-college, not society-level in Educational Institute)
+  const APPROVAL_MODULE_OPTIONS: { id: ApprovalModuleType; name: string }[] = useMemo(() => {
+    const base: { id: ApprovalModuleType; name: string }[] = [
+      { id: 'naac', name: 'NAAC: SSR' },
+      { id: 'naac_aqar', name: 'NAAC: AQAR' },
+      { id: 'departments', name: 'Departments' },
+      { id: 'faculty', name: 'Faculty' },
+      { id: 'news_notices', name: 'News & Notices' },
+      { id: 'research', name: 'Research' },
+      { id: 'testimonials', name: 'Testimonials' },
+    ];
+    return isEducationalInstitute
+      ? base.filter((m) => m.id !== 'naac' && m.id !== 'naac_aqar')
+      : base;
+  }, [isEducationalInstitute]);
 
-  // Scope options adapt automatically to active demo mode (Constituent Colleges for 3-tier, Departments for 2-tier)
+  // Scope options adapt automatically to active demo mode
   const availableScopes = useMemo(() => {
     if (isUniversity3Tier) {
       return [
-        { id: 'all', name: 'All Constituent Colleges (Default Policy)' },
+        { id: 'all', name: `All ${activeProfile.schools.length} Constituent Colleges (Default Policy)` },
         ...activeProfile.schools.map((s) => ({
           id: s.id,
           name: s.name,
         })),
       ];
     }
+    if (isEducationalInstitute) {
+      return [
+        { id: 'all', name: `${activeProfile.shortName} (Central Trust)` },
+        ...(activeProfile.societyUnits || []).map((u) => ({
+          id: u.id,
+          name: u.name,
+        })),
+      ];
+    }
     return [
-      { id: 'all', name: `All Departments — ${activeProfile.shortName} (Default Policy)` },
+      { id: 'all', name: `${activeProfile.shortName} (All ${activeProfile.departments.length} Departments)` },
       ...activeProfile.departments.map((d) => ({
         id: d.id,
         name: d.name,
       })),
     ];
-  }, [activeProfile, isUniversity3Tier]);
+  }, [activeProfile, isUniversity3Tier, isEducationalInstitute]);
 
   // Filtered workflows strictly for the active institution demo mode
   const filteredWorkflows = useMemo(() => {
-    return workflows.filter((w) => w.institutionMode === demoMode);
-  }, [workflows, demoMode]);
+    return workflows.filter((w) => {
+      if (w.institutionMode !== demoMode) return false;
+      if (isEducationalInstitute && (w.moduleId === 'naac' || w.moduleId === 'naac_aqar')) return false;
+      return true;
+    });
+  }, [workflows, demoMode, isEducationalInstitute]);
 
   // Open Drawer for Create
   const handleOpenCreateDrawer = () => {
     const defaultScope = availableScopes[0];
+    const defaultModule: ApprovalModuleType = isEducationalInstitute ? 'news_notices' : 'naac';
     const fresh = createInitialSingleStepWorkflow(
-      'naac',
+      defaultModule,
       demoMode,
       defaultScope?.id || 'all',
       defaultScope?.name || 'All Departments (Default Policy)'
     );
+    fresh.moduleName = isEducationalInstitute ? 'News & Notices' : 'NAAC: SSR';
     setDrawerConfig(fresh);
     setIsDirty(false);
     setIsDrawerOpen(true);
@@ -169,7 +196,7 @@ export const ApprovalFlowModule: React.FC = () => {
     setDrawerConfig((prev) => ({
       ...prev,
       moduleId: newModuleId,
-      moduleName: matched ? matched.name : 'NAAC Document Submissions',
+      moduleName: matched ? matched.name : 'NAAC: SSR',
     }));
     setIsDirty(true);
   };
@@ -358,31 +385,16 @@ export const ApprovalFlowModule: React.FC = () => {
         </div>
       )}
 
-      {/* Standard CMS Breadcrumb + Active Demo Context Pill */}
-      <nav className="flex items-center justify-between gap-2 text-xs text-gray-500 font-medium">
-        <div className="flex items-center gap-2">
-          <Home className="w-3.5 h-3.5 text-gray-400" />
-          <span>/</span>
-          <span className="text-gray-800 font-semibold">Approver Flow</span>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-bold">
-          <span>{activeProfile.badge}</span>
-          <span className="text-blue-400 hidden sm:inline">•</span>
-          <span className="text-blue-700 font-medium hidden sm:inline">{activeProfile.hierarchyPath}</span>
-        </span>
+      {/* Standard CMS Breadcrumb */}
+      <nav className="flex items-center gap-2 text-xs text-gray-500 font-medium">
+        <Home className="w-3.5 h-3.5 text-gray-400" />
+        <span>/</span>
+        <span className="text-gray-800 font-semibold">Approver Flow</span>
       </nav>
 
       {/* Standard CMS Header Row */}
       <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-800">Approver Flow</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {isUniversity3Tier
-              ? 'Configure approval chains across Constituent Colleges and central university authorities.'
-              : `Configure approval chains for ${activeProfile.shortName} departments and institutional authorities.`}
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold text-gray-800">Approver Flow</h1>
 
         {/* Header Actions: Add Workflow Button */}
         <div className="flex items-center gap-3">
@@ -392,10 +404,51 @@ export const ApprovalFlowModule: React.FC = () => {
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shadow-sm cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Add Workflow</span>
+            <span>{isEducationalInstitute ? 'Add Society Flow' : 'Add Workflow'}</span>
           </button>
         </div>
       </div>
+
+      {/* Educational Institute Clarification Banner: Each College has its own separate approval flows */}
+      {isEducationalInstitute && (
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3.5">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
+              <Info className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Independent College Approval Flows
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                <strong>{activeProfile.name}</strong> does not maintain a single shared NAAC SSR approval flow. Each of the{' '}
+                <strong>7 independent colleges</strong> below runs its own separate SSR cycle and internal approval chain; only central society-level portal flows are configured here.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+            {(activeProfile.societyUnits || [])
+              .filter((u) => u.unitType === 'college')
+              .map((college) => (
+                <div
+                  key={college.id}
+                  className="px-3 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center gap-2.5"
+                >
+                  <InstitutionLogoBadge unitId={college.id} size={32} />
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-bold text-slate-800 truncate">
+                      {college.name}
+                    </div>
+                    <div className="text-[10px] font-semibold text-emerald-700">
+                      Separate College Flow
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* APPROVAL WORKFLOWS TABLE VIEW (Scoped to active Demo Institution Mode)    */}
@@ -406,7 +459,7 @@ export const ApprovalFlowModule: React.FC = () => {
             <thead className="bg-slate-50 border-b border-gray-200 text-gray-500 font-bold text-[10px] uppercase tracking-wider sticky top-0">
               <tr>
                 <th className="py-3 px-4 min-w-[260px]">
-                  Workflow Title &amp; {isUniversity3Tier ? 'College Scope' : 'Department Scope'}
+                  {isUniversity3Tier ? 'Workflow Title & College Scope' : 'Workflow Title'}
                 </th>
                 <th className="py-3 px-4 whitespace-nowrap">Module</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Steps</th>
@@ -423,17 +476,19 @@ export const ApprovalFlowModule: React.FC = () => {
                       onClick={() => handleOpenEditDrawer(wf)}
                       className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
                     >
-                      {/* Workflow Title & Scope */}
+                      {/* Workflow Title (and College Scope only for Multi-College University) */}
                       <td className="py-3.5 px-4 min-w-[260px]">
                         <span className="font-bold text-sm text-gray-900 group-hover:text-blue-700 transition-colors block">
                           {wf.workflowTitle || wf.scopeTargetName}
                         </span>
-                        <span className="text-[11px] text-gray-500 block mt-0.5">
-                          {wf.scopeTargetName}
-                          <span className="text-gray-400 ml-1.5">
-                            ({wf.scopeTargetId === 'all' ? 'Default Policy' : isUniversity3Tier ? 'College Policy' : 'Department Policy'})
+                        {isUniversity3Tier && (
+                          <span className="text-[11px] text-gray-500 block mt-0.5">
+                            {wf.scopeTargetName}
+                            <span className="text-gray-400 ml-1.5">
+                              ({wf.scopeTargetId === 'all' ? 'Default Policy' : 'College Policy'})
+                            </span>
                           </span>
-                        </span>
+                        )}
                       </td>
 
                       {/* Module */}
@@ -460,25 +515,12 @@ export const ApprovalFlowModule: React.FC = () => {
 
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditDrawer(wf)}
-                            className="px-2.5 py-1 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                            title="Edit Flow"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleDeleteWorkflow(e, wf.id || '', wf.scopeTargetName)}
-                            className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Delete Flow"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        <RowActionButtons
+                          onEdit={() => handleOpenEditDrawer(wf)}
+                          onDelete={(e) => handleDeleteWorkflow(e, wf.id || '', wf.scopeTargetName)}
+                          editTitle="Edit Flow"
+                          deleteTitle="Delete Flow"
+                        />
                       </td>
                     </tr>
                   );
@@ -548,11 +590,11 @@ export const ApprovalFlowModule: React.FC = () => {
             {/* Drawer Body (Scrollable, Compact Layout for Maximum Approval Area) */}
             <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
               
-              {/* COMPACT SINGLE-BAND CONFIGURATION STRIP (Title + Module + Scope) */}
+              {/* COMPACT SINGLE-BAND CONFIGURATION STRIP (Title + Module; College only for Multi-College University) */}
               <div className="bg-slate-50/80 border border-gray-200 rounded-xl p-3.5 shadow-2xs">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                   {/* Workflow Title */}
-                  <div className="md:col-span-5 flex items-center gap-2">
+                  <div className={`${isUniversity3Tier ? 'md:col-span-5' : 'md:col-span-7'} flex items-center gap-2`}>
                     <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
                       Title:
                     </label>
@@ -569,7 +611,7 @@ export const ApprovalFlowModule: React.FC = () => {
                   </div>
 
                   {/* Module */}
-                  <div className="md:col-span-3 flex items-center gap-2">
+                  <div className={`${isUniversity3Tier ? 'md:col-span-3' : 'md:col-span-5'} flex items-center gap-2`}>
                     <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
                       Module:
                     </label>
@@ -589,26 +631,28 @@ export const ApprovalFlowModule: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Adaptive Scope (College for 3-tier University, Department for 2-tier College/Institute) */}
-                  <div className="md:col-span-4 flex items-center gap-2">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
-                      {isUniversity3Tier ? 'College:' : 'Department:'}
-                    </label>
-                    <div className="relative flex-1">
-                      <select
-                        value={drawerConfig.scopeTargetId}
-                        onChange={(e) => handleScopeChange(e.target.value)}
-                        className="w-full appearance-none px-2.5 py-1.5 pr-7 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
-                      >
-                        {availableScopes.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {/* College Scope (only for Multi-College University) */}
+                  {isUniversity3Tier && (
+                    <div className="md:col-span-4 flex items-center gap-2">
+                      <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide shrink-0">
+                        College:
+                      </label>
+                      <div className="relative flex-1">
+                        <select
+                          value={drawerConfig.scopeTargetId}
+                          onChange={(e) => handleScopeChange(e.target.value)}
+                          className="w-full appearance-none px-2.5 py-1.5 pr-7 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 cursor-pointer shadow-2xs truncate"
+                        >
+                          {availableScopes.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -818,14 +862,11 @@ export const ApprovalFlowModule: React.FC = () => {
                             </div>
 
                             {/* Delete Step */}
-                            <button
-                              type="button"
+                            <DeleteActionButton
                               onClick={() => handleRemoveStep(stage.id)}
-                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0 border border-transparent hover:border-red-200"
                               title="Remove step"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                              className="shrink-0"
+                            />
                           </div>
                         </div>
                       </div>

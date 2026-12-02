@@ -24,6 +24,7 @@ import {
   Landmark,
   ShieldCheck,
 } from 'lucide-react';
+import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import {
   NaacFrameworkProfile,
   NaacCriterionMaster,
@@ -607,29 +608,23 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                         {criterion.weightage} Pts
                       </span>
 
-                      <button
-                        type="button"
+                      <EditActionButton
+                        size="sm"
                         onClick={(e) => {
                           e.stopPropagation();
                           setEditingCriterion({ isNew: false, data: criterion });
                         }}
-                        className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded cursor-pointer transition-colors"
                         title={`Edit ${criterion.code}`}
-                      >
-                        <Edit2 className="w-3 h-3" />
-                      </button>
+                      />
                       {framework.criteria.length > 1 && (
-                        <button
-                          type="button"
+                        <DeleteActionButton
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDeleteCriterion(criterion.id, criterion.code);
                           }}
-                          className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer transition-colors"
                           title={`Delete ${criterion.code}`}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        />
                       )}
                     </div>
                   </div>
@@ -761,28 +756,22 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                           {ki.weightage} Pts
                         </span>
 
-                        <button
-                          type="button"
+                        <EditActionButton
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingKi({ isNew: false, critId: activeCriterion.id, data: ki });
                           }}
-                          className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded cursor-pointer transition-colors"
                           title="Edit Key Indicator"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
+                        />
+                        <DeleteActionButton
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDeleteKi(activeCriterion.id, ki.id, ki.code);
                           }}
-                          className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer transition-colors"
                           title="Delete Key Indicator"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        />
                       </div>
                     </div>
 
@@ -983,8 +972,8 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                               <Plus className="w-3 h-3" />
                               <span>Sub-Metric</span>
                             </button>
-                            <button
-                              type="button"
+                            <EditActionButton
+                              size="sm"
                               onClick={() => {
                                 if (!activeCriterion) return;
                                 setEditingMetric({
@@ -994,22 +983,16 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                                   data: metric,
                                 });
                               }}
-                              className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-md cursor-pointer transition-colors"
                               title="Edit Metric"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
+                            />
+                            <DeleteActionButton
+                              size="sm"
                               onClick={() => {
                                 if (!activeCriterion) return;
                                 handleDeleteMetric(activeCriterion.id, activeKi.id, metric.id, metric.code);
                               }}
-                              className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-md cursor-pointer transition-colors"
                               title="Delete Metric"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            />
                           </div>
                         </div>
 
@@ -1053,8 +1036,8 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                                       </div>
 
                                       <div className="flex items-center gap-1 shrink-0">
-                                        <button
-                                          type="button"
+                                        <EditActionButton
+                                          size="sm"
                                           onClick={() => {
                                             if (!activeCriterion) return;
                                             setEditingSubMetric({
@@ -1065,22 +1048,16 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                                               data: sub,
                                             });
                                           }}
-                                          className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded cursor-pointer transition-colors"
                                           title="Edit Sub-Metric"
-                                        >
-                                          <Edit2 className="w-3 h-3" />
-                                        </button>
-                                        <button
-                                          type="button"
+                                        />
+                                        <DeleteActionButton
+                                          size="sm"
                                           onClick={() => {
                                             if (!activeCriterion) return;
                                             handleDeleteSubMetric(activeCriterion.id, activeKi.id, metric.id, sub.id);
                                           }}
-                                          className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer transition-colors"
                                           title="Delete Sub-Metric"
-                                        >
-                                          <Trash2 className="w-3 h-3" />
-                                        </button>
+                                        />
                                       </div>
                                     </div>
                                   ))}

@@ -55,7 +55,7 @@ export const programCoordinatorMenuItems: MenuItem[] = [
   },
   {
     id: 'naac-ssr',
-    label: 'SSR',
+    label: 'SSR Cycles',
     icon: 'layers',
   },
   {
@@ -160,7 +160,7 @@ export const superadminMenuItems: MenuItem[] = [
     children: [
       { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
       { id: 'naac-framework-master', label: 'Framework Master' },
-      { id: 'naac-ssr-cycle', label: 'NAAC Cycles' },
+      { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
       { id: 'naac-aqar', label: 'AQAR' },
       { id: 'naac-criteria-allocation', label: 'Criteria Allocation' },
     ],
@@ -248,7 +248,7 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
         { id: 'naac-evidence-directory', label: 'Evidence Directory' },
         { id: 'naac-framework-master', label: 'Framework Master' },
-        { id: 'naac-ssr-cycle', label: 'NAAC Cycles' },
+        { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
         { id: 'naac-criteria-allocation', label: 'Criteria Allocation' },
       ],
@@ -413,7 +413,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
     { id: 'naac-evidence-directory', label: 'Evidence Directory' },
     { id: 'naac-framework-master', label: 'Framework Master' },
-    { id: 'naac-ssr-cycle', label: 'NAAC Cycles' },
+    { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
     ...cyclesList.map((c) => {
       const cleanNum = c.cycleNumber.replace('NAAC ', '');
       const startYr = c.yearFrom ? c.yearFrom.split('-')[0] : '';
@@ -498,7 +498,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {isNaacProgram ? '📋' : isNaacSchool ? '🏫' : isNaacUniversity ? '🏛️' : isSuperAdmin ? '⚡' : '🏛️'}
           </div>
           <span className="font-bold text-sm text-white truncate">
-            {isNaacProgram ? 'Program Coordinator' : isNaacSchool ? 'College Dean' : isNaacUniversity ? 'University IQAC' : isSuperAdmin ? 'WhiteCode Master Console' : currentTenant.name}
+            {isNaacProgram ? 'Program Coordinator' : isNaacSchool ? 'College Dean' : isNaacUniversity ? 'University IQAC' : isSuperAdmin ? 'White Code Master Console' : currentTenant.name}
           </span>
         </div>
         <button 

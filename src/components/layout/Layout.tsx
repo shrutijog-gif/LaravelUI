@@ -42,13 +42,7 @@ export const Layout: React.FC<LayoutProps> = ({
   onLogout 
 }) => {
   const getInitialModule = (): string => {
-    const portalType = typeof window !== 'undefined' ? localStorage.getItem('college_cms_portal_type') : null;
-    if (portalType === 'cms-naac') return 'naac-quick-drop';
-    if (portalType === 'naac-faculty') return 'naac-faculty';
-    if (portalType === 'naac-program') return 'naac-aqar-standalone';
-    if (portalType === 'naac-school') return 'naac-school';
-    if (portalType === 'naac-university') return 'univ-dashboard';
-    return initialPortalRole === 'superadmin' ? 'module-studio' : 'naac-quick-drop';
+    return initialPortalRole === 'superadmin' ? 'module-studio' : 'dashboard';
   };
 
   const [activeModuleId, setActiveModuleId] = useState<string>(() => getInitialModule());
@@ -59,16 +53,17 @@ export const Layout: React.FC<LayoutProps> = ({
   } | null>(null);
   const [activeModuleLabel, setActiveModuleLabel] = useState<string>(() => {
     const initMod = getInitialModule();
+    if (initMod === 'dashboard') return 'Dashboard';
     if (initMod === 'naac-quick-drop') return 'Quick Evidence Drop';
     if (initMod === 'naac-framework-master') return 'Framework Master';
-    if (initMod === 'naac-ssr-cycle') return 'NAAC Cycles';
+    if (initMod === 'naac-ssr-cycle') return 'SSR Cycles';
     if (initMod.startsWith('naac-cycle-')) return 'Cycle Workspace';
     if (initMod === 'naac-faculty') return 'Faculty Desk';
     if (initMod === 'naac-aqar-standalone') return 'AQAR';
     if (initMod === 'naac-school') return 'School Coordinator';
     if (initMod === 'naac-university') return 'University Coordinator';
     if (initMod === 'approval-flow') return 'Approver Flow';
-    return initialPortalRole === 'superadmin' ? 'Module Studio' : 'Quick Evidence Drop';
+    return initialPortalRole === 'superadmin' ? 'Module Studio' : 'Dashboard';
   });
 
   const getInitialNaacRole = (moduleId?: string): 'dashboard' | 'program' | 'school' | 'university' | 'criteria' | 'schools' => {
@@ -177,7 +172,7 @@ export const Layout: React.FC<LayoutProps> = ({
             ) : activeModuleId === 'file-manager' ? (
               <FileManager />
             ) : activeModuleId === 'dashboard' ? (
-              <DashboardModule />
+              <DashboardModule onNavigate={handleSelectMenuItem} />
             ) : activeModuleId.startsWith('ecommerce') ? (
               <EcommerceContainer initialSubTab={getEcommerceSubTab()} />
             ) : activeModuleId.includes('studio') || activeModuleId === 'module-studio' ? (

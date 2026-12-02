@@ -41,6 +41,13 @@ import {
 } from '../../../data/approvalWorkflowData';
 import { getStoredAuthUser } from '../../../services/authService';
 import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
+import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
+import {
+  getStoredInstitutionMode,
+  MULTI_COLLEGE_UNIVERSITY_PROFILE,
+  type InstitutionDemoMode,
+} from '../../../data/institutionHierarchyData';
+import { getStoredUsers } from '../../../data/userRoleData';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -61,9 +68,60 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   initialMetricCode,
   initialToastMessage,
 }) => {
+  const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const isUniversity3Tier = demoMode === 'multi_college_university';
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
   const [searchQuery, setSearchQuery] = useState('');
   const [criterionFilter, setCriterionFilter] = useState<string>('ALL');
+  const normalizeUniversitySchoolId = (sid?: string): string | undefined => {
+    if (!sid) return undefined;
+    if (sid === 'school-tech' || sid === 'sch-tech') return 'school-eng';
+    if (sid === 'school-mgmt' || sid === 'sch-mgmt') return 'school-biz';
+    if (sid === 'school-arts' || sid === 'sch-arts' || sid === 'school-health' || sid === 'sch-health') return 'school-design';
+    return sid;
+  };
+
+  const [collegeFilter, setCollegeFilter] = useState<string>(() => {
+    if (getStoredInstitutionMode() !== 'multi_college_university') return 'ALL';
+    const loggedIn = getStoredAuthUser();
+    if (!loggedIn || loggedIn.isSuperAdmin) return 'ALL';
+    if (loggedIn.schoolId) return normalizeUniversitySchoolId(loggedIn.schoolId) || 'ALL';
+    if (!loggedIn.id) return 'ALL';
+    const matched = getStoredUsers('multi_college_university').find((u) => u.id === loggedIn.id);
+    const assignedSchoolId = matched?.assignments?.find((a) => Boolean(a.schoolId))?.schoolId;
+    return normalizeUniversitySchoolId(assignedSchoolId) || 'ALL';
+  });
+
+  useEffect(() => {
+    const syncCollegeScope = () => {
+      if (getStoredInstitutionMode() !== 'multi_college_university') {
+        setCollegeFilter('ALL');
+        return;
+      }
+      const loggedIn = getStoredAuthUser();
+      if (!loggedIn || loggedIn.isSuperAdmin) {
+        setCollegeFilter('ALL');
+        return;
+      }
+      if (loggedIn.schoolId) {
+        setCollegeFilter(normalizeUniversitySchoolId(loggedIn.schoolId) || 'ALL');
+        return;
+      }
+      if (loggedIn.id) {
+        const matched = getStoredUsers('multi_college_university').find((u) => u.id === loggedIn.id);
+        const assignedSchoolId = matched?.assignments?.find((a) => Boolean(a.schoolId))?.schoolId;
+        setCollegeFilter(normalizeUniversitySchoolId(assignedSchoolId) || 'ALL');
+        return;
+      }
+      setCollegeFilter('ALL');
+    };
+    window.addEventListener('auth-changed', syncCollegeScope);
+    window.addEventListener('institution-mode-changed', syncCollegeScope);
+    return () => {
+      window.removeEventListener('auth-changed', syncCollegeScope);
+      window.removeEventListener('institution-mode-changed', syncCollegeScope);
+    };
+  }, []);
   const [showEmptyMetrics, setShowEmptyMetrics] = useState<boolean>(true);
 
   // Hierarchy expand / collapse state
@@ -205,16 +263,34 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   useEffect(() => {
     const syncWorkflow = () => setWorkflowSyncTick((t) => t + 1);
+    const syncModeAndDocs = () => {
+      const nextMode = getStoredInstitutionMode();
+      setDemoMode(nextMode);
+      setDocuments(getStoredNaacDocuments());
+      setWorkflowSyncTick((t) => t + 1);
+      if (nextMode !== 'multi_college_university') {
+        setCollegeFilter('ALL');
+      } else {
+        const loggedIn = getStoredAuthUser();
+        const matched = loggedIn?.id
+          ? getStoredUsers('multi_college_university').find((u) => u.id === loggedIn.id)
+          : undefined;
+        const assignedSchoolId = matched?.assignments?.find((a) => Boolean(a.schoolId))?.schoolId;
+        setCollegeFilter(assignedSchoolId || 'ALL');
+      }
+    };
     window.addEventListener('naac-dms-updated', refreshDocuments);
     window.addEventListener('approval-workflow-changed', syncWorkflow);
-    window.addEventListener('institution-mode-changed', syncWorkflow);
+    window.addEventListener('institution-mode-changed', syncModeAndDocs);
+    window.addEventListener('auth-changed', syncModeAndDocs);
     window.addEventListener('users-roles-updated', syncWorkflow);
     window.addEventListener('storage', refreshDocuments);
     window.addEventListener('storage', syncWorkflow);
     return () => {
       window.removeEventListener('naac-dms-updated', refreshDocuments);
       window.removeEventListener('approval-workflow-changed', syncWorkflow);
-      window.removeEventListener('institution-mode-changed', syncWorkflow);
+      window.removeEventListener('institution-mode-changed', syncModeAndDocs);
+      window.removeEventListener('auth-changed', syncModeAndDocs);
       window.removeEventListener('users-roles-updated', syncWorkflow);
       window.removeEventListener('storage', refreshDocuments);
       window.removeEventListener('storage', syncWorkflow);
@@ -259,9 +335,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       const parts = canonicalMetric.split('.');
       const kiCode = parts.length >= 2 ? `${parts[0]}.${parts[1]}` : '1.1';
 
-      const activeWf = getResolvedWorkflowForScope('naac');
+      const activeWf = getResolvedWorkflowForScope('naac', collegeFilter !== 'ALL' ? collegeFilter : undefined);
       const step1 = activeWf.stages[0];
       const step1Approver = getStageApproversDisplay(step1);
+
+      const selectedSchoolObj = isUniversity3Tier
+        ? MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter) ||
+          MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]
+        : undefined;
 
       const newDocId = `naac-qif-doc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       const newDoc: Partial<NaacEvidenceDocument> = {
@@ -278,6 +359,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
         metricCode: canonicalMetric,
         metricName: metricObj?.name || `Metric ${canonicalMetric} Proof`,
         metricType: metricObj?.metricType || 'QnM',
+        schoolId: selectedSchoolObj?.id,
+        schoolName: selectedSchoolObj?.name,
         status: step1 ? 'submitted_to_program' : 'university_verified',
         coordinatorReviewStatus: step1 ? 'pending_review' : 'compiled',
         workflowId: activeWf.id,
@@ -357,8 +440,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   // Filter documents by cycle & search
   const filteredDocuments = documents.filter((doc) => {
-    if (cycleId && doc.cycleId && doc.cycleId !== cycleId) {
+    if (cycleId && (doc.cycleId || 'cycle-3') !== cycleId) {
       return false;
+    }
+
+    if (isUniversity3Tier && collegeFilter !== 'ALL') {
+      if (doc.schoolId !== collegeFilter) {
+        return false;
+      }
     }
 
     if (criterionFilter !== 'ALL') {
@@ -496,6 +585,27 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 Collapse All
               </button>
             </div>
+
+            {/* Constituent College Filter (Multi-College University 3-Tier Mode Only) */}
+            {isUniversity3Tier && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
+                  College:
+                </span>
+                <select
+                  value={collegeFilter}
+                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  className="px-3 py-1.5 text-xs font-semibold bg-blue-50/70 border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[220px]"
+                >
+                  <option value="ALL">All Constituent Colleges</option>
+                  {MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Criterion Filter Dropdown */}
             <div className="flex items-center gap-2">
@@ -1251,11 +1361,26 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     )}
                                                   </div>
 
-                                                  {/* Right Side: Uploader, Date & Actions */}
+                                                  {/* Right Side: College Tag (3-Tier), Approval Dots, Uploader, Date & Actions */}
                                                   <div className="flex items-center gap-3 shrink-0">
+                                                    {isUniversity3Tier && doc.schoolId && (() => {
+                                                      const schoolMatch = MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find(
+                                                        (s) => s.id === doc.schoolId
+                                                      );
+                                                      const label = schoolMatch?.code || doc.schoolName || doc.schoolId;
+                                                      return (
+                                                        <span
+                                                          className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold"
+                                                          title={schoolMatch?.name || doc.schoolName}
+                                                        >
+                                                          {label}
+                                                        </span>
+                                                      );
+                                                    })()}
+
                                                     {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions */}
                                                     {(() => {
-                                                      const activeWf = getResolvedWorkflowForScope('naac');
+                                                      const activeWf = getResolvedWorkflowForScope('naac', isUniversity3Tier ? doc.schoolId : undefined);
                                                       const stepInfo = getWorkflowStepInfoForDocument(
                                                         doc.status,
                                                         doc.coordinatorReviewStatus,
@@ -1419,8 +1544,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                       >
                                                         <Copy className="w-3.5 h-3.5" />
                                                       </button>
-                                                      <button
-                                                        type="button"
+                                                      <EditActionButton
                                                         onClick={() =>
                                                           setEditingDocModal({
                                                             docId: doc.id,
@@ -1433,32 +1557,25 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                               : undefined,
                                                           })
                                                         }
-                                                        className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors"
                                                         title="Edit Criterion, Key Indicator & Metric"
-                                                      >
-                                                        <Pencil className="w-3.5 h-3.5" />
-                                                      </button>
+                                                      />
                                                       <button
                                                         type="button"
                                                         onClick={() => openFileInNewTab(doc.fileUrl)}
-                                                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors"
+                                                        className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors"
                                                         title="Open Document"
                                                       >
-                                                        <ExternalLink className="w-3.5 h-3.5" />
+                                                        <ExternalLink className="w-4 h-4" />
                                                       </button>
-                                                      <button
-                                                        type="button"
+                                                      <DeleteActionButton
                                                         onClick={() =>
                                                           handleDelete(
                                                             doc.id,
                                                             doc.fileName || doc.title
                                                           )
                                                         }
-                                                        className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
                                                         title="Delete Document"
-                                                      >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                      </button>
+                                                      />
                                                     </div>
                                                   </div>
                                                 </div>

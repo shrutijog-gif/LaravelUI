@@ -442,7 +442,7 @@ export const generateTenantFooterHtml = (config: TenantHeaderConfig): string => 
   <!-- Copyright Bar -->
   <div class="w-full bg-black/30 text-white/80 py-3.5 px-6 sm:px-12 flex items-center justify-between text-xs border-t border-white/10">
     <p>${config.copyrightText}</p>
-    <p class="text-white/60 text-[11px]">Powered by WhiteCode CMS Platform</p>
+    <p class="text-white/60 text-[11px]">Powered by White Code CMS Platform</p>
   </div>
 </footer>
   `;

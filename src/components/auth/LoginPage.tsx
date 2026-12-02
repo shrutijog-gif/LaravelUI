@@ -47,7 +47,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const getPortalInfo = () => {
     if (portalType === 'cms-naac') {
       return {
-        parentTitle: 'WHITECODE HIGHER EDUCATION CMS',
+        parentTitle: 'WHITE CODE HIGHER EDUCATION CMS',
         parentClass: 'text-emerald-600',
         title: 'College CMS — Integrated NAAC (SSR Cycles & AI)',
         subtitle: 'Single CMS login with multi-tenant role hierarchy (Faculty ➔ Dept/Program ➔ School ➔ IQAC) and AI Quick Upload inside SSR Cycles.',
@@ -97,9 +97,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (isSuperadmin) {
       return {
-        parentTitle: 'WHITECODE TECHNOLOGIES',
+        parentTitle: 'WHITE CODE TECHNOLOGIES',
         parentClass: 'text-amber-600',
-        title: 'WhiteCode Master Console',
+        title: 'White Code Master Console',
         subtitle: 'Sign in to access platform operations.',
         iconBg: 'bg-gradient-to-br from-gray-900 via-indigo-950 to-slate-900 text-amber-400',
         renderIcon: () => (

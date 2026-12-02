@@ -1,18 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, Globe, Building2, ChevronDown, ShieldCheck, Layers, FileText, Wrench, FileSpreadsheet, LogOut, User, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { collegeTenantsList, getActiveTenant, setActiveTenantId, CollegeTenant } from '../../data/tenantData';
-import { logout, getStoredAuthUser } from '../../services/authService';
-import { 
-  resetNaacDemoData,
-  HIERARCHY_CONFIGS,
-  type NaacHierarchyMode,
-  type NaacSimRole,
-  getTenantDefaultHierarchyMode,
-  setTenantHierarchyMode,
-  getActiveNaacRole,
-  setActiveNaacRole
-} from '../../data/naacDmsData';
+import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal, Check, Users } from 'lucide-react';
+import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
+import { logout, getStoredAuthUser, impersonateManagedUser } from '../../services/authService';
+import { resetNaacDemoData } from '../../data/naacDmsData';
+import { getStoredUsers, getStoredRoles, type ManagedUser } from '../../data/userRoleData';
 import { DemoSettingsDrawer } from './DemoSettingsDrawer';
+import {
+  getStoredInstitutionMode,
+  getActiveInstitutionProfile,
+  type InstitutionDemoMode,
+  type InstitutionHierarchyProfile,
+} from '../../data/institutionHierarchyData';
 
 interface HeaderProps {
   toggleSidebar: () => void;
@@ -36,12 +34,14 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
 }) => {
   const [currentTenant, setCurrentTenant] = useState<CollegeTenant>(getActiveTenant());
-  const [hierarchyMode, setHierarchyMode] = useState<NaacHierarchyMode>(() =>
-    getTenantDefaultHierarchyMode(getActiveTenant().id)
-  );
-  const [activeSimRole, setActiveSimRole] = useState<NaacSimRole>(() => getActiveNaacRole());
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isDemoDrawerOpen, setIsDemoDrawerOpen] = useState(false);
+  const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const [demoProfile, setDemoProfile] = useState<InstitutionHierarchyProfile>(() => getActiveInstitutionProfile());
+  const [trackUsers, setTrackUsers] = useState<ManagedUser[]>(() =>
+    getStoredUsers(getStoredInstitutionMode()).filter((u) => u.status === 'active')
+  );
+  const [rolesList, setRolesList] = useState(() => getStoredRoles());
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [currentUser, setCurrentUser] = useState(() => getStoredAuthUser());
   const isSuperadmin = portalRole === 'superadmin';
@@ -50,13 +50,92 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     const syncAuth = () => setCurrentUser(getStoredAuthUser());
+    const syncDemoMode = () => {
+      const m = getStoredInstitutionMode();
+      setDemoMode(m);
+      setDemoProfile(getActiveInstitutionProfile());
+      setTrackUsers(getStoredUsers(m).filter((u) => u.status === 'active'));
+      setRolesList(getStoredRoles());
+    };
+    const syncUsers = () => {
+      setTrackUsers(getStoredUsers(getStoredInstitutionMode()).filter((u) => u.status === 'active'));
+      setRolesList(getStoredRoles());
+    };
     window.addEventListener('auth-changed', syncAuth);
+    window.addEventListener('institution-mode-changed', syncDemoMode);
+    window.addEventListener('users-roles-updated', syncUsers);
     window.addEventListener('storage', syncAuth);
+    window.addEventListener('storage', syncDemoMode);
     return () => {
       window.removeEventListener('auth-changed', syncAuth);
+      window.removeEventListener('institution-mode-changed', syncDemoMode);
+      window.removeEventListener('users-roles-updated', syncUsers);
       window.removeEventListener('storage', syncAuth);
+      window.removeEventListener('storage', syncDemoMode);
     };
   }, []);
+
+  const handleQuickSwitchUser = (user: ManagedUser | null) => {
+    const switched = impersonateManagedUser(user);
+    setCurrentUser(switched);
+    setIsProfileOpen(false);
+    if (onSelectModule) {
+      onSelectModule('dashboard', 'Dashboard');
+    }
+    setResetToast(`Switched user: ${switched.name} (${switched.role})`);
+    setTimeout(() => setResetToast(null), 3500);
+  };
+
+  const demoModeLabel = demoProfile.trackLabel;
+  const demoInstitutionName = demoProfile.name;
+
+  // Group & order users top-down by role hierarchy: University/Society -> College -> Department
+  const ROLE_RANK: Record<string, { tier: 'top' | 'college' | 'department'; order: number }> = {
+    vice_chancellor: { tier: 'top', order: 1 },
+    registrar: { tier: 'top', order: 2 },
+    university_iqac: { tier: 'top', order: 3 },
+    trustee: { tier: 'top', order: 4 },
+    cms_admin: { tier: 'top', order: 5 },
+    principal: { tier: 'college', order: 10 },
+    vice_principal: { tier: 'college', order: 11 },
+    director: { tier: 'college', order: 12 },
+    dean: { tier: 'college', order: 13 },
+    college_iqac: { tier: 'college', order: 14 },
+    coe: { tier: 'college', order: 15 },
+    hod: { tier: 'department', order: 20 },
+    department_iqac: { tier: 'department', order: 21 },
+    faculty: { tier: 'department', order: 22 },
+  };
+
+  const getUserRoleRank = (u: ManagedUser) => {
+    const primaryRoleId = u.assignments?.[0]?.roleId || u.roleIds?.[0] || '';
+    return ROLE_RANK[primaryRoleId] || { tier: 'department' as const, order: 99 };
+  };
+
+  const groupedTrackUsers = (() => {
+    const topLabel =
+      demoMode === 'multi_college_university'
+        ? 'University Level'
+        : demoMode === 'educational_institute'
+        ? 'Society Level'
+        : 'Institution Level';
+    const collegeLabel =
+      demoMode === 'educational_institute' ? 'College & School Level' : 'College Level';
+    const deptLabel = 'Department Level';
+
+    const sortByRank = (list: ManagedUser[]) =>
+      [...list].sort((a, b) => getUserRoleRank(a).order - getUserRoleRank(b).order);
+
+    const topUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'top'));
+    const collegeUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'college'));
+    const deptUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'department'));
+
+    return [
+      { key: 'top', label: topLabel, users: topUsers },
+      { key: 'college', label: collegeLabel, users: collegeUsers },
+      { key: 'department', label: deptLabel, users: deptUsers },
+    ].filter((g) => g.users.length > 0);
+  })();
 
   const getUserInitials = (name?: string): string => {
     if (!name) return 'SA';
@@ -81,18 +160,11 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     const handleSync = () => {
-      const activeT = getActiveTenant();
-      setCurrentTenant(activeT);
-      setHierarchyMode(getTenantDefaultHierarchyMode(activeT.id));
-      setActiveSimRole(getActiveNaacRole());
+      setCurrentTenant(getActiveTenant());
     };
     window.addEventListener('tenant-changed', handleSync);
-    window.addEventListener('naac-role-changed', handleSync);
-    window.addEventListener('naac-hierarchy-changed', handleSync);
     return () => {
       window.removeEventListener('tenant-changed', handleSync);
-      window.removeEventListener('naac-role-changed', handleSync);
-      window.removeEventListener('naac-hierarchy-changed', handleSync);
     };
   }, []);
 
@@ -105,17 +177,6 @@ export const Header: React.FC<HeaderProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const handleSelectTenant = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setActiveTenantId(e.target.value);
-  };
-
-  const portalType = typeof window !== 'undefined' ? localStorage.getItem('college_cms_portal_type') : null;
-  const isNaacFaculty = portalType === 'naac-faculty';
-  const isNaacProgram = portalType === 'naac-program';
-  const isNaacSchool = portalType === 'naac-school';
-  const isNaacUniversity = portalType === 'naac-university';
-  const isNaacPortal = isNaacFaculty || isNaacProgram || isNaacSchool || isNaacUniversity;
 
   return (
     <header className="h-16 bg-white border-b border-gray-200 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
@@ -158,28 +219,40 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
-
-          <div className="hidden sm:block text-left max-w-[200px] md:max-w-[300px] lg:max-w-[420px]">
-            <span className="block text-xs font-black text-gray-900 leading-tight truncate">
-              {currentTenant.name}
-            </span>
-            <span className="block text-[10px] font-semibold text-gray-500 truncate">
-              {currentTenant.subtitle}
-            </span>
-          </div>
         </div>
       </div>
 
       {/* Right Action Icons & Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 text-gray-600 shrink-0">
-        {/* Modern Demo Settings Button */}
+      <div className="flex items-center gap-2 sm:gap-2.5 text-gray-600 shrink-0">
+        {/* Active Demo Type & Institution Name Indicator */}
+        <span
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium select-none max-w-[340px]"
+          title={`${demoModeLabel} • ${demoInstitutionName}`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              demoMode === 'autonomous_college'
+                ? 'bg-indigo-600'
+                : demoMode === 'multi_college_university'
+                ? 'bg-purple-600'
+                : demoMode === 'educational_institute'
+                ? 'bg-emerald-600'
+                : 'bg-blue-600'
+            }`}
+          />
+          <span className="text-slate-500 font-semibold whitespace-nowrap">{demoModeLabel}</span>
+          <span className="text-slate-300">•</span>
+          <span className="text-slate-900 font-bold truncate">{demoInstitutionName}</span>
+        </span>
+
+        {/* Compact Demo Settings Button */}
         <button
           type="button"
           onClick={() => setIsDemoDrawerOpen(true)}
-          className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-bold text-xs shadow-xs hover:shadow-md transition-all cursor-pointer ring-2 ring-blue-500/20 active:scale-95"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] shadow-2xs transition-colors cursor-pointer active:scale-95"
           title="Open Demo Setup & Customizer Drawer"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-blue-200" />
+          <SlidersHorizontal className="w-3 h-3 text-blue-100" />
           <span>Demo Settings</span>
         </button>
 
@@ -222,13 +295,122 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {isProfileOpen && (
-            <div className="absolute right-0 mt-2 w-56 sm:w-60 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-xl border border-gray-200/90 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+              {/* Current Active User */}
               <div className="px-4 py-2.5 border-b border-gray-100">
                 <p className="text-xs font-bold text-gray-900">{currentUser?.name || 'Super Admin'}</p>
                 <p className="text-[11px] text-gray-500 font-mono truncate">{currentUser?.email || 'admin@college.edu.in'}</p>
-                <span className="inline-block mt-1 text-[10px] font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
-                  {currentUser?.role || 'Super Administrator'}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  <span className="inline-block text-[10px] font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
+                    {currentUser?.role || 'Super Administrator'}
+                  </span>
+                  {currentUser?.schoolName && currentUser.schoolName !== 'All Colleges' && (
+                    <span className="inline-block text-[10px] font-semibold px-2 py-0.5 bg-purple-50 text-purple-700 rounded-md truncate max-w-[180px]">
+                      {currentUser.schoolName}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Switch User (Live from Manage Users for active track) */}
+              <div className="py-2 border-b border-gray-100">
+                <div className="px-4 pb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                    <Users className="w-3 h-3 text-blue-500" />
+                    Quick Switch User
+                  </span>
+                  <span className="text-[10px] font-semibold text-gray-400 truncate max-w-[120px]">
+                    {demoProfile.shortName}
+                  </span>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto px-2 space-y-2">
+                  {/* Super Admin option */}
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSwitchUser(null)}
+                    className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      currentUser?.isSuperAdmin || (!currentUser?.id && currentUser?.username === 'admin')
+                        ? 'bg-blue-50/80 text-blue-900'
+                        : 'hover:bg-slate-50 text-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-7 h-7 rounded-full bg-[#0f2748] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                        SA
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold text-gray-900 truncate">Super Admin</div>
+                        <div className="text-[11px] text-gray-500 truncate">Full Institutional Access</div>
+                      </div>
+                    </div>
+                    {(currentUser?.isSuperAdmin || (!currentUser?.id && currentUser?.username === 'admin')) && (
+                      <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* Grouped Managed Users: University -> College -> Department (Role Prominent, Name Smaller) */}
+                  {groupedTrackUsers.map((group) => (
+                    <div key={group.key} className="space-y-0.5">
+                      <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {group.label}
+                      </div>
+                      {group.users.map((u) => {
+                        const isCurrent =
+                          currentUser?.id === u.id ||
+                          currentUser?.email?.toLowerCase() === u.email.toLowerCase();
+                        const primaryAsg = u.assignments?.[0];
+                        const roleObj = rolesList.find(
+                          (r) => r.id === (primaryAsg?.roleId || u.roleIds?.[0])
+                        );
+                        const roleLabel = roleObj?.name || u.title;
+                        const scopeLabel =
+                          primaryAsg?.schoolName && primaryAsg.schoolName !== 'All Colleges'
+                            ? primaryAsg.schoolName
+                            : primaryAsg?.departmentName && primaryAsg.departmentName !== 'All Departments'
+                            ? primaryAsg.departmentName
+                            : '';
+
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => handleQuickSwitchUser(u)}
+                            className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isCurrent
+                                ? 'bg-blue-50/80 text-blue-900'
+                                : 'hover:bg-slate-50 text-gray-700'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                                  group.key === 'top'
+                                    ? 'bg-purple-100 text-purple-700'
+                                    : group.key === 'college'
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {getUserInitials(u.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-[13px] font-bold text-gray-900 leading-tight truncate">
+                                  {roleLabel}
+                                </div>
+                                <div className="text-[11px] text-gray-500 mt-0.5 truncate">
+                                  {u.name}
+                                  {scopeLabel ? ` • ${scopeLabel}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                            {isCurrent && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Mobile Portal Switcher inside dropdown */}
@@ -260,7 +442,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
-                  <span>WhiteCode Master Console</span>
+                  <span>White Code Master Console</span>
                 </button>
               </div>
 
