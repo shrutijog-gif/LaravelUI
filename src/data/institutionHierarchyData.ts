@@ -317,8 +317,8 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
   schools: [
     {
       id: 'school-eng',
-      name: 'Apex College of Engineering',
-      code: 'ACE',
+      name: 'College of Engineering',
+      code: 'COE',
       deanName: 'Dr. Rajesh Sharma',
       deanEmail: 'dean.eng@apexuniversity.edu.in',
       departments: [
@@ -356,8 +356,8 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
     },
     {
       id: 'school-biz',
-      name: 'Apex Business School',
-      code: 'ABS',
+      name: 'Business School',
+      code: 'BS',
       deanName: 'Dr. Sunita Singhania',
       deanEmail: 'dean.business@apexuniversity.edu.in',
       departments: [
@@ -395,8 +395,8 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
     },
     {
       id: 'school-design',
-      name: 'Apex College of Design & Media',
-      code: 'ACDM',
+      name: 'College of Design & Media',
+      code: 'CDM',
       deanName: 'Dr. Vandana Joshi',
       deanEmail: 'dean.design@apexuniversity.edu.in',
       departments: [
@@ -449,7 +449,7 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
       id: 'faculty',
       title: '✍️ Department Faculty',
       personName: 'Dr. Ramesh Gupta',
-      unitLabel: 'CSE • Apex College of Engineering',
+      unitLabel: 'CSE • College of Engineering',
       badgeColor: 'amber',
       description: 'Uploads ground proof and prepares criteria metric writeups.',
     },
@@ -465,7 +465,7 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
       id: 'school',
       title: '🏛️ Constituent College Dean',
       personName: 'Dr. Rajesh Sharma',
-      unitLabel: 'Apex College of Engineering',
+      unitLabel: 'College of Engineering',
       badgeColor: 'blue',
       description: 'Reviews constituent college readiness across all its departments.',
     },

@@ -14,6 +14,70 @@ export const InstitutionLogoBadge: React.FC<InstitutionLogoBadgeProps> = ({
   size = 42,
 }) => {
   switch (unitId) {
+    // Multi-College University Constituent Colleges (Apex University)
+    // A. College of Engineering — Cobalt Blue & Gold Engineering Compass Shield
+    case 'school-eng':
+      return (
+        <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+          <rect width="44" height="44" rx="12" fill="#EFF6FF" />
+          <path
+            d="M22 5.5L35 10.2V22C35 29.8 29.2 35.4 22 38.8C14.8 35.4 9 29.8 9 22V10.2L22 5.5Z"
+            fill="#1D4ED8"
+            stroke="#93C5FD"
+            strokeWidth="1.6"
+          />
+          <circle cx="22" cy="14.5" r="2.2" fill="#FBBF24" />
+          <path
+            d="M22 16.7L15 30.5M22 16.7L29 30.5"
+            stroke="#FFFFFF"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <path
+            d="M15.8 24.5C17.8 26 20 26.6 22 26.6C24 26.6 26.2 26 28.2 24.5"
+            stroke="#FDE047"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+
+    // B. Business School — Emerald & Gold Classical Executive Columns Crest
+    case 'school-biz':
+      return (
+        <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+          <rect width="44" height="44" rx="12" fill="#ECFDF5" />
+          <circle cx="22" cy="22" r="16" fill="#047857" stroke="#6EE7B7" strokeWidth="1.6" />
+          <path d="M13 18.5L22 12.5L31 18.5H13Z" fill="#FDE047" />
+          <rect x="15" y="20" width="2.8" height="8.5" rx="0.8" fill="#FFFFFF" />
+          <rect x="20.6" y="20" width="2.8" height="8.5" rx="0.8" fill="#FFFFFF" />
+          <rect x="26.2" y="20" width="2.8" height="8.5" rx="0.8" fill="#FFFFFF" />
+          <rect x="13" y="29.5" width="18" height="2.4" rx="1" fill="#A7F3D0" />
+        </svg>
+      );
+
+    // C. College of Design & Media — Violet & Gold Creative Pen-Nib Studio Shield
+    case 'school-design':
+      return (
+        <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+          <rect width="44" height="44" rx="12" fill="#F5F3FF" />
+          <path
+            d="M22 5.5L35 10.2V22C35 29.8 29.2 35.4 22 38.8C14.8 35.4 9 29.8 9 22V10.2L22 5.5Z"
+            fill="#6D28D9"
+            stroke="#C4B5FD"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M22 11.5L29 22.5L24.8 31H19.2L15 22.5L22 11.5Z"
+            fill="#FFFFFF"
+            fillOpacity="0.95"
+          />
+          <path d="M22 11.5V21.5" stroke="#6D28D9" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="22" cy="22.8" r="2.2" fill="#F59E0B" />
+          <rect x="18.5" y="31.2" width="7" height="2" rx="1" fill="#FDE047" />
+        </svg>
+      );
+
     // 1. Gyanodaya Senior College — Royal Navy & Gold Heritage Shield
     case 'ges-senior':
       return (

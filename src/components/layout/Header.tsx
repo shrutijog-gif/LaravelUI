@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal, Check, Users } from 'lucide-react';
+import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal, Check, Users, ChevronDown } from 'lucide-react';
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
 import { logout, getStoredAuthUser, impersonateManagedUser } from '../../services/authService';
 import { resetNaacDemoData } from '../../data/naacDmsData';
@@ -146,6 +146,45 @@ export const Header: React.FC<HeaderProps> = ({
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
+  // Resolve live active user's Name, Role, and College/Department for the top bar
+  const activeUserDisplay = (() => {
+    const matchedLive = currentUser?.id
+      ? trackUsers.find((u) => u.id === currentUser.id)
+      : undefined;
+    const primaryAsg = matchedLive?.assignments?.[0];
+    const roleObj = rolesList.find(
+      (r) => r.id === (primaryAsg?.roleId || currentUser?.roleId || matchedLive?.roleIds?.[0])
+    );
+
+    const name = matchedLive?.name || currentUser?.name || 'Super Admin';
+    const rawRole = roleObj?.name || currentUser?.role || 'Super Administrator';
+    const role = rawRole.replace(/\s*\((Admin|Approver|Contributor|Viewer)\)\s*$/i, '').trim();
+
+    const rawSchool = primaryAsg?.schoolName || currentUser?.schoolName || '';
+    const school =
+      rawSchool && rawSchool !== 'All Colleges'
+        ? rawSchool
+            .replace(/^Apex\s+/i, '')
+            .replace(/^College of Technology & Engineering$/i, 'College of Engineering')
+        : '';
+
+    const rawDept = primaryAsg?.departmentName || currentUser?.departmentName || '';
+    const dept =
+      rawDept && rawDept !== 'All Departments'
+        ? rawDept.replace(/^Department of\s+/i, '')
+        : '';
+
+    const collegeLine = school
+      ? dept
+        ? `${school} • ${dept}`
+        : school
+      : dept
+      ? `${demoInstitutionName} • ${dept}`
+      : demoInstitutionName;
+
+    return { name, role, school, dept, collegeLine };
+  })();
+
   const handleResetDemo = () => {
     setIsResettingDemo(true);
     resetNaacDemoData();
@@ -226,7 +265,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-2.5 text-gray-600 shrink-0">
         {/* Active Demo Type & Institution Name Indicator */}
         <span
-          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium select-none max-w-[340px]"
+          className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium select-none max-w-[300px]"
           title={`${demoModeLabel} • ${demoInstitutionName}`}
         >
           <span
@@ -270,43 +309,50 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </button>
 
-        {/* Globe icon to visit storefront */}
-        <button 
-          type="button"
-          onClick={onToggleViewMode}
-          className="p-1.5 sm:p-2 hover:bg-blue-50 rounded-lg text-gray-700 hover:text-blue-600 transition-colors cursor-pointer relative group"
-          title="Visit Website"
-        >
-          <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span className="absolute top-full mt-2 right-0 bg-gray-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-            Visit Website
-          </span>
-        </button>
-
-        {/* User Avatar Circle & Dropdown */}
+        {/* User Identity Bar (Name, Role, College) + Avatar Circle & Dropdown */}
         <div className="relative" ref={profileMenuRef}>
-          <button 
+          <button
             type="button"
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#0f2748] text-white flex items-center justify-center text-xs sm:text-sm font-semibold shadow-xs select-none cursor-pointer hover:ring-2 hover:ring-blue-500/50 hover:opacity-95 transition-all"
-            title="Account Menu"
+            className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-xl border border-slate-200/90 bg-slate-50/70 hover:bg-slate-100/90 hover:border-slate-300 transition-all cursor-pointer text-left max-w-[360px] sm:max-w-[420px]"
+            title={`${activeUserDisplay.name} — ${activeUserDisplay.role} (${activeUserDisplay.collegeLine})`}
           >
-            {getUserInitials(currentUser?.name)}
+            <span className="w-8 h-8 rounded-full bg-[#0f2748] text-white flex items-center justify-center text-xs font-semibold shadow-xs select-none shrink-0">
+              {getUserInitials(activeUserDisplay.name)}
+            </span>
+            <div className="hidden md:flex flex-col min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-bold text-slate-900 truncate">
+                  {activeUserDisplay.name}
+                </span>
+                <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.5 rounded shrink-0 truncate max-w-[180px]">
+                  {activeUserDisplay.role}
+                </span>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                {activeUserDisplay.collegeLine}
+              </span>
+            </div>
+            <ChevronDown
+              className={`hidden md:block w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                isProfileOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
 
           {isProfileOpen && (
             <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-xl border border-gray-200/90 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
               {/* Current Active User */}
               <div className="px-4 py-2.5 border-b border-gray-100">
-                <p className="text-xs font-bold text-gray-900">{currentUser?.name || 'Super Admin'}</p>
+                <p className="text-xs font-bold text-gray-900">{activeUserDisplay.name}</p>
                 <p className="text-[11px] text-gray-500 font-mono truncate">{currentUser?.email || 'admin@college.edu.in'}</p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                   <span className="inline-block text-[10px] font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
-                    {currentUser?.role || 'Super Administrator'}
+                    {activeUserDisplay.role}
                   </span>
-                  {currentUser?.schoolName && currentUser.schoolName !== 'All Colleges' && (
+                  {activeUserDisplay.school && (
                     <span className="inline-block text-[10px] font-semibold px-2 py-0.5 bg-purple-50 text-purple-700 rounded-md truncate max-w-[180px]">
-                      {currentUser.schoolName}
+                      {activeUserDisplay.school}
                     </span>
                   )}
                 </div>
@@ -364,27 +410,33 @@ export const Header: React.FC<HeaderProps> = ({
                           (r) => r.id === (primaryAsg?.roleId || u.roleIds?.[0])
                         );
                         const roleLabel = roleObj?.name || u.title;
-                        const scopeLabel =
+                        const collegeScope =
                           primaryAsg?.schoolName && primaryAsg.schoolName !== 'All Colleges'
                             ? primaryAsg.schoolName
-                            : primaryAsg?.departmentName && primaryAsg.departmentName !== 'All Departments'
+                            : '';
+                        const deptScope =
+                          primaryAsg?.departmentName && primaryAsg.departmentName !== 'All Departments'
                             ? primaryAsg.departmentName
                             : '';
+                        const locationLine =
+                          collegeScope && deptScope
+                            ? `${collegeScope} • ${deptScope}`
+                            : collegeScope || deptScope || (group.key === 'top' ? demoProfile.name : '');
 
                         return (
                           <button
                             key={u.id}
                             type="button"
                             onClick={() => handleQuickSwitchUser(u)}
-                            className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            className={`w-full px-2.5 py-2.5 rounded-xl text-left flex items-start justify-between gap-2 transition-colors cursor-pointer ${
                               isCurrent
                                 ? 'bg-blue-50/80 text-blue-900'
                                 : 'hover:bg-slate-50 text-gray-700'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex items-start gap-2.5 min-w-0">
                               <span
-                                className={`w-7 h-7 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                                className={`w-7 h-7 mt-0.5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
                                   group.key === 'top'
                                     ? 'bg-purple-100 text-purple-700'
                                     : group.key === 'college'
@@ -394,17 +446,21 @@ export const Header: React.FC<HeaderProps> = ({
                               >
                                 {getUserInitials(u.name)}
                               </span>
-                              <div className="min-w-0">
+                              <div className="min-w-0 space-y-0.5">
                                 <div className="text-[13px] font-bold text-gray-900 leading-tight truncate">
                                   {roleLabel}
                                 </div>
-                                <div className="text-[11px] text-gray-500 mt-0.5 truncate">
+                                {locationLine && (
+                                  <div className="text-[11.5px] font-semibold text-blue-700 leading-tight truncate">
+                                    {locationLine}
+                                  </div>
+                                )}
+                                <div className="text-[11px] text-gray-500 leading-tight truncate">
                                   {u.name}
-                                  {scopeLabel ? ` • ${scopeLabel}` : ''}
                                 </div>
                               </div>
                             </div>
-                            {isCurrent && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                            {isCurrent && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-1" />}
                           </button>
                         );
                       })}

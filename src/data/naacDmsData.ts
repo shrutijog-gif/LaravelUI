@@ -1555,15 +1555,15 @@ export const filterDocumentsForCycle = (
 const normalizeSchoolForUniversity = (doc: NaacEvidenceDocument): NaacEvidenceDocument => {
   const sid = (doc.schoolId || '').toLowerCase();
   if (sid === 'school-eng' || sid === 'school-tech' || sid === 'sch-tech') {
-    return { ...doc, schoolId: 'school-eng', schoolName: 'Apex College of Engineering' };
+    return { ...doc, schoolId: 'school-eng', schoolName: 'College of Engineering' };
   }
   if (sid === 'school-biz' || sid === 'school-mgmt' || sid === 'sch-mgmt') {
-    return { ...doc, schoolId: 'school-biz', schoolName: 'Apex Business School' };
+    return { ...doc, schoolId: 'school-biz', schoolName: 'Business School' };
   }
   if (sid === 'school-design' || sid === 'school-arts' || sid === 'sch-arts' || sid === 'sch-design' || sid === 'sch-hosp' || sid === 'school-health' || sid === 'sch-health') {
-    return { ...doc, schoolId: 'school-design', schoolName: 'Apex College of Design & Media' };
+    return { ...doc, schoolId: 'school-design', schoolName: 'College of Design & Media' };
   }
-  return { ...doc, schoolId: 'school-eng', schoolName: 'Apex College of Engineering' };
+  return { ...doc, schoolId: 'school-eng', schoolName: 'College of Engineering' };
 };
 
 const getDeletedDocIds = (): Set<string> => {

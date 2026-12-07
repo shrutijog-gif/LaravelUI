@@ -369,7 +369,7 @@ const DEFAULT_UNIVERSITY_USERS: ManagedUser[] = [
       {
         id: 'asg-u-ramesh',
         schoolId: 'school-eng',
-        schoolName: 'Apex College of Engineering',
+        schoolName: 'College of Engineering',
         departmentId: 'dept-cse',
         departmentName: 'Computer Science & Engineering',
         roleId: 'faculty',
@@ -396,7 +396,7 @@ const DEFAULT_UNIVERSITY_USERS: ManagedUser[] = [
       {
         id: 'asg-u-anita',
         schoolId: 'school-eng',
-        schoolName: 'Apex College of Engineering',
+        schoolName: 'College of Engineering',
         departmentId: 'dept-cse',
         departmentName: 'Computer Science & Engineering',
         roleId: 'hod',
@@ -417,13 +417,13 @@ const DEFAULT_UNIVERSITY_USERS: ManagedUser[] = [
     password: 'Welcome@123',
     phone: '+91 98203 67890',
     title: 'College IQAC Coordinator',
-    departmentOrSchool: 'Apex Business School',
+    departmentOrSchool: 'Business School',
     roleIds: ['college_iqac'],
     assignments: [
       {
         id: 'asg-u-neha',
         schoolId: 'school-biz',
-        schoolName: 'Apex Business School',
+        schoolName: 'Business School',
         departmentName: 'All Departments',
         roleId: 'college_iqac',
         permission: 'Approver',
@@ -443,13 +443,119 @@ const DEFAULT_UNIVERSITY_USERS: ManagedUser[] = [
     password: 'Welcome@123',
     phone: '+91 98200 10001',
     title: 'Constituent College Dean',
-    departmentOrSchool: 'Apex College of Engineering',
+    departmentOrSchool: 'College of Engineering',
     roleIds: ['dean', 'college_iqac'],
     assignments: [
       {
         id: 'asg-u-rajesh',
         schoolId: 'school-eng',
-        schoolName: 'Apex College of Engineering',
+        schoolName: 'College of Engineering',
+        departmentName: 'All Departments',
+        roleId: 'dean',
+        permission: 'Approver',
+      },
+    ],
+    status: 'active',
+    institutionMode: 'multi_college_university',
+    createdAt: '2026-01-10T09:00:00.000Z',
+  },
+  {
+    id: 'u-univ-goel',
+    firstName: 'Prof. R. K.',
+    lastName: 'Goel',
+    name: 'Prof. R. K. Goel',
+    email: 'rk.goel@apexuniversity.edu.in',
+    username: 'rkgoel_hod_mba',
+    password: 'Welcome@123',
+    phone: '+91 98202 55661',
+    title: 'Department HOD / Head',
+    departmentOrSchool: 'Master of Business Administration (MBA)',
+    roleIds: ['hod'],
+    assignments: [
+      {
+        id: 'asg-u-goel',
+        schoolId: 'school-biz',
+        schoolName: 'Business School',
+        departmentId: 'dept-mba',
+        departmentName: 'Master of Business Administration (MBA)',
+        roleId: 'hod',
+        permission: 'Approver',
+      },
+    ],
+    status: 'active',
+    institutionMode: 'multi_college_university',
+    createdAt: '2026-01-10T09:00:00.000Z',
+  },
+  {
+    id: 'u-univ-maya',
+    firstName: 'Dr. Maya',
+    lastName: 'Iyer',
+    name: 'Dr. Maya Iyer',
+    email: 'maya.iyer@apexuniversity.edu.in',
+    username: 'maya_hod_ux',
+    password: 'Welcome@123',
+    phone: '+91 98202 88991',
+    title: 'Department HOD / Head',
+    departmentOrSchool: 'User Experience (UX) Design',
+    roleIds: ['hod'],
+    assignments: [
+      {
+        id: 'asg-u-maya',
+        schoolId: 'school-design',
+        schoolName: 'College of Design & Media',
+        departmentId: 'dept-ux',
+        departmentName: 'User Experience (UX) Design',
+        roleId: 'hod',
+        permission: 'Approver',
+      },
+    ],
+    status: 'active',
+    institutionMode: 'multi_college_university',
+    createdAt: '2026-01-10T09:00:00.000Z',
+  },
+  {
+    id: 'u-univ-sunita',
+    firstName: 'Dr. Sunita',
+    lastName: 'Singhania',
+    name: 'Dr. Sunita Singhania',
+    email: 'dean.business@apexuniversity.edu.in',
+    username: 'sunita_dean_biz',
+    password: 'Welcome@123',
+    phone: '+91 98200 10002',
+    title: 'Constituent College Dean',
+    departmentOrSchool: 'Business School',
+    roleIds: ['dean'],
+    assignments: [
+      {
+        id: 'asg-u-sunita',
+        schoolId: 'school-biz',
+        schoolName: 'Business School',
+        departmentName: 'All Departments',
+        roleId: 'dean',
+        permission: 'Approver',
+      },
+    ],
+    status: 'active',
+    institutionMode: 'multi_college_university',
+    createdAt: '2026-01-10T09:00:00.000Z',
+  },
+  {
+    id: 'u-univ-vandana',
+    firstName: 'Dr. Vandana',
+    lastName: 'Joshi',
+    name: 'Dr. Vandana Joshi',
+    email: 'dean.design@apexuniversity.edu.in',
+    username: 'vandana_dean_design',
+    password: 'Welcome@123',
+    phone: '+91 98200 10003',
+    title: 'Constituent College Dean',
+    departmentOrSchool: 'College of Design & Media',
+    roleIds: ['dean', 'college_iqac'],
+    assignments: [
+      {
+        id: 'asg-u-vandana',
+        schoolId: 'school-design',
+        schoolName: 'College of Design & Media',
         departmentName: 'All Departments',
         roleId: 'dean',
         permission: 'Approver',
@@ -986,6 +1092,78 @@ export const getStoredUsers = (mode?: InstitutionDemoMode): ManagedUser[] => {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
+        if (targetMode === 'multi_college_university') {
+          let changed = false;
+
+          // Normalize legacy constituent college IDs/names to clean constituent college names (without Apex prefix)
+          const normalizeSchool = (sid?: string, sname?: string) => {
+            if (
+              sid === 'school-tech' ||
+              sname === 'College of Technology & Engineering' ||
+              sname === 'Apex College of Engineering'
+            ) {
+              return { schoolId: 'school-eng', schoolName: 'College of Engineering' };
+            }
+            if (
+              sid === 'school-mgmt' ||
+              sname === 'College of Commerce & Business Studies' ||
+              sname === 'Apex Business School'
+            ) {
+              return { schoolId: 'school-biz', schoolName: 'Business School' };
+            }
+            if (
+              sid === 'school-arts' ||
+              sid === 'school-health' ||
+              sname === 'School of Humanities, Media & Design' ||
+              sname === 'College of Life Sciences & Health Technologies' ||
+              sname === 'Apex College of Design & Media'
+            ) {
+              return { schoolId: 'school-design', schoolName: 'College of Design & Media' };
+            }
+            return null;
+          };
+
+          let list: ManagedUser[] = parsed.map((u: ManagedUser) => {
+            let uChanged = false;
+            const nextAssignments = (u.assignments || []).map((a) => {
+              const norm = normalizeSchool(a.schoolId, a.schoolName);
+              if (norm && (norm.schoolId !== a.schoolId || norm.schoolName !== a.schoolName)) {
+                uChanged = true;
+                return { ...a, ...norm };
+              }
+              return a;
+            });
+            const deptNorm = normalizeSchool(undefined, u.departmentOrSchool);
+            const nextDeptOrSchool = deptNorm ? deptNorm.schoolName : u.departmentOrSchool;
+            if (nextDeptOrSchool !== u.departmentOrSchool) uChanged = true;
+
+            if (uChanged) {
+              changed = true;
+              return { ...u, assignments: nextAssignments, departmentOrSchool: nextDeptOrSchool };
+            }
+            return u;
+          });
+
+          // One-time non-destructive backfill of 3-college HODs & Deans for Apex University
+          if (localStorage.getItem('cms_apex_3college_leaders_seeded') !== '1') {
+            const existingIds = new Set(list.map((u) => u.id));
+            const extraLeaders = DEFAULT_UNIVERSITY_USERS.filter(
+              (u) =>
+                ['u-univ-goel', 'u-univ-maya', 'u-univ-sunita', 'u-univ-vandana'].includes(u.id) &&
+                !existingIds.has(u.id)
+            );
+            if (extraLeaders.length > 0) {
+              list = [...list, ...extraLeaders];
+              changed = true;
+            }
+            localStorage.setItem('cms_apex_3college_leaders_seeded', '1');
+          }
+
+          if (changed) {
+            localStorage.setItem(`${STORAGE_KEY_USERS_PREFIX}${targetMode}`, JSON.stringify(list));
+          }
+          return list;
+        }
         return parsed;
       }
     }

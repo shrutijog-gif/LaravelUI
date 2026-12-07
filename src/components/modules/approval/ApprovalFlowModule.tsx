@@ -217,24 +217,28 @@ export const ApprovalFlowModule: React.FC = () => {
     return getDynamicRolesForTrack(demoMode);
   }, [demoMode, rolesSyncTick]);
 
-  // Handle Step Role Change
+  // Handle Step Role Change (select all role holders by default when flow covers All Colleges/Departments)
   const handleRoleChange = (stageId: string, newRoleId: string) => {
     setDrawerConfig((prev) => {
+      const selectAllByDefault = prev.scopeTargetId === 'all';
       const updatedStages = prev.stages.map((stage) => {
         if (stage.id !== stageId) return stage;
 
         const roleObj = availableRoles.find((r) => r.id === newRoleId);
         const usersForRole = getDynamicUsersForRole(newRoleId);
-        const firstUser = usersForRole[0];
+        const pickedUsers = selectAllByDefault ? usersForRole : usersForRole.slice(0, 1);
+        const pickedIds = pickedUsers.map((u) => u.id);
+        const pickedNames = pickedUsers.map((u) => u.name);
 
         return {
           ...stage,
           roleId: newRoleId,
           roleLabel: roleObj ? roleObj.label : 'Approver Role',
-          userId: firstUser ? firstUser.id : '',
-          personName: firstUser ? firstUser.name : (roleObj ? roleObj.defaultPersonName : 'Designated Person'),
-          userIds: firstUser ? [firstUser.id] : [],
-          personNames: firstUser ? [firstUser.name] : [],
+          userId: pickedIds[0] || '',
+          personName: pickedNames.join(', ') || (roleObj ? roleObj.defaultPersonName : 'Designated Person'),
+          userIds: pickedIds,
+          personNames: pickedNames,
+          multiApproverRule: 'any_one' as const,
           isCustomRole: false,
         };
       });
@@ -244,26 +248,35 @@ export const ApprovalFlowModule: React.FC = () => {
     setIsDirty(true);
   };
 
-  // Toggle user selection in multi-select
+  // Toggle user selection in multi-select (always pruned against valid usersForRole)
   const handleToggleUserInStage = (stageId: string, userId: string) => {
     setDrawerConfig((prev) => {
       const updatedStages = prev.stages.map((stage) => {
         if (stage.id !== stageId) return stage;
 
         const usersForRole = getDynamicUsersForRole(stage.roleId);
-        const currentSelected: string[] = (stage.userIds && stage.userIds.length > 0)
+        const validRoleIdSet = new Set(usersForRole.map((u) => u.id));
+        const rawSelected: string[] = (stage.userIds && stage.userIds.length > 0)
           ? stage.userIds
-          : stage.userId ? [stage.userId] : (usersForRole[0] ? [usersForRole[0].id] : []);
+          : stage.userId ? [stage.userId] : [];
+        const currentSelected = rawSelected.filter((id) => validRoleIdSet.has(id));
+        const effectiveSelected =
+          currentSelected.length > 0
+            ? currentSelected
+            : prev.scopeTargetId === 'all'
+            ? usersForRole.map((u) => u.id)
+            : usersForRole[0]
+            ? [usersForRole[0].id]
+            : [];
 
         let newSelected: string[];
-        if (currentSelected.includes(userId)) {
-          if (currentSelected.length <= 1) {
-            // Keep at least 1 approver selected
+        if (effectiveSelected.includes(userId)) {
+          if (effectiveSelected.length <= 1) {
             return stage;
           }
-          newSelected = currentSelected.filter((id) => id !== userId);
+          newSelected = effectiveSelected.filter((id) => id !== userId);
         } else {
-          newSelected = [...currentSelected, userId];
+          newSelected = [...effectiveSelected, userId];
         }
 
         const matchedUsers = usersForRole.filter((u) => newSelected.includes(u.id));
@@ -271,9 +284,9 @@ export const ApprovalFlowModule: React.FC = () => {
 
         return {
           ...stage,
-          userIds: newSelected,
+          userIds: matchedUsers.map((u) => u.id),
           personNames: matchedNames,
-          userId: newSelected[0] || '',
+          userId: matchedUsers[0]?.id || '',
           personName: matchedNames.join(', '),
           multiApproverRule: 'any_one' as const,
         };
@@ -314,7 +327,9 @@ export const ApprovalFlowModule: React.FC = () => {
     const nextStepNum = drawerConfig.stages.length + 1;
     const defaultRole = availableRoles[Math.min(nextStepNum - 1, Math.max(0, availableRoles.length - 1))] || availableRoles[0];
     const usersForRole = defaultRole ? getDynamicUsersForRole(defaultRole.id) : [];
-    const firstUser = usersForRole[0];
+    const pickedUsers = drawerConfig.scopeTargetId === 'all' ? usersForRole : usersForRole.slice(0, 1);
+    const pickedIds = pickedUsers.map((u) => u.id);
+    const pickedNames = pickedUsers.map((u) => u.name);
 
     const newStage: ApprovalStage = {
       id: `stage-${Date.now()}-${nextStepNum}`,
@@ -322,10 +337,11 @@ export const ApprovalFlowModule: React.FC = () => {
       title: `Step ${nextStepNum} Approval`,
       roleId: defaultRole.id,
       roleLabel: defaultRole.label,
-      userId: firstUser ? firstUser.id : '',
-      personName: firstUser ? firstUser.name : defaultRole.defaultPersonName,
-      userIds: firstUser ? [firstUser.id] : [],
-      personNames: firstUser ? [firstUser.name] : [],
+      userId: pickedIds[0] || '',
+      personName: pickedNames.join(', ') || defaultRole.defaultPersonName,
+      userIds: pickedIds,
+      personNames: pickedNames,
+      multiApproverRule: 'any_one',
       isCustomRole: false,
       actionRequired: 'final_verify_lock',
       allowRejectionNotes: true,
@@ -698,9 +714,21 @@ export const ApprovalFlowModule: React.FC = () => {
                   {drawerConfig.stages.map((stage, index) => {
                     const isFirst = index === 0;
                     const usersForRole = getDynamicUsersForRole(stage.roleId);
-                    const selectedUserIds: string[] = (stage.userIds && stage.userIds.length > 0)
+                    const validRoleIdSet = new Set(usersForRole.map((u) => u.id));
+                    const rawSelectedIds: string[] = (stage.userIds && stage.userIds.length > 0)
                       ? stage.userIds
-                      : stage.userId ? [stage.userId] : (usersForRole[0] ? [usersForRole[0].id] : []);
+                      : stage.userId ? [stage.userId] : [];
+                    const prunedSelectedIds = rawSelectedIds.filter((id) => validRoleIdSet.has(id));
+                    // Default to all role holders when flow covers All Colleges/Departments and stored IDs are stale/empty
+                    const selectedUserIds: string[] =
+                      prunedSelectedIds.length > 0
+                        ? prunedSelectedIds
+                        : drawerConfig.scopeTargetId === 'all'
+                        ? usersForRole.map((u) => u.id)
+                        : usersForRole[0]
+                        ? [usersForRole[0].id]
+                        : [];
+                    const matchedSelectedUsers = usersForRole.filter((u) => selectedUserIds.includes(u.id));
 
                     return (
                       <div key={stage.id} className="space-y-2">
@@ -746,27 +774,24 @@ export const ApprovalFlowModule: React.FC = () => {
                                 >
                                   {/* Selected Users Display */}
                                   <div className="flex items-center gap-1.5 flex-wrap truncate flex-1">
-                                    {selectedUserIds.length === 0 ? (
+                                    {matchedSelectedUsers.length === 0 ? (
                                       <span className="text-gray-400 font-normal">Select approvers...</span>
-                                    ) : selectedUserIds.length === 1 ? (
-                                      (() => {
-                                        const u = usersForRole.find((x) => x.id === selectedUserIds[0]);
-                                        return (
-                                          <span className="text-gray-900 truncate">
-                                            {u ? `${u.name} ${u.departmentOrSchool ? `(${u.departmentOrSchool})` : ''}` : stage.personName}
-                                          </span>
-                                        );
-                                      })()
+                                    ) : matchedSelectedUsers.length === 1 ? (
+                                      <span className="text-gray-900 truncate">
+                                        {matchedSelectedUsers[0].name}
+                                        {matchedSelectedUsers[0].departmentOrSchool
+                                          ? ` (${matchedSelectedUsers[0].departmentOrSchool})`
+                                          : ''}
+                                      </span>
                                     ) : (
                                       <div className="flex items-center gap-1.5 truncate">
                                         <span className="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">
-                                          Any 1 of {selectedUserIds.length}
+                                          {matchedSelectedUsers.length === usersForRole.length
+                                            ? `All ${matchedSelectedUsers.length}`
+                                            : `Any 1 of ${matchedSelectedUsers.length}`}
                                         </span>
                                         <span className="text-gray-800 font-medium truncate text-xs">
-                                          {usersForRole
-                                            .filter((u) => selectedUserIds.includes(u.id))
-                                            .map((u) => u.name)
-                                            .join(', ')}
+                                          {matchedSelectedUsers.map((u) => u.name).join(', ')}
                                         </span>
                                       </div>
                                     )}

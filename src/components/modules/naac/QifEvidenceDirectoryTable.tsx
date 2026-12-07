@@ -44,6 +44,7 @@ import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
 import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import {
   getStoredInstitutionMode,
+  getActiveInstitutionProfile,
   MULTI_COLLEGE_UNIVERSITY_PROFILE,
   type InstitutionDemoMode,
 } from '../../../data/institutionHierarchyData';
@@ -70,58 +71,129 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 }) => {
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
   const isUniversity3Tier = demoMode === 'multi_college_university';
+  const activeInstitutionProfile = getActiveInstitutionProfile();
+  const [authUser, setAuthUser] = useState(() => getStoredAuthUser());
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
   const [searchQuery, setSearchQuery] = useState('');
   const [criterionFilter, setCriterionFilter] = useState<string>('ALL');
-  const normalizeUniversitySchoolId = (sid?: string): string | undefined => {
-    if (!sid) return undefined;
-    if (sid === 'school-tech' || sid === 'sch-tech') return 'school-eng';
-    if (sid === 'school-mgmt' || sid === 'sch-mgmt') return 'school-biz';
-    if (sid === 'school-arts' || sid === 'sch-arts' || sid === 'school-health' || sid === 'sch-health') return 'school-design';
+
+  const normalizeUniversitySchoolId = (sid?: string, sname?: string): string | undefined => {
+    const id = (sid || '').toLowerCase();
+    const nm = (sname || '').toLowerCase();
+    if (id === 'school-eng' || id === 'school-tech' || id === 'sch-tech' || nm.includes('engineering') || nm.includes('technology')) {
+      return 'school-eng';
+    }
+    if (id === 'school-biz' || id === 'school-mgmt' || id === 'sch-mgmt' || nm.includes('business') || nm.includes('commerce')) {
+      return 'school-biz';
+    }
+    if (id === 'school-design' || id === 'school-arts' || id === 'sch-arts' || id === 'school-health' || nm.includes('design') || nm.includes('media')) {
+      return 'school-design';
+    }
     return sid;
   };
 
-  const [collegeFilter, setCollegeFilter] = useState<string>(() => {
-    if (getStoredInstitutionMode() !== 'multi_college_university') return 'ALL';
-    const loggedIn = getStoredAuthUser();
-    if (!loggedIn || loggedIn.isSuperAdmin) return 'ALL';
-    if (loggedIn.schoolId) return normalizeUniversitySchoolId(loggedIn.schoolId) || 'ALL';
-    if (!loggedIn.id) return 'ALL';
-    const matched = getStoredUsers('multi_college_university').find((u) => u.id === loggedIn.id);
-    const assignedSchoolId = matched?.assignments?.find((a) => Boolean(a.schoolId))?.schoolId;
-    return normalizeUniversitySchoolId(assignedSchoolId) || 'ALL';
-  });
+  // Determine active user's hierarchical scope level:
+  // 'university' -> sees College dropdown (in University mode) or Department dropdown (in Single College mode)
+  // 'college'    -> Constituent College Dean / College IQAC: locked to their college, sees Department dropdown
+  // 'department' -> Faculty / Dept HOD / Dept IQAC: locked strictly to their own department's documents
+  const userScopeLevel: 'university' | 'college' | 'department' = (() => {
+    if (!authUser || authUser.isSuperAdmin || (!authUser.id && authUser.username === 'admin')) {
+      return 'university';
+    }
+    const rid = authUser.roleId || '';
+    if (['faculty', 'hod', 'department_iqac'].includes(rid)) {
+      return 'department';
+    }
+    if (isUniversity3Tier && ['dean', 'college_iqac'].includes(rid)) {
+      return 'college';
+    }
+    return 'university';
+  })();
+
+  // Resolve locked college for College / Department roles in Multi-College University
+  const lockedCollegeObj = (() => {
+    if (!isUniversity3Tier || userScopeLevel === 'university') return undefined;
+    let sid = normalizeUniversitySchoolId(authUser?.schoolId, authUser?.schoolName);
+    if (!sid && authUser?.id) {
+      const matched = getStoredUsers('multi_college_university').find((u) => u.id === authUser.id);
+      const asg = matched?.assignments?.find((a) => Boolean(a.schoolId) || Boolean(a.schoolName));
+      sid = normalizeUniversitySchoolId(asg?.schoolId, asg?.schoolName);
+    }
+    return (
+      MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === sid) ||
+      MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]
+    );
+  })();
+
+  const [collegeFilter, setCollegeFilter] = useState<string>('ALL');
+  const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
+
+  // Resolve available departments for the active scope
+  const scopedDepartmentsList = (() => {
+    if (isUniversity3Tier) {
+      if (lockedCollegeObj) return lockedCollegeObj.departments;
+      if (collegeFilter !== 'ALL') {
+        return (
+          MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter)?.departments ||
+          []
+        );
+      }
+      return MULTI_COLLEGE_UNIVERSITY_PROFILE.departments;
+    }
+    return activeInstitutionProfile.departments;
+  })();
+
+  // Resolve locked department for Department-level users (Faculty / Dept HOD / Dept IQAC)
+  const lockedDepartmentObj = (() => {
+    if (userScopeLevel !== 'department') return undefined;
+    const pool = lockedCollegeObj ? lockedCollegeObj.departments : activeInstitutionProfile.departments;
+    if (authUser?.departmentId) {
+      const byId = pool.find((d) => d.id === authUser.departmentId);
+      if (byId) return byId;
+    }
+    let deptName = authUser?.departmentName;
+    if (!deptName && authUser?.id) {
+      const matched = getStoredUsers(demoMode).find((u) => u.id === authUser.id);
+      const asg = matched?.assignments?.find((a) => Boolean(a.departmentName) && a.departmentName !== 'All Departments');
+      deptName = asg?.departmentName || matched?.departmentOrSchool;
+    }
+    if (deptName && deptName !== 'All Departments') {
+      const low = deptName.toLowerCase();
+      const byName = pool.find(
+        (d) =>
+          d.name.toLowerCase().includes(low) ||
+          low.includes(d.name.replace(/^Department of\s+/i, '').toLowerCase()) ||
+          (low.includes('cse') && d.code.toLowerCase() === 'cse')
+      );
+      if (byName) return byName;
+    }
+    return pool[0];
+  })();
 
   useEffect(() => {
-    const syncCollegeScope = () => {
-      if (getStoredInstitutionMode() !== 'multi_college_university') {
-        setCollegeFilter('ALL');
-        return;
-      }
-      const loggedIn = getStoredAuthUser();
-      if (!loggedIn || loggedIn.isSuperAdmin) {
-        setCollegeFilter('ALL');
-        return;
-      }
-      if (loggedIn.schoolId) {
-        setCollegeFilter(normalizeUniversitySchoolId(loggedIn.schoolId) || 'ALL');
-        return;
-      }
-      if (loggedIn.id) {
-        const matched = getStoredUsers('multi_college_university').find((u) => u.id === loggedIn.id);
-        const assignedSchoolId = matched?.assignments?.find((a) => Boolean(a.schoolId))?.schoolId;
-        setCollegeFilter(normalizeUniversitySchoolId(assignedSchoolId) || 'ALL');
-        return;
-      }
+    const syncScope = () => {
+      setDemoMode(getStoredInstitutionMode());
+      setAuthUser(getStoredAuthUser());
       setCollegeFilter('ALL');
+      setDepartmentFilter('ALL');
     };
-    window.addEventListener('auth-changed', syncCollegeScope);
-    window.addEventListener('institution-mode-changed', syncCollegeScope);
+    window.addEventListener('auth-changed', syncScope);
+    window.addEventListener('institution-mode-changed', syncScope);
     return () => {
-      window.removeEventListener('auth-changed', syncCollegeScope);
-      window.removeEventListener('institution-mode-changed', syncCollegeScope);
+      window.removeEventListener('auth-changed', syncScope);
+      window.removeEventListener('institution-mode-changed', syncScope);
     };
   }, []);
+
+  const docMatchesDepartment = (doc: NaacEvidenceDocument, deptId: string, deptName: string): boolean => {
+    if (doc.programId === deptId) return true;
+    const p = (doc.programName || '').toLowerCase();
+    const d = deptName.replace(/^Department of\s+/i, '').toLowerCase();
+    if (!p || !d) return false;
+    if (p.includes(d) || d.includes(p)) return true;
+    const firstWord = d.split(/\s+/)[0];
+    return firstWord.length >= 4 && p.includes(firstWord);
+  };
   const [showEmptyMetrics, setShowEmptyMetrics] = useState<boolean>(true);
 
   // Hierarchy expand / collapse state
@@ -335,14 +407,24 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       const parts = canonicalMetric.split('.');
       const kiCode = parts.length >= 2 ? `${parts[0]}.${parts[1]}` : '1.1';
 
-      const activeWf = getResolvedWorkflowForScope('naac', collegeFilter !== 'ALL' ? collegeFilter : undefined);
+      const effectiveCollegeIdForUpload =
+        lockedCollegeObj?.id || (collegeFilter !== 'ALL' ? collegeFilter : undefined);
+      const activeWf = getResolvedWorkflowForScope('naac', effectiveCollegeIdForUpload);
       const step1 = activeWf.stages[0];
       const step1Approver = getStageApproversDisplay(step1);
 
       const selectedSchoolObj = isUniversity3Tier
-        ? MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter) ||
+        ? lockedCollegeObj ||
+          MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter) ||
           MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]
         : undefined;
+
+      const selectedDeptObj =
+        lockedDepartmentObj ||
+        (departmentFilter !== 'ALL'
+          ? scopedDepartmentsList.find((d) => d.id === departmentFilter)
+          : undefined) ||
+        (selectedSchoolObj ? selectedSchoolObj.departments[0] : activeInstitutionProfile.departments[0]);
 
       const newDocId = `naac-qif-doc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       const newDoc: Partial<NaacEvidenceDocument> = {
@@ -361,6 +443,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
         metricType: metricObj?.metricType || 'QnM',
         schoolId: selectedSchoolObj?.id,
         schoolName: selectedSchoolObj?.name,
+        programId: selectedDeptObj?.id,
+        programName: selectedDeptObj?.name,
         status: step1 ? 'submitted_to_program' : 'university_verified',
         coordinatorReviewStatus: step1 ? 'pending_review' : 'compiled',
         workflowId: activeWf.id,
@@ -438,14 +522,29 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     handleFilesSelected(files, critCode, kiCode, metricCode);
   };
 
-  // Filter documents by cycle & search
+  // Filter documents by cycle, role scope (University -> College -> Department), criterion & search
   const filteredDocuments = documents.filter((doc) => {
     if (cycleId && (doc.cycleId || 'cycle-3') !== cycleId) {
       return false;
     }
 
-    if (isUniversity3Tier && collegeFilter !== 'ALL') {
-      if (doc.schoolId !== collegeFilter) {
+    // 1. College Scope Filtering (in Multi-College University mode)
+    if (isUniversity3Tier) {
+      const effectiveCollegeId =
+        lockedCollegeObj?.id || (collegeFilter !== 'ALL' ? collegeFilter : undefined);
+      if (effectiveCollegeId && doc.schoolId !== effectiveCollegeId) {
+        return false;
+      }
+    }
+
+    // 2. Department Scope Filtering (Locked strictly for Faculty/HOD/Dept IQAC; optional dropdown for College/Univ roles)
+    if (userScopeLevel === 'department' && lockedDepartmentObj) {
+      if (!docMatchesDepartment(doc, lockedDepartmentObj.id, lockedDepartmentObj.name)) {
+        return false;
+      }
+    } else if (departmentFilter !== 'ALL') {
+      const targetDept = scopedDepartmentsList.find((d) => d.id === departmentFilter);
+      if (targetDept && !docMatchesDepartment(doc, targetDept.id, targetDept.name)) {
         return false;
       }
     }
@@ -586,15 +685,21 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               </button>
             </div>
 
-            {/* Constituent College Filter (Multi-College University 3-Tier Mode Only) */}
-            {isUniversity3Tier && (
+            {/* Role-Aware Scope Filter:
+                - University roles (Multi-College Univ): College dropdown (+ optional Department dropdown when a college is picked)
+                - College Head / College IQAC (or single-college Admin/IQAC): Department dropdown (locked to their college)
+                - Faculty / Dept HOD / Dept IQAC: Locked read-only Department pill (sees only their department docs) */}
+            {isUniversity3Tier && userScopeLevel === 'university' && (
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
                   College:
                 </span>
                 <select
                   value={collegeFilter}
-                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  onChange={(e) => {
+                    setCollegeFilter(e.target.value);
+                    setDepartmentFilter('ALL');
+                  }}
                   className="px-3 py-1.5 text-xs font-semibold bg-blue-50/70 border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[220px]"
                 >
                   <option value="ALL">All Constituent Colleges</option>
@@ -605,6 +710,35 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   ))}
                 </select>
               </div>
+            )}
+
+            {(userScopeLevel === 'college' ||
+              (!isUniversity3Tier && userScopeLevel === 'university') ||
+              (isUniversity3Tier && userScopeLevel === 'university' && collegeFilter !== 'ALL')) && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
+                  Department:
+                </span>
+                <select
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                  className="px-3 py-1.5 text-xs font-semibold bg-blue-50/70 border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[230px]"
+                >
+                  <option value="ALL">All Departments</option>
+                  {scopedDepartmentsList.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name.replace(/^Department of\s+/i, '')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {userScopeLevel === 'department' && lockedDepartmentObj && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <span className="text-slate-400">Dept:</span>
+                <span>{lockedDepartmentObj.name.replace(/^Department of\s+/i, '')}</span>
+              </span>
             )}
 
             {/* Criterion Filter Dropdown */}

@@ -25,6 +25,7 @@ import {
   ListChecks,
   Award,
   Calendar,
+  BarChart3,
 } from 'lucide-react';
 import {
   getActiveInstitutionProfile,
@@ -40,6 +41,7 @@ import {
   getStoredNaacDocuments,
   getStoredNaacCycles,
   filterDocumentsForCycle,
+  NAAC_CRITERIA_SUMMARY,
   type NaacEvidenceDocument,
   type NaacSsrCycle,
 } from '../../data/naacDmsData';
@@ -297,15 +299,60 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
     return filterDocumentsForCycle(docs, activeCycle.id);
   }, [docs, activeCycle]);
 
-  // Helper to match a document to a department cleanly (handling seeded CSE/AI/MBA names)
-  const docMatchesDepartment = (doc: NaacEvidenceDocument, deptName: string, deptId: string): boolean => {
-    if (doc.programId === deptId) return true;
+  // Helper to match a document to a department cleanly (handling seeded CSE/AI/MBA/BBA/Finance names & codes)
+  const docMatchesDepartment = (
+    doc: NaacEvidenceDocument,
+    deptName: string,
+    deptId: string,
+    deptCode?: string
+  ): boolean => {
+    const pid = (doc.programId || '').toLowerCase();
+    const did = deptId.toLowerCase();
+    if (pid && pid === did) return true;
+
     const p = (doc.programName || '').toLowerCase();
     const d = deptName.replace(/^Department of\s+/i, '').toLowerCase();
+    const code = (deptCode || '').toLowerCase();
+    const hay = `${pid} ${p}`;
+
+    if (code && code.length >= 2) {
+      const codeRegex = new RegExp(`(^|[^a-z])${code}([^a-z]|$)`, 'i');
+      if (codeRegex.test(hay)) return true;
+    }
+
+    // Explicit canonical aliases for multi-college university departments
+    if (did === 'dept-cse' && (hay.includes('cse') || hay.includes('computer') || hay.includes('bca') || hay.includes('cyber'))) {
+      return true;
+    }
+    if (did === 'dept-ai' && (hay.includes('artificial intelligence') || hay.includes('data science') || hay.includes('prog-ai'))) {
+      return true;
+    }
+    if (did === 'dept-mech' && hay.includes('mech')) {
+      return true;
+    }
+    if (did === 'dept-mba' && (hay.includes('mba') || hay.includes('master of business') || hay.includes('management'))) {
+      return true;
+    }
+    if (did === 'dept-bba' && (hay.includes('bba') || hay.includes('bachelor of business'))) {
+      return true;
+    }
+    if (did === 'dept-fin' && (hay.includes('financ') || hay.includes('commerce') || hay.includes('account') || hay.includes('b.com'))) {
+      return true;
+    }
+    if (did === 'dept-ux' && (hay.includes('ux') || hay.includes('user experience') || hay.includes('design'))) {
+      return true;
+    }
+    if (did === 'dept-jour' && (hay.includes('journalism') || hay.includes('mass comm') || hay.includes('media'))) {
+      return true;
+    }
+    if (did === 'dept-vis' && (hay.includes('visual') || hay.includes('graphic'))) {
+      return true;
+    }
+
     if (!p || !d) return false;
     if (p.includes(d) || d.includes(p)) return true;
     const firstWord = d.split(/\s+/)[0];
-    return firstWord.length >= 4 && p.includes(firstWord);
+    return firstWord.length >= 4 && !['master', 'bachelor', 'user'].includes(firstWord) && p.includes(firstWord);
   };
 
   // Scoped docs & workflows based on active user level + manual college filter
@@ -582,9 +629,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                       {userDepartment.name}
                     </h2>
                     {userCollege && (
-                      <span className="text-[11px] font-semibold text-purple-700">
-                        {userCollege.name}
-                      </span>
+                      <div className="inline-flex items-center gap-1.5 mt-0.5">
+                        <InstitutionLogoBadge unitId={userCollege.id} size={18} />
+                        <span className="text-[11px] font-semibold text-purple-700">
+                          {userCollege.name}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -681,19 +731,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
             /* CONSTITUENT COLLEGE LEVEL (College Dean / College IQAC — ONLY their college's departments!) */
             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-purple-50/30 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-xs">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
+                <div className="flex items-center gap-3">
+                  <InstitutionLogoBadge unitId={userCollege.id} size={38} />
                   <div>
                     <h2 className="text-sm font-bold text-slate-900">
-                      {userCollege.departments.length} Departments
+                      {userCollege.name}
                     </h2>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {userCollege.departments.length} Departments
+                    </span>
                   </div>
                 </div>
 
                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
-                  {userCollege.name}
+                  {profile.shortName}
                 </span>
               </div>
 
@@ -789,15 +840,15 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                     <button
                       type="button"
                       onClick={() => setSelectedCollegeId('ALL')}
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 border border-purple-300 hover:bg-purple-200 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
                       title="Show all 3 constituent colleges"
                     >
                       <span>Filtered: {selectedCollegeName}</span>
-                      <span className="text-purple-600">✕</span>
+                      <span className="text-blue-500">✕</span>
                     </button>
                   ) : (
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200/70">
-                      Click any college to filter • {profile.departments.length} Depts
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80">
+                      Click any college to filter
                     </span>
                   )}
                 </div>
@@ -871,9 +922,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                 </div>
               )}
 
-              {/* Multi-College University: 3 Constituent Colleges with Live SSR Contribution & Click-to-Filter */}
+              {/* Multi-College University: Section 1 — 3 Constituent Colleges with Clean Dept List & NAAC Readiness */}
               {mode === 'multi_college_university' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   {profile.schools.map((college, idx) => {
                     const accent = COLLEGE_ACCENTS[idx % COLLEGE_ACCENTS.length];
                     const isSelected = selectedCollegeId === college.id;
@@ -882,56 +933,79 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                     const colVerified = colDocs.filter((d) => d.status === 'university_verified').length;
                     const colPct = colDocs.length > 0 ? Math.round((colVerified / colDocs.length) * 100) : 0;
 
+                    const cleanDeptName = (name: string): string => {
+                      const map: Record<string, string> = {
+                        'Computer Science & Engineering': 'Computer Science',
+                        'Mechanical Engineering': 'Mechanical Engg.',
+                        'Master of Business Administration (MBA)': 'MBA',
+                        'Bachelor of Business Administration (BBA)': 'BBA',
+                        'Financial Markets & Analytics': 'Financial Markets',
+                        'User Experience (UX) Design': 'UX Design',
+                        'Journalism & Mass Communication': 'Journalism & Media',
+                        'Visual Communication': 'Visual Comm.',
+                      };
+                      return map[name] || name.replace(/^Department of\s+/i, '');
+                    };
+
                     return (
                       <div
                         key={college.id}
                         onClick={() =>
                           setSelectedCollegeId((prev) => (prev === college.id ? 'ALL' : college.id))
                         }
-                        className={`rounded-xl border bg-white transition-all duration-200 flex flex-col justify-between h-full overflow-hidden cursor-pointer ${
+                        className={`group rounded-xl border bg-white p-4 transition-all duration-200 flex flex-col justify-between h-full cursor-pointer ${
                           isSelected
-                            ? 'border-purple-600 ring-2 ring-purple-100 shadow-md -translate-y-0.5'
+                            ? 'border-blue-500 ring-2 ring-blue-100 shadow-md -translate-y-0.5'
                             : isDimmed
-                            ? 'border-slate-200/80 opacity-60 hover:opacity-100 hover:border-purple-300'
-                            : 'border-slate-200/90 shadow-2xs hover:shadow-md hover:-translate-y-0.5 hover:border-purple-300'
+                            ? 'border-slate-200/80 opacity-60 hover:opacity-100 hover:border-blue-300'
+                            : 'border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 hover:border-blue-300'
                         }`}
                       >
                         <div>
-                          <div className={`h-1.5 w-full bg-gradient-to-r ${accent.topBar}`} />
-                          <div className={`px-4 py-3 bg-gradient-to-br ${accent.softBg} border-b border-slate-100`}>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[13px] font-bold text-slate-900 leading-snug">
-                                {college.name}
-                              </span>
-                              {isSelected && (
-                                <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                              )}
+                          {/* Crisp Emblem + College Name + Subtitle */}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <InstitutionLogoBadge unitId={college.id} size={42} />
+                              <div className="min-w-0">
+                                <div className="text-[13.5px] font-bold text-slate-900 leading-snug group-hover:text-blue-700 transition-colors">
+                                  {college.name}
+                                </div>
+                                <div className="text-[11px] font-medium text-slate-400 mt-0.5">
+                                  {college.code} • {college.departments.length} Departments
+                                </div>
+                              </div>
                             </div>
+                            {isSelected && (
+                              <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                            )}
                           </div>
-                          <ul className="p-3.5 space-y-2">
+
+                          {/* Clean Department List (No HOD / No Extra Clutter) */}
+                          <ul className="mt-3.5 space-y-1.5">
                             {college.departments.map((dept) => (
                               <li
                                 key={dept.id}
-                                className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-slate-50/90 border border-slate-100 text-xs font-semibold text-slate-700"
+                                title={dept.name}
+                                className="flex items-center gap-2 text-xs font-medium text-slate-600"
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${accent.dot}`} />
-                                <span className="truncate">{dept.name}</span>
+                                <span className="truncate">{cleanDeptName(dept.name)}</span>
                               </li>
                             ))}
                           </ul>
                         </div>
 
-                        {/* Live NAAC SSR Contribution Footer */}
-                        <div className="px-3.5 py-2.5 bg-slate-50/80 border-t border-slate-100 space-y-1.5">
+                        {/* NAAC Readiness Strip */}
+                        <div className="pt-3 mt-3.5 border-t border-slate-100 space-y-1.5">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-600">
+                            <span className="font-semibold text-slate-500">
                               {colDocs.length} SSR Docs
                             </span>
                             <span className="font-bold text-emerald-700">
                               {colVerified} Verified ({colPct}%)
                             </span>
                           </div>
-                          <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                             <div
                               className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300"
                               style={{ width: `${colPct}%` }}
@@ -1007,6 +1081,317 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
             </div>
           </section>
           )}
+
+          {/* 1B. MULTI-COLLEGE UNIVERSITY: NAAC READINESS ANALYTICS (Live Graphs synced with selected college) */}
+          {mode === 'multi_college_university' && userDashboardLevel === 'institution' && (() => {
+            const visibleSchools =
+              selectedCollegeId === 'ALL'
+                ? profile.schools
+                : profile.schools.filter((s) => s.id === selectedCollegeId);
+
+            const analyticsDocs =
+              selectedCollegeId === 'ALL'
+                ? activeCycleDocs
+                : activeCycleDocs.filter((d) => d.schoolId === selectedCollegeId);
+
+            const countByStatus = (list: NaacEvidenceDocument[]) => {
+              let verified = 0;
+              let inReview = 0;
+              let reupload = 0;
+              list.forEach((d) => {
+                if (d.status === 'university_verified') verified += 1;
+                else if (d.status === 'changes_requested') reupload += 1;
+                else inReview += 1;
+              });
+              return { total: list.length, verified, inReview, reupload };
+            };
+
+            // Graph 1: Criterion-wise Coverage (C1–C7)
+            const criterionBars = NAAC_CRITERIA_SUMMARY.map((crit, idx) => {
+              const cNum = idx + 1;
+              const matched = analyticsDocs.filter((d) => {
+                const cc = (d.criterionCode || '').toLowerCase();
+                const mc = d.metricCode || '';
+                return (
+                  cc === crit.code.toLowerCase() ||
+                  cc.includes(`criterion ${cNum}`) ||
+                  mc.startsWith(`${cNum}.`)
+                );
+              });
+              return {
+                shortCode: `C${cNum}`,
+                code: crit.code,
+                name: crit.name,
+                ...countByStatus(matched),
+              };
+            });
+            const maxCritDocs = Math.max(1, ...criterionBars.map((b) => b.total));
+
+            // Graph 2: Department-wise Submissions
+            const shortDeptLabel = (name: string): string => {
+              const map: Record<string, string> = {
+                'Computer Science & Engineering': 'Computer Science',
+                'Mechanical Engineering': 'Mechanical Engg.',
+                'Master of Business Administration (MBA)': 'MBA',
+                'Bachelor of Business Administration (BBA)': 'BBA',
+                'Financial Markets & Analytics': 'Financial Markets',
+                'User Experience (UX) Design': 'UX Design',
+                'Journalism & Mass Communication': 'Journalism & Media',
+                'Visual Communication': 'Visual Comm.',
+              };
+              return map[name] || name.replace(/^Department of\s+/i, '');
+            };
+
+            const deptBars = visibleSchools.flatMap((school) => {
+              const schoolIdx = profile.schools.findIndex((s) => s.id === school.id);
+              const accent = COLLEGE_ACCENTS[Math.max(0, schoolIdx) % COLLEGE_ACCENTS.length];
+              return school.departments.map((dept) => {
+                const matched = analyticsDocs.filter(
+                  (d) =>
+                    d.schoolId === school.id &&
+                    docMatchesDepartment(d, dept.name, dept.id, dept.code)
+                );
+                return {
+                  id: dept.id,
+                  label: shortDeptLabel(dept.name),
+                  fullName: dept.name,
+                  schoolCode: school.code,
+                  schoolName: school.name,
+                  dotClass: accent.dot,
+                  ...countByStatus(matched),
+                };
+              });
+            });
+            const maxDeptDocs = Math.max(1, ...deptBars.map((b) => b.total));
+            const totals = countByStatus(analyticsDocs);
+
+            return (
+              <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-blue-50/30 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs">
+                      <BarChart3 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        NAAC Readiness Analytics
+                      </h2>
+                    </div>
+                  </div>
+
+                  {/* Quick College Filter Tabs synced with Constituent Colleges above */}
+                  <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCollegeId('ALL')}
+                      className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                        selectedCollegeId === 'ALL'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {profile.schools.map((school) => (
+                      <button
+                        key={school.id}
+                        type="button"
+                        onClick={() => setSelectedCollegeId(school.id)}
+                        className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                          selectedCollegeId === school.id
+                            ? 'bg-white text-blue-700 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                        title={school.name}
+                      >
+                        {school.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Shared Compact Status Legend */}
+                <div className="px-5 py-2.5 bg-slate-50/60 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-3.5 text-slate-600 font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
+                      Verified ({totals.verified})
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-amber-400" />
+                      In Review ({totals.inReview})
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-rose-500" />
+                      Re-upload ({totals.reupload})
+                    </span>
+                  </div>
+                  <span className="font-bold text-slate-700">
+                    {totals.total} Total {totals.total === 1 ? 'Doc' : 'Docs'}
+                  </span>
+                </div>
+
+                {/* Two Live Side-by-Side Graphs */}
+                <div className="p-5 grid grid-cols-1 xl:grid-cols-2 gap-5">
+                  {/* Graph 1: Criterion-wise Stacked Bar Chart (C1–C7) */}
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-xs font-bold text-slate-800">
+                        Criterion-wise Coverage (C1–C7)
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-slate-400">
+                        NAAC Criteria
+                      </span>
+                    </div>
+
+                    <div className="relative h-44 flex items-end justify-between gap-2 pt-5 pb-1 px-1">
+                      {/* Subtle Horizontal Grid Lines */}
+                      <div className="pointer-events-none absolute inset-x-0 top-5 bottom-6 flex flex-col justify-between">
+                        <div className="border-t border-dashed border-slate-200/80" />
+                        <div className="border-t border-dashed border-slate-200/80" />
+                        <div className="border-t border-slate-200" />
+                      </div>
+
+                      {criterionBars.map((bar) => {
+                        const heightPct =
+                          bar.total > 0 ? Math.max(12, Math.round((bar.total / maxCritDocs) * 100)) : 0;
+                        const verPct = bar.total > 0 ? (bar.verified / bar.total) * 100 : 0;
+                        const revPct = bar.total > 0 ? (bar.inReview / bar.total) * 100 : 0;
+                        const reuPct = bar.total > 0 ? (bar.reupload / bar.total) * 100 : 0;
+
+                        return (
+                          <div
+                            key={bar.shortCode}
+                            onClick={() => navigate('naac-evidence-directory', 'Evidence Directory')}
+                            title={`${bar.code}: ${bar.name}\nTotal: ${bar.total} • Verified: ${bar.verified} • In Review: ${bar.inReview} • Re-upload: ${bar.reupload}`}
+                            className="relative z-10 flex-1 flex flex-col items-center h-full justify-end group cursor-pointer"
+                          >
+                            <span
+                              className={`text-[10.5px] font-bold mb-1 ${
+                                bar.total > 0
+                                  ? 'text-slate-700 group-hover:text-blue-700'
+                                  : 'text-slate-300'
+                              }`}
+                            >
+                              {bar.total}
+                            </span>
+
+                            <div className="w-full max-w-[30px] h-28 flex items-end justify-center">
+                              {bar.total > 0 ? (
+                                <div
+                                  className="w-full rounded-t-md overflow-hidden flex flex-col-reverse shadow-2xs group-hover:ring-2 group-hover:ring-blue-300 transition-all"
+                                  style={{ height: `${heightPct}%` }}
+                                >
+                                  {bar.verified > 0 && (
+                                    <div
+                                      className="w-full bg-emerald-500"
+                                      style={{ height: `${verPct}%` }}
+                                    />
+                                  )}
+                                  {bar.inReview > 0 && (
+                                    <div
+                                      className="w-full bg-amber-400"
+                                      style={{ height: `${revPct}%` }}
+                                    />
+                                  )}
+                                  {bar.reupload > 0 && (
+                                    <div
+                                      className="w-full bg-rose-500"
+                                      style={{ height: `${reuPct}%` }}
+                                    />
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="w-full h-1 rounded-full bg-slate-200/80" />
+                              )}
+                            </div>
+
+                            <span className="mt-1.5 text-[11px] font-bold text-slate-500 group-hover:text-slate-900">
+                              {bar.shortCode}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Graph 2: Department-wise Horizontal Stacked Bar Chart */}
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 flex flex-col">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-slate-800">
+                        Department-wise Submissions
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-slate-400">
+                        {deptBars.length} {deptBars.length === 1 ? 'Dept' : 'Depts'}
+                      </span>
+                    </div>
+
+                    <div className={deptBars.length <= 4 ? 'space-y-3.5 my-auto' : 'space-y-2.5'}>
+                      {deptBars.map((row) => {
+                        const totalWidthPct =
+                          row.total > 0 ? Math.max(8, Math.round((row.total / maxDeptDocs) * 100)) : 0;
+                        const verPct = row.total > 0 ? (row.verified / row.total) * 100 : 0;
+                        const revPct = row.total > 0 ? (row.inReview / row.total) * 100 : 0;
+                        const reuPct = row.total > 0 ? (row.reupload / row.total) * 100 : 0;
+
+                        return (
+                          <div
+                            key={row.id}
+                            onClick={() => navigate('naac-evidence-directory', 'Evidence Directory')}
+                            title={`${row.fullName} (${row.schoolName})\nTotal: ${row.total} • Verified: ${row.verified} • In Review: ${row.inReview} • Re-upload: ${row.reupload}`}
+                            className="group flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <div className="w-32 sm:w-36 flex items-center gap-1.5 min-w-0 shrink-0">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${row.dotClass}`} />
+                              <span className="text-[11.5px] font-semibold text-slate-700 group-hover:text-blue-700 truncate">
+                                {row.label}
+                              </span>
+                            </div>
+
+                            <div className="flex-1 h-2.5 rounded-full bg-slate-200/70 overflow-hidden">
+                              {row.total > 0 && (
+                                <div
+                                  className="h-full rounded-full overflow-hidden flex transition-all duration-300"
+                                  style={{ width: `${totalWidthPct}%` }}
+                                >
+                                  {row.verified > 0 && (
+                                    <div
+                                      className="h-full bg-emerald-500"
+                                      style={{ width: `${verPct}%` }}
+                                    />
+                                  )}
+                                  {row.inReview > 0 && (
+                                    <div
+                                      className="h-full bg-amber-400"
+                                      style={{ width: `${revPct}%` }}
+                                    />
+                                  )}
+                                  {row.reupload > 0 && (
+                                    <div
+                                      className="h-full bg-rose-500"
+                                      style={{ width: `${reuPct}%` }}
+                                    />
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <span
+                              className={`w-7 text-right text-[11px] font-bold shrink-0 ${
+                                row.total > 0 ? 'text-slate-700' : 'text-slate-300'
+                              }`}
+                            >
+                              {row.total}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* EDUCATIONAL INSTITUTE: College NAAC Accreditation Tracker (each college has its own SSR & flows) */}
           {mode === 'educational_institute' ? (

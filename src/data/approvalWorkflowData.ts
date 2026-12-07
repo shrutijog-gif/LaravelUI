@@ -414,7 +414,7 @@ export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
     moduleId: 'naac',
     institutionMode: 'multi_college_university',
     scopeTargetId: 'school-eng',
-    scopeTargetName: 'Apex College of Engineering',
+    scopeTargetName: 'College of Engineering',
     moduleName: 'NAAC: SSR',
     moduleDescription: 'Custom fast-track engineering approval chain.',
     isEnabled: true,
@@ -700,13 +700,25 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
                 scopeTargetName: 'All 3 Constituent Colleges (Default Policy)',
               };
             }
-            if (next.scopeTargetId === 'school-tech' || next.scopeTargetName === 'College of Technology & Engineering') {
+            if (
+              next.scopeTargetId === 'school-tech' ||
+              next.scopeTargetName === 'College of Technology & Engineering' ||
+              next.scopeTargetName === 'Apex College of Engineering'
+            ) {
               changed = true;
               next = {
                 ...next,
                 scopeTargetId: 'school-eng',
-                scopeTargetName: 'Apex College of Engineering',
+                scopeTargetName: 'College of Engineering',
               };
+            }
+            if (next.scopeTargetName === 'Apex Business School') {
+              changed = true;
+              next = { ...next, scopeTargetId: 'school-biz', scopeTargetName: 'Business School' };
+            }
+            if (next.scopeTargetName === 'Apex College of Design & Media') {
+              changed = true;
+              next = { ...next, scopeTargetId: 'school-design', scopeTargetName: 'College of Design & Media' };
             }
           }
 
@@ -992,25 +1004,31 @@ export const getResolvedWorkflowForScope = (
 };
 
 /**
- * Get active users assigned to a role from Managed Users store (live synced).
- * Prioritizes users who hold Approver or Admin permission for that role.
+ * Get ALL active users assigned to a role from Managed Users store (live synced across all colleges/departments).
+ * Prioritizes users with Approver or Admin permission first, while still listing all active role holders.
  */
 export const getDynamicUsersForRole = (roleId: string): RoleUserOption[] => {
   const activeUsers = getStoredUsers().filter(
-    (u) => u.status === 'active' && u.roleIds.includes(roleId)
+    (u) =>
+      u.status === 'active' &&
+      (u.roleIds.includes(roleId) || (u.assignments || []).some((a) => a.roleId === roleId))
   );
   if (activeUsers.length > 0) {
-    const approverUsers = activeUsers.filter((u) =>
+    const isApproverPerm = (u: { assignments?: { roleId: string; permission?: string }[] }) =>
       (u.assignments || []).some(
         (a) => a.roleId === roleId && (a.permission === 'Approver' || a.permission === 'Admin')
-      )
-    );
-    const list = approverUsers.length > 0 ? approverUsers : activeUsers;
-    return list.map((u) => {
+      );
+    const sorted = [...activeUsers].sort((a, b) => Number(isApproverPerm(b)) - Number(isApproverPerm(a)));
+    return sorted.map((u) => {
       const matchingAssignment = (u.assignments || []).find((a) => a.roleId === roleId);
-      const scopeLabel = matchingAssignment?.departmentName && matchingAssignment.departmentName !== 'All Departments'
-        ? matchingAssignment.departmentName
-        : matchingAssignment?.schoolName || u.departmentOrSchool;
+      const parts: string[] = [];
+      if (matchingAssignment?.schoolName && matchingAssignment.schoolName !== 'All Colleges') {
+        parts.push(matchingAssignment.schoolName);
+      }
+      if (matchingAssignment?.departmentName && matchingAssignment.departmentName !== 'All Departments') {
+        parts.push(matchingAssignment.departmentName);
+      }
+      const scopeLabel = parts.length > 0 ? parts.join(' • ') : u.departmentOrSchool;
       return {
         id: u.id,
         name: u.name,
