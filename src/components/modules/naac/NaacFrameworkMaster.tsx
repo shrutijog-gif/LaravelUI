@@ -43,6 +43,7 @@ import {
   importFrameworkFromJson,
 } from '../../../data/naacFrameworkData';
 import { getStoredNaacCycles, NaacSsrCycle } from '../../../data/naacDmsData';
+import { getStoredInstitutionMode } from '../../../data/institutionHierarchyData';
 
 interface NaacFrameworkMasterProps {
   initialCycleId?: string | null;
@@ -55,9 +56,24 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
   onNavigateToCycle,
   onNavigateToQuickDrop,
 }) => {
-  // 1. College Track & Regime Selection
-  const [selectedTrack, setSelectedTrack] = useState<CollegeTrackId>('affiliated');
+  const resolveTrackFromDemoMode = (): CollegeTrackId => {
+    const mode = getStoredInstitutionMode();
+    if (mode === 'autonomous_college') return 'autonomous';
+    if (mode === 'multi_college_university') return 'university';
+    return 'affiliated';
+  };
+
+  // 1. College Track & Regime Selection (auto-synced with active institutional demo track)
+  const [selectedTrack, setSelectedTrack] = useState<CollegeTrackId>(resolveTrackFromDemoMode);
   const [selectedRegime, setSelectedRegime] = useState<RegimeId>('raf_7');
+
+  useEffect(() => {
+    const handleModeChange = () => {
+      setSelectedTrack(resolveTrackFromDemoMode());
+    };
+    window.addEventListener('institution-mode-changed', handleModeChange);
+    return () => window.removeEventListener('institution-mode-changed', handleModeChange);
+  }, []);
 
   // 2. Active Framework State for Selected Track & Regime
   const [framework, setFramework] = useState<NaacFrameworkProfile>(() =>

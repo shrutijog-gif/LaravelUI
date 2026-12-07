@@ -30,9 +30,6 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import {
-  NAAC_CRITERIA_SUMMARY,
-  KEY_INDICATORS,
-  NAAC_METRICS_LIST,
   ITM_SCHOOLS,
   type NaacEvidenceDocument,
   type NaacWorkflowStatus,
@@ -57,6 +54,8 @@ import { ExtendedProfileWorkspace } from './ExtendedProfileWorkspace';
 import { DvvClarificationsWorkspace } from './DvvClarificationsWorkspace';
 import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import { QifEvidenceDirectoryTable } from './QifEvidenceDirectoryTable';
+import { getActiveNaacFrameworkLists } from '../../../data/naacFrameworkData';
+import { getStoredInstitutionMode, type InstitutionDemoMode } from '../../../data/institutionHierarchyData';
 
 interface NaacSsrCycleModuleProps {
   mode?: 'ssr' | 'aqar';
@@ -165,6 +164,8 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   onSelectCycle,
 }) => {
   const [tenant, setTenant] = useState<CollegeTenant>(() => getActiveTenant());
+  const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const [frameworkRevision, setFrameworkRevision] = useState(0);
   const [hierarchyMode, setHierarchyMode] = useState<NaacHierarchyMode>(() =>
     getTenantDefaultHierarchyMode(getActiveTenant().id)
   );
@@ -179,6 +180,40 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   const [qifTargetMetric, setQifTargetMetric] = useState<string | null>(initialMetricCode ?? null);
   const [qifToastMessage, setQifToastMessage] = useState<string | null>(initialToastMessage ?? null);
   const [cycleActiveTab, setCycleActiveTab] = useState<'quick_drop' | 'qif' | 'extended_profile' | 'dvv' | 'ssr_report'>(initialTab ?? 'quick_drop');
+
+  const activeCycleForRegime = cycles.find((c) => c.id === selectedCycleId) || null;
+  const selectedCycleRegime: 'raf_7' | 'binary_10' =
+    activeCycleForRegime?.regime === 'binary_10' ? 'binary_10' : 'raf_7';
+  const isBinaryCycle = selectedCycleRegime === 'binary_10';
+
+  const activeFramework = React.useMemo(
+    () => getActiveNaacFrameworkLists(demoMode, selectedCycleRegime),
+    [demoMode, selectedCycleRegime, frameworkRevision]
+  );
+  const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
+  const KEY_INDICATORS = activeFramework.keyIndicators;
+  const NAAC_METRICS_LIST = activeFramework.metrics;
+
+  // Ensure Binary cycles never sit on RAF-only DVV tab
+  useEffect(() => {
+    if (isBinaryCycle && cycleActiveTab === 'dvv') {
+      setCycleActiveTab('qif');
+    }
+  }, [isBinaryCycle, cycleActiveTab]);
+
+  useEffect(() => {
+    const syncMode = () => {
+      setDemoMode(getStoredInstitutionMode());
+      setFrameworkRevision((r) => r + 1);
+    };
+    const syncFramework = () => setFrameworkRevision((r) => r + 1);
+    window.addEventListener('institution-mode-changed', syncMode);
+    window.addEventListener('naac-track-framework-updated', syncFramework);
+    return () => {
+      window.removeEventListener('institution-mode-changed', syncMode);
+      window.removeEventListener('naac-track-framework-updated', syncFramework);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialCycleId !== undefined) {
@@ -813,10 +848,19 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               <span className="text-gray-700 font-bold">
                 {selectedCycle.cycleNumber} ({selectedCycle.yearFrom} to {selectedCycle.yearTo})
               </span>
+              <span
+                className={`ml-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                  isBinaryCycle
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                }`}
+              >
+                {isBinaryCycle ? '10 Attributes (Binary / MBGA)' : '7 Criteria (RAF)'}
+              </span>
             </div>
           </div>
 
-          {/* Main 5 Cycle Workspace Tabs (Ultra-Clean Minimal Underline Bar - GitHub/Linear Style) */}
+          {/* Cycle Workspace Tabs (Adapts cleanly between NAAC RAF 7 Criteria vs NAAC Binary 10 Attributes) */}
           <div className="border-b border-gray-200/90 mb-6">
             <nav className="flex items-center gap-7 sm:gap-8 overflow-x-auto -mb-px flex-nowrap" aria-label="Cycle Tabs">
               <button
@@ -842,7 +886,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 }`}
               >
                 <Layers className={`w-4 h-4 transition-colors ${cycleActiveTab === 'qif' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>Key Indicator Framework</span>
+                <span>{isBinaryCycle ? '10 Attributes Framework' : 'Key Indicator Framework'}</span>
               </button>
 
               <button
@@ -855,21 +899,23 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 }`}
               >
                 <Building2 className={`w-4 h-4 transition-colors ${cycleActiveTab === 'extended_profile' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>Extended Profile</span>
+                <span>{isBinaryCycle ? 'Institutional Profile' : 'Extended Profile'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setCycleActiveTab('dvv')}
-                className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
-                  cycleActiveTab === 'dvv'
-                    ? 'border-blue-600 text-blue-600 font-bold'
-                    : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
-                }`}
-              >
-                <AlertCircle className={`w-4 h-4 transition-colors ${cycleActiveTab === 'dvv' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>DVV</span>
-              </button>
+              {!isBinaryCycle && (
+                <button
+                  type="button"
+                  onClick={() => setCycleActiveTab('dvv')}
+                  className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
+                    cycleActiveTab === 'dvv'
+                      ? 'border-blue-600 text-blue-600 font-bold'
+                      : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
+                  }`}
+                >
+                  <AlertCircle className={`w-4 h-4 transition-colors ${cycleActiveTab === 'dvv' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                  <span>DVV</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -881,7 +927,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 }`}
               >
                 <FileText className={`w-4 h-4 transition-colors ${cycleActiveTab === 'ssr_report' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>SSR Report</span>
+                <span>{isBinaryCycle ? 'Binary Accreditation Report' : 'SSR Report'}</span>
               </button>
             </nav>
           </div>
@@ -891,6 +937,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             <div className="flex-1 flex flex-col justify-center my-auto w-full">
               <NaacQuickUploadLanding
               cycleId={selectedCycle.id}
+              regime={selectedCycleRegime}
               academicYear={selectedCycle.yearFrom}
               role={activeRole}
               uploaderName={activeRoleMeta.personName}
@@ -932,20 +979,21 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             </div>
           )}
 
-          {/* TAB 2: Key Indicator Framework (Drop-enabled Directory Table) */}
+          {/* TAB 2: Key Indicator Framework / 10 Attributes Framework */}
           {cycleActiveTab === 'qif' && (
             <QifEvidenceDirectoryTable
               cycleId={selectedCycle.id}
               cycleNumber={selectedCycle.cycleNumber}
               yearFrom={selectedCycle.yearFrom}
               yearTo={selectedCycle.yearTo}
+              regime={selectedCycleRegime}
               initialCriterionCode={qifTargetCriterion || undefined}
               initialMetricCode={qifTargetMetric || undefined}
               initialToastMessage={qifToastMessage || undefined}
             />
           )}
 
-          {/* TAB 2: Extended Profile */}
+          {/* TAB 3: Extended Profile / Institutional Profile */}
           {cycleActiveTab === 'extended_profile' && (
             <ExtendedProfileWorkspace
               cycleId={selectedCycle.id}
@@ -955,8 +1003,8 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             />
           )}
 
-          {/* TAB 4: DVV */}
-          {cycleActiveTab === 'dvv' && (
+          {/* TAB 4: DVV (RAF only) */}
+          {!isBinaryCycle && cycleActiveTab === 'dvv' && (
             <DvvClarificationsWorkspace
               cycleId={selectedCycle.id}
               cycleNumber={selectedCycle.cycleNumber}
@@ -965,7 +1013,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             />
           )}
 
-          {/* TAB 5: SSR Report */}
+          {/* TAB 5: SSR Report / Binary Accreditation Report */}
           {cycleActiveTab === 'ssr_report' && (
             <div className="bg-white rounded-2xl border border-gray-200/90 p-6 sm:p-8 shadow-2xs space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100">
@@ -983,8 +1031,15 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                       </span>
                     </div>
                     <h3 className="text-lg font-bold text-gray-900">
-                       Self-Study Report (SSR)
+                      {isBinaryCycle
+                        ? 'Binary & MBGA Accreditation Report (10 Attributes)'
+                        : 'Self-Study Report (SSR)'}
                     </h3>
+                    {isBinaryCycle && (
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Binary status (Accredited / Awaiting Accreditation) &amp; Maturity-Based Graded Levels (L1–L5) across 10 Attributes.
+                      </p>
+                    )}
  
                   </div>
                 </div>

@@ -28,11 +28,9 @@ import {
   advanceDocumentWorkflowStep,
   rejectDocumentWorkflowStep,
   resubmitRejectedDocument,
-  NAAC_CRITERIA_SUMMARY,
-  NAAC_METRICS_LIST,
-  KEY_INDICATORS,
   SAMPLE_PDF_URL
 } from '../../../data/naacDmsData';
+import { getActiveNaacFrameworkLists } from '../../../data/naacFrameworkData';
 import { openFileInNewTab, generateCompiledNaacIndexPdfDataUrl } from '../../../utils/fileHelper';
 import {
   getResolvedWorkflowForScope,
@@ -56,6 +54,7 @@ interface QifEvidenceDirectoryTableProps {
   cycleNumber: string;
   yearFrom: string;
   yearTo: string;
+  regime?: 'raf_7' | 'binary_10';
   initialCriterionCode?: string;
   initialMetricCode?: string;
   initialToastMessage?: string;
@@ -66,11 +65,21 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   cycleNumber,
   yearFrom,
   yearTo,
+  regime = 'raf_7',
   initialCriterionCode,
   initialMetricCode,
   initialToastMessage,
 }) => {
+  const isBinaryRegime = regime === 'binary_10';
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const [frameworkRevision, setFrameworkRevision] = useState(0);
+  const activeFramework = React.useMemo(
+    () => getActiveNaacFrameworkLists(demoMode, regime),
+    [demoMode, regime, frameworkRevision]
+  );
+  const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
+  const KEY_INDICATORS = activeFramework.keyIndicators;
+  const NAAC_METRICS_LIST = activeFramework.metrics;
   const isUniversity3Tier = demoMode === 'multi_college_university';
   const activeInstitutionProfile = getActiveInstitutionProfile();
   const [authUser, setAuthUser] = useState(() => getStoredAuthUser());
@@ -177,12 +186,16 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       setAuthUser(getStoredAuthUser());
       setCollegeFilter('ALL');
       setDepartmentFilter('ALL');
+      setFrameworkRevision((r) => r + 1);
     };
+    const syncFramework = () => setFrameworkRevision((r) => r + 1);
     window.addEventListener('auth-changed', syncScope);
     window.addEventListener('institution-mode-changed', syncScope);
+    window.addEventListener('naac-track-framework-updated', syncFramework);
     return () => {
       window.removeEventListener('auth-changed', syncScope);
       window.removeEventListener('institution-mode-changed', syncScope);
+      window.removeEventListener('naac-track-framework-updated', syncFramework);
     };
   }, []);
 
@@ -199,7 +212,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   // Hierarchy expand / collapse state
   const [expandedCrits, setExpandedCrits] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = { 'Criterion 1': true };
+    const defaultFirst = regime === 'binary_10' ? 'Attribute 1' : 'Criterion 1';
+    const init: Record<string, boolean> = { [defaultFirst]: true };
     if (initialCriterionCode && initialCriterionCode !== 'ALL') {
       init[initialCriterionCode] = true;
     }
@@ -213,6 +227,13 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     '1.1.2': true,
     '1.1.3': true,
   });
+
+  useEffect(() => {
+    const firstCode = regime === 'binary_10' ? 'Attribute 1' : 'Criterion 1';
+    setCriterionFilter('ALL');
+    setExpandedCrits({ [firstCode]: true });
+    setExpandedKis({ '1.1': true });
+  }, [regime]);
 
   // Multi-selection state
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
@@ -288,7 +309,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const modalFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const openUploadModal = (targetCrit?: string, targetKi?: string, targetMetric?: string) => {
-    const finalCrit = targetCrit || (criterionFilter !== 'ALL' ? criterionFilter : 'Criterion 1');
+    const defaultCrit = NAAC_CRITERIA_SUMMARY[0]?.code || (isBinaryRegime ? 'Attribute 1' : 'Criterion 1');
+    const finalCrit = targetCrit || (criterionFilter !== 'ALL' ? criterionFilter : defaultCrit);
     const kis = KEY_INDICATORS.filter(
       (k) => k.criterionCode.toLowerCase() === finalCrit.toLowerCase()
     );
@@ -313,9 +335,13 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadTargetTarget, setUploadTargetTarget] = useState<{ crit: string; ki: string; metric: string } | null>(null);
 
-  // Canonical format helpers
+  // Canonical format helpers (supports both RAF Criterion 1–7 and Binary Attribute 1–10)
   const toCanonicalCrit = (val: string) => {
-    const m = val?.match(/Criterion\s*(\d)/i) || val?.match(/(\d)/);
+    if (isBinaryRegime) {
+      const m = val?.match(/Attribute\s*(\d+)/i) || val?.match(/Criterion\s*(\d+)/i) || val?.match(/(\d+)/);
+      return m ? `Attribute ${m[1]}` : 'Attribute 1';
+    }
+    const m = val?.match(/Criterion\s*(\d+)/i) || val?.match(/Attribute\s*(\d+)/i) || val?.match(/(\d+)/);
     return m ? `Criterion ${m[1]}` : 'Criterion 1';
   };
   const toCanonicalKi = (val: string) => {
@@ -742,10 +768,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               </span>
             )}
 
-            {/* Criterion Filter Dropdown */}
+            {/* Criterion / Attribute Filter Dropdown */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
-                Filter Criterion:
+                {isBinaryRegime ? 'Filter Attribute:' : 'Filter Criterion:'}
               </span>
               <select
                 value={criterionFilter}
@@ -758,7 +784,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 }}
                 className="px-3 py-1.5 text-xs font-semibold bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900"
               >
-                <option value="ALL">All Criteria (1–7)</option>
+                <option value="ALL">
+                  {isBinaryRegime ? 'All Attributes (1–10)' : 'All Criteria (1–7)'}
+                </option>
                 {NAAC_CRITERIA_SUMMARY.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.code}: {c.name}
@@ -766,6 +794,23 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 ))}
               </select>
             </div>
+
+            <span
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                isBinaryRegime
+                  ? 'bg-purple-50 text-purple-700 border-purple-200/80'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
+              }`}
+              title={`${activeFramework.manualName} (${activeFramework.editionYear}) — ${NAAC_CRITERIA_SUMMARY.length} ${isBinaryRegime ? 'Attributes' : 'Criteria'}, ${KEY_INDICATORS.length} Indicators, ${NAAC_METRICS_LIST.length} Metrics`}
+            >
+              <span>
+                {isBinaryRegime
+                  ? 'Binary & MBGA (10 Attributes)'
+                  : activeFramework.manualName.replace(/\s*\(7 Criteria RAF\)/i, '')}
+              </span>
+              <span className={isBinaryRegime ? 'text-purple-300' : 'text-indigo-300'}>•</span>
+              <span>{NAAC_METRICS_LIST.length} Metrics</span>
+            </span>
 
             <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap shrink-0">
               {filteredDocuments.length} Documents
@@ -907,9 +952,18 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    <span className="hidden md:inline-block px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[10.5px] font-bold">
+                      {crit.weightage} pts
+                    </span>
                     <span className="hidden sm:inline-block text-[11px] font-semibold text-gray-500">
                       {registeredKisInCrit.length}{' '}
-                      {registeredKisInCrit.length === 1 ? 'Key Indicator' : 'Key Indicators'}
+                      {isBinaryRegime
+                        ? registeredKisInCrit.length === 1
+                          ? 'Indicator'
+                          : 'Indicators'
+                        : registeredKisInCrit.length === 1
+                        ? 'Key Indicator'
+                        : 'Key Indicators'}
                     </span>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
@@ -1039,7 +1093,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                   <ChevronRight className="w-3.5 h-3.5 text-gray-400 shrink-0" />
                                 )}
                                 <span className="font-mono text-[11px] font-bold text-blue-900 bg-white border border-blue-200 px-2 py-0.5 rounded shadow-2xs shrink-0">
-                                  KI {kiCode}
+                                  {isBinaryRegime ? `IND ${kiCode}` : `KI ${kiCode}`}
                                 </span>
                                 <span className="text-xs font-bold text-slate-900 truncate">
                                   {kiInfo.name}
@@ -1243,6 +1297,12 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 shrink-0">
                                             {metric.metricType}
                                           </span>
+
+                                          {typeof metric.weightage === 'number' && metric.weightage > 0 && (
+                                            <span className="hidden lg:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200/80 text-indigo-700 shrink-0">
+                                              {metric.weightage} pts
+                                            </span>
+                                          )}
 
                                           {/* FULL METRIC TITLE */}
                                           <span className="text-xs font-bold text-slate-800 truncate" title={metric.name}>

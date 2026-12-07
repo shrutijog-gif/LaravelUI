@@ -41,9 +41,6 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { 
-  NAAC_CRITERIA_SUMMARY, 
-  NAAC_METRICS_LIST,
-  KEY_INDICATORS,
   type NaacEvidenceDocument, 
   type NaacWorkflowStatus,
   type NaacSsrCycle,
@@ -54,6 +51,8 @@ import {
   getStoredNaacCycles,
   saveNaacCycles
 } from '../../../data/naacDmsData';
+import { getActiveNaacFrameworkLists } from '../../../data/naacFrameworkData';
+import { getStoredInstitutionMode, type InstitutionDemoMode } from '../../../data/institutionHierarchyData';
 import { openFileInNewTab, generateCompiledNaacIndexPdfDataUrl } from '../../../utils/fileHelper';
 import {
   getResolvedWorkflowForScope,
@@ -66,6 +65,7 @@ import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
 export interface NaacQuickUploadLandingProps {
   academicYear: string;
   cycleId?: string;
+  regime?: 'raf_7' | 'binary_10';
   onNavigateToDocumentList?: (critCode?: string, metricCode?: string, toastMsg?: string, cycleId?: string) => void;
   // Role & Scope Customization
   role?: 'faculty' | 'program' | 'school' | 'university';
@@ -208,6 +208,7 @@ const renderPdfPagesToImages = async (
 export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
   academicYear,
   cycleId,
+  regime = 'raf_7',
   onNavigateToDocumentList,
   role = 'program',
   levelBadgeText,
@@ -233,6 +234,30 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
       : role === 'university'
       ? 'Permanent SSR Archive'
       : 'Program Coordinator');
+
+  const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
+  const [frameworkRevision, setFrameworkRevision] = useState(0);
+  const activeFramework = React.useMemo(
+    () => getActiveNaacFrameworkLists(demoMode, regime),
+    [demoMode, regime, frameworkRevision]
+  );
+  const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
+  const KEY_INDICATORS = activeFramework.keyIndicators;
+  const NAAC_METRICS_LIST = activeFramework.metrics;
+
+  useEffect(() => {
+    const syncMode = () => {
+      setDemoMode(getStoredInstitutionMode());
+      setFrameworkRevision((r) => r + 1);
+    };
+    const syncFramework = () => setFrameworkRevision((r) => r + 1);
+    window.addEventListener('institution-mode-changed', syncMode);
+    window.addEventListener('naac-track-framework-updated', syncFramework);
+    return () => {
+      window.removeEventListener('institution-mode-changed', syncMode);
+      window.removeEventListener('naac-track-framework-updated', syncFramework);
+    };
+  }, []);
 
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
   const [cycles, setCycles] = useState<NaacSsrCycle[]>(() => getStoredNaacCycles());
