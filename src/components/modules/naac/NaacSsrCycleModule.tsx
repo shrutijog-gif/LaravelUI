@@ -27,7 +27,8 @@ import {
   Check,
   RotateCcw,
   Users,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Lock
 } from 'lucide-react';
 import {
   ITM_SCHOOLS,
@@ -54,7 +55,11 @@ import { ExtendedProfileWorkspace } from './ExtendedProfileWorkspace';
 import { DvvClarificationsWorkspace } from './DvvClarificationsWorkspace';
 import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import { QifEvidenceDirectoryTable } from './QifEvidenceDirectoryTable';
-import { getActiveNaacFrameworkLists } from '../../../data/naacFrameworkData';
+import { NaacFrameworkMaster } from './NaacFrameworkMaster';
+import {
+  getActiveNaacFrameworkLists,
+  cloneMasterFrameworkToCycle,
+} from '../../../data/naacFrameworkData';
 import { getStoredInstitutionMode, type InstitutionDemoMode } from '../../../data/institutionHierarchyData';
 
 interface NaacSsrCycleModuleProps {
@@ -187,12 +192,15 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   const isBinaryCycle = selectedCycleRegime === 'binary_10';
 
   const activeFramework = React.useMemo(
-    () => getActiveNaacFrameworkLists(demoMode, selectedCycleRegime),
-    [demoMode, selectedCycleRegime, frameworkRevision]
+    () => getActiveNaacFrameworkLists(demoMode, selectedCycleRegime, selectedCycleId || undefined),
+    [demoMode, selectedCycleRegime, selectedCycleId, frameworkRevision]
   );
   const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
   const KEY_INDICATORS = activeFramework.keyIndicators;
   const NAAC_METRICS_LIST = activeFramework.metrics;
+  const [customizeFrameworkCycleId, setCustomizeFrameworkCycleId] = useState<string | null>(null);
+  const customizeTargetCycle =
+    cycles.find((c) => c.id === customizeFrameworkCycleId) || null;
 
   // Ensure Binary cycles never sit on RAF-only DVV tab
   useEffect(() => {
@@ -209,9 +217,11 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
     const syncFramework = () => setFrameworkRevision((r) => r + 1);
     window.addEventListener('institution-mode-changed', syncMode);
     window.addEventListener('naac-track-framework-updated', syncFramework);
+    window.addEventListener('naac-cycle-framework-updated', syncFramework);
     return () => {
       window.removeEventListener('institution-mode-changed', syncMode);
       window.removeEventListener('naac-track-framework-updated', syncFramework);
+      window.removeEventListener('naac-cycle-framework-updated', syncFramework);
     };
   }, []);
 
@@ -400,6 +410,8 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
     if (!cycleNumberInput || !yearFromInput || !yearToInput) return;
 
     if (editingCycleId) {
+      const prevCycle = cycles.find((c) => c.id === editingCycleId);
+      const regimeChanged = prevCycle && (prevCycle.regime || 'raf_7') !== regimeInput;
       const updated = cycles.map((c) =>
         c.id === editingCycleId
           ? {
@@ -413,6 +425,9 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
       );
       setCycles(updated);
       saveNaacCycles(updated);
+      if (regimeChanged) {
+        cloneMasterFrameworkToCycle(editingCycleId, demoMode, regimeInput);
+      }
       showToast(`Updated ${cycleNumberInput} (${yearFromInput} to ${yearToInput})`);
     } else {
       const newCycle: NaacSsrCycle = {
@@ -424,10 +439,12 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
         createdAt: new Date().toISOString().split('T')[0],
         regime: regimeInput,
       };
+      // Clone and freeze a cycle-specific framework snapshot from the current Master Template
+      cloneMasterFrameworkToCycle(newCycle.id, demoMode, regimeInput);
       const updated = [...cycles, newCycle];
       setCycles(updated);
       saveNaacCycles(updated);
-      showToast(`Initiated ${cycleNumberInput} : ${yearFromInput} to ${yearToInput}`);
+      showToast(`Initiated ${cycleNumberInput} : ${yearFromInput} to ${yearToInput} (framework snapshot frozen)`);
     }
     setIsCycleDrawerOpen(false);
   };
@@ -684,6 +701,21 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
     }
   };
 
+  if (customizeTargetCycle) {
+    return (
+      <NaacFrameworkMaster
+        key={`${customizeTargetCycle.id}-${customizeTargetCycle.regime || 'raf_7'}`}
+        cycleContext={{
+          cycle: customizeTargetCycle,
+          onBackToCycle: () => {
+            setCustomizeFrameworkCycleId(null);
+            setFrameworkRevision((r) => r + 1);
+          },
+        }}
+      />
+    );
+  }
+
   return (
     <div className="w-full space-y-5 relative">
       {/* Toast Notification */}
@@ -857,6 +889,24 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               >
                 {isBinaryCycle ? '10 Attributes (Binary / MBGA)' : '7 Criteria (RAF)'}
               </span>
+            </div>
+
+            {/* Per-Cycle Framework Customization Control */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCustomizeFrameworkCycleId(selectedCycle.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-gray-200 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
+                <span>Customize Cycle Framework</span>
+                {activeFramework.isCycleCustomized && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-amber-500"
+                    title="This cycle has custom framework edits"
+                  />
+                )}
+              </button>
             </div>
           </div>
 
@@ -1691,6 +1741,63 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                       : 'Radhakrishnan Committee Binary framework (Accredited / Not Yet Accredited, Maturity Levels 1–5).'}
                   </p>
                 </div>
+
+                {/* Cycle-Specific Framework Snapshot Card (shown when editing an existing cycle) */}
+                {editingCycleId && (() => {
+                  const editingCycleObj = cycles.find((c) => c.id === editingCycleId);
+                  if (!editingCycleObj) return null;
+                  return (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <SlidersHorizontal className="w-4 h-4 text-blue-600" />
+                          <span className="text-xs font-bold text-slate-900">
+                            Cycle-Specific Framework Snapshot
+                          </span>
+                        </div>
+                      </div>
+                      <p className="text-[11.5px] text-slate-600 leading-relaxed">
+                        Edit indicators or metrics specifically for {editingCycleObj.cycleNumber} without affecting Master Templates or other cycles. Existing documents are protected with before/after audit guardrails.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Persist any pending regime/year edits in this drawer so Framework Master opens the exact selected regime (Binary vs RAF)
+                          const regimeChanged = (editingCycleObj.regime || 'raf_7') !== regimeInput;
+                          const fieldsChanged =
+                            regimeChanged ||
+                            editingCycleObj.cycleNumber !== cycleNumberInput ||
+                            editingCycleObj.yearFrom !== yearFromInput ||
+                            editingCycleObj.yearTo !== yearToInput;
+                          if (fieldsChanged) {
+                            const updated = cycles.map((c) =>
+                              c.id === editingCycleObj.id
+                                ? {
+                                    ...c,
+                                    cycleNumber: cycleNumberInput || c.cycleNumber,
+                                    yearFrom: yearFromInput || c.yearFrom,
+                                    yearTo: yearToInput || c.yearTo,
+                                    regime: regimeInput,
+                                  }
+                                : c
+                            );
+                            setCycles(updated);
+                            saveNaacCycles(updated);
+                            if (regimeChanged) {
+                              cloneMasterFrameworkToCycle(editingCycleObj.id, demoMode, regimeInput);
+                            }
+                          }
+                          setIsCycleDrawerOpen(false);
+                          setCustomizeFrameworkCycleId(editingCycleObj.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 hover:border-blue-300 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Customize Cycle Framework</span>
+                      </button>
+                    </div>
+                  );
+                })()}
               </form>
             </div>
 

@@ -29,6 +29,7 @@ import { UniversityCoordinatorDesk } from '../modules/naac/UniversityCoordinator
 import { FacultyDesk } from '../modules/naac/FacultyDesk';
 import { ApprovalFlowModule } from '../modules/approval/ApprovalFlowModule';
 import { ManageUsersModule } from '../modules/users/ManageUsersModule';
+import { getStoredNaacCycles } from '../../data/naacDmsData';
 
 interface LayoutProps {
   initialPortalRole?: 'superadmin' | 'collegeadmin';
@@ -92,6 +93,19 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   const handleSelectMenuItem = (id: string, label: string) => {
+    if (id === 'naac-evidence-directory') {
+      const cycles = getStoredNaacCycles();
+      const activeCycle = cycles.find((c) => c.status === 'Active') || cycles[0];
+      if (activeCycle) {
+        setCycleQifTarget({});
+        setActiveModuleId(`naac-cycle-${activeCycle.id}`);
+        setActiveModuleLabel(activeCycle.cycleNumber);
+        return;
+      }
+      setActiveModuleId('naac-ssr-cycle');
+      setActiveModuleLabel('SSR Cycles');
+      return;
+    }
     setActiveModuleId(id);
     setActiveModuleLabel(label);
   };
@@ -197,14 +211,15 @@ export const Layout: React.FC<LayoutProps> = ({
               <NirfShowcaseAdmin />
             ) : activeModuleId === 'naac-aqar-standalone' || (typeof window !== 'undefined' && localStorage.getItem('college_cms_portal_type') === 'naac-program' && (activeModuleId === 'naac-aqar' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv')) ? (
               <ProgramCoordinatorDesk activeSection={activeModuleId === 'naac-ssr' ? 'ssr' : activeModuleId === 'naac-dvv' ? 'dvv' : 'aqar'} />
-            ) : activeModuleId === 'naac-quick-drop' || activeModuleId === 'naac-evidence-directory' ? (
+            ) : activeModuleId === 'naac-quick-drop' ? (
               <NaacQuickUploadLanding
                 academicYear="2024-25"
-                initialDirectoryOpen={activeModuleId === 'naac-evidence-directory'}
                 onNavigateToDocumentList={(critCode, metricCode, toastMsg, targetCycleId) => {
-                  const effectiveCycle = targetCycleId || 'cycle-1';
+                  const cycles = getStoredNaacCycles();
+                  const activeCycle = cycles.find((c) => c.status === 'Active') || cycles[0];
+                  const effectiveCycle = targetCycleId || activeCycle?.id || 'cycle-1';
                   setCycleQifTarget({ critCode, metricCode, toastMsg });
-                  handleSelectMenuItem(`naac-cycle-${effectiveCycle}`, `Cycle ${effectiveCycle.replace('cycle-', '')}`);
+                  handleSelectMenuItem(`naac-cycle-${effectiveCycle}`, activeCycle?.cycleNumber || `Cycle ${effectiveCycle.replace('cycle-', '')}`);
                 }}
               />
             ) : activeModuleId === 'naac-ssr-cycle' || activeModuleId === 'naac-dms' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv' || activeModuleId.startsWith('naac-cycle-') ? (

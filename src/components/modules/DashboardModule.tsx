@@ -41,10 +41,10 @@ import {
   getStoredNaacDocuments,
   getStoredNaacCycles,
   filterDocumentsForCycle,
-  NAAC_CRITERIA_SUMMARY,
   type NaacEvidenceDocument,
   type NaacSsrCycle,
 } from '../../data/naacDmsData';
+import { getActiveNaacFrameworkLists } from '../../data/naacFrameworkData';
 import { getStoredAuthUser } from '../../services/authService';
 import { InstitutionLogoBadge } from '../common/InstitutionLogoBadge';
 
@@ -205,6 +205,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
     window.addEventListener('approval-workflow-changed', handler);
     window.addEventListener('naac-dms-updated', handler);
     window.addEventListener('naac-cycles-updated', handler);
+    window.addEventListener('naac-track-framework-updated', handler);
+    window.addEventListener('naac-cycle-framework-updated', handler);
     window.addEventListener('auth-changed', handler);
     window.addEventListener('storage', handler);
     return () => {
@@ -213,6 +215,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
       window.removeEventListener('approval-workflow-changed', handler);
       window.removeEventListener('naac-dms-updated', handler);
       window.removeEventListener('naac-cycles-updated', handler);
+      window.removeEventListener('naac-track-framework-updated', handler);
+      window.removeEventListener('naac-cycle-framework-updated', handler);
       window.removeEventListener('auth-changed', handler);
       window.removeEventListener('storage', handler);
     };
@@ -1106,20 +1110,27 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
               return { total: list.length, verified, inReview, reupload };
             };
 
-            // Graph 1: Criterion-wise Coverage (C1–C7)
-            const criterionBars = NAAC_CRITERIA_SUMMARY.map((crit, idx) => {
+            // Graph 1: Criterion-wise (C1–C7 for RAF) or Attribute-wise (A1–A10 for Binary) Coverage
+            const activeCycleIsBinary = activeCycle?.regime === 'binary_10';
+            const activeFrameworkUnits = getActiveNaacFrameworkLists(
+              mode,
+              activeCycleIsBinary ? 'binary_10' : 'raf_7',
+              activeCycle?.id
+            ).criteria;
+            const criterionBars = activeFrameworkUnits.map((crit, idx) => {
               const cNum = idx + 1;
               const matched = analyticsDocs.filter((d) => {
                 const cc = (d.criterionCode || '').toLowerCase();
                 const mc = d.metricCode || '';
                 return (
                   cc === crit.code.toLowerCase() ||
-                  cc.includes(`criterion ${cNum}`) ||
+                  cc === `attribute ${cNum}` ||
+                  cc === `criterion ${cNum}` ||
                   mc.startsWith(`${cNum}.`)
                 );
               });
               return {
-                shortCode: `C${cNum}`,
+                shortCode: activeCycleIsBinary ? `A${cNum}` : `C${cNum}`,
                 code: crit.code,
                 name: crit.name,
                 ...countByStatus(matched),
@@ -1233,14 +1244,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
 
                 {/* Two Live Side-by-Side Graphs */}
                 <div className="p-5 grid grid-cols-1 xl:grid-cols-2 gap-5">
-                  {/* Graph 1: Criterion-wise Stacked Bar Chart (C1–C7) */}
+                  {/* Graph 1: Criterion-wise (C1–C7) or Attribute-wise (A1–A10) Stacked Bar Chart */}
                   <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-3">
                       <span className="text-xs font-bold text-slate-800">
-                        Criterion-wise Coverage (C1–C7)
+                        {activeCycleIsBinary
+                          ? 'Attribute-wise Coverage (A1–A10)'
+                          : 'Criterion-wise Coverage (C1–C7)'}
                       </span>
                       <span className="text-[10.5px] font-semibold text-slate-400">
-                        NAAC Criteria
+                        {activeCycleIsBinary ? 'Binary Attributes' : 'NAAC Criteria'}
                       </span>
                     </div>
 

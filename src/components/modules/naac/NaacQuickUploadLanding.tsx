@@ -237,28 +237,6 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
 
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
   const [frameworkRevision, setFrameworkRevision] = useState(0);
-  const activeFramework = React.useMemo(
-    () => getActiveNaacFrameworkLists(demoMode, regime),
-    [demoMode, regime, frameworkRevision]
-  );
-  const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
-  const KEY_INDICATORS = activeFramework.keyIndicators;
-  const NAAC_METRICS_LIST = activeFramework.metrics;
-
-  useEffect(() => {
-    const syncMode = () => {
-      setDemoMode(getStoredInstitutionMode());
-      setFrameworkRevision((r) => r + 1);
-    };
-    const syncFramework = () => setFrameworkRevision((r) => r + 1);
-    window.addEventListener('institution-mode-changed', syncMode);
-    window.addEventListener('naac-track-framework-updated', syncFramework);
-    return () => {
-      window.removeEventListener('institution-mode-changed', syncMode);
-      window.removeEventListener('naac-track-framework-updated', syncFramework);
-    };
-  }, []);
-
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
   const [cycles, setCycles] = useState<NaacSsrCycle[]>(() => getStoredNaacCycles());
   const [selectedCycleId, setSelectedCycleId] = useState<string>(() => cycleId || getStoredNaacCycles()[0]?.id || 'cycle-1');
@@ -271,6 +249,45 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
 
   const isInsideCycle = Boolean(cycleId);
   const activeCycleObj = cycles.find((c) => c.id === selectedCycleId) || cycles[0] || null;
+  const effectiveRegime: 'raf_7' | 'binary_10' =
+    activeCycleObj?.regime === 'binary_10'
+      ? 'binary_10'
+      : activeCycleObj?.regime === 'raf_7'
+      ? 'raf_7'
+      : regime;
+  const isBinaryRegime = effectiveRegime === 'binary_10';
+
+  const activeFramework = React.useMemo(
+    () => getActiveNaacFrameworkLists(demoMode, effectiveRegime, selectedCycleId),
+    [demoMode, effectiveRegime, selectedCycleId, frameworkRevision]
+  );
+  const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
+  const KEY_INDICATORS = activeFramework.keyIndicators;
+  // New uploads & AI classification only target active (non-legacy) metrics for the selected cycle
+  const NAAC_METRICS_LIST = React.useMemo(
+    () => activeFramework.metrics.filter((m) => !m.isLegacy),
+    [activeFramework.metrics]
+  );
+
+  useEffect(() => {
+    const syncMode = () => {
+      setDemoMode(getStoredInstitutionMode());
+      setCycles(getStoredNaacCycles());
+      setFrameworkRevision((r) => r + 1);
+    };
+    const syncFramework = () => setFrameworkRevision((r) => r + 1);
+    const syncCycles = () => setCycles(getStoredNaacCycles());
+    window.addEventListener('institution-mode-changed', syncMode);
+    window.addEventListener('naac-track-framework-updated', syncFramework);
+    window.addEventListener('naac-cycle-framework-updated', syncFramework);
+    window.addEventListener('naac-cycles-updated', syncCycles);
+    return () => {
+      window.removeEventListener('institution-mode-changed', syncMode);
+      window.removeEventListener('naac-track-framework-updated', syncFramework);
+      window.removeEventListener('naac-cycle-framework-updated', syncFramework);
+      window.removeEventListener('naac-cycles-updated', syncCycles);
+    };
+  }, []);
   const [isDragging, setIsDragging] = useState(false);
   const [isBarDragging, setIsBarDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -603,10 +620,38 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     setDocuments(getStoredNaacDocuments());
   };
 
-  // Destination Target State (Criterion, Key Indicator, Metric) — Defaults to Criterion 1 for manual
-  const [selectedCriterionCode, setSelectedCriterionCode] = useState<string>('Criterion 1');
+  // Destination Target State (Criterion/Attribute, Key Indicator, Metric)
+  const [selectedCriterionCode, setSelectedCriterionCode] = useState<string>(() =>
+    isBinaryRegime ? 'Attribute 1' : 'Criterion 1'
+  );
   const [selectedKeyIndicatorCode, setSelectedKeyIndicatorCode] = useState<string>('1.1');
   const [selectedMetricCode, setSelectedMetricCode] = useState<string>('1.1.1');
+
+  // Keep destination defaults synced whenever selected cycle switches between RAF & Binary or active metrics change
+  useEffect(() => {
+    const firstActive = NAAC_METRICS_LIST[0];
+    const defaultCrit = firstActive?.criterionCode || (isBinaryRegime ? 'Attribute 1' : 'Criterion 1');
+    const defaultKi = firstActive?.keyIndicatorCode || '1.1';
+    const defaultMetric = firstActive?.code || '1.1.1';
+    setSelectedCriterionCode(defaultCrit);
+    setSelectedKeyIndicatorCode(defaultKi);
+    setSelectedMetricCode(defaultMetric);
+  }, [isBinaryRegime, selectedCycleId]);
+
+  // If the currently selected metric is retired/closed mid-cycle, shift selection to its active replacement
+  useEffect(() => {
+    if (NAAC_METRICS_LIST.length === 0) return;
+    const stillActive = NAAC_METRICS_LIST.some((m) => m.code === selectedMetricCode);
+    if (!stillActive) {
+      const sameKi = NAAC_METRICS_LIST.find((m) => m.keyIndicatorCode === selectedKeyIndicatorCode);
+      const fallback = sameKi || NAAC_METRICS_LIST[0];
+      if (fallback) {
+        setSelectedCriterionCode(fallback.criterionCode);
+        setSelectedKeyIndicatorCode(fallback.keyIndicatorCode);
+        setSelectedMetricCode(fallback.code);
+      }
+    }
+  }, [NAAC_METRICS_LIST, selectedMetricCode, selectedKeyIndicatorCode]);
   const [isChangeOpen, setIsChangeOpen] = useState<boolean>(false);
   const [isAiBoxOpen, setIsAiBoxOpen] = useState<boolean>(false);
 
@@ -708,9 +753,13 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
   const [showOpenaiKey, setShowOpenaiKey] = useState<boolean>(false);
   const [isAiProcessing, setIsAiProcessing] = useState<boolean>(false);
 
-  // Canonical helpers to prevent string mismatch across OpenAI, rules, and UI selects
+  // Canonical helpers to prevent string mismatch across OpenAI, rules, and UI selects (RAF Criteria 1–7 & Binary Attributes 1–10)
   const toCanonicalCrit = (val: string) => {
-    const m = val?.match(/Criterion\s*(\d)/i) || val?.match(/(\d)/);
+    if (isBinaryRegime) {
+      const m = val?.match(/Attribute\s*(\d+)/i) || val?.match(/Criterion\s*(\d+)/i) || val?.match(/(\d+)/);
+      return m ? `Attribute ${m[1]}` : 'Attribute 1';
+    }
+    const m = val?.match(/Criterion\s*(\d+)/i) || val?.match(/Attribute\s*(\d+)/i) || val?.match(/(\d+)/);
     return m ? `Criterion ${m[1]}` : 'Criterion 1';
   };
   const toCanonicalKi = (val: string) => {
@@ -909,44 +958,250 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     );
   };
 
-  // Smart AI Metric Suggestion based on file name & extracted document content
+  // Smart AI Metric Suggestion based on file name & extracted document content (Adapts automatically to RAF 7 Criteria vs Binary 10 Attributes)
   const getAiSuggestion = (filename: string, docText?: string): { crit: string; keyIndicator: string; metric: string; reason: string; source: 'rule-engine' } => {
     const isLorem = docText ? /lorem\s+ipsum/i.test(docText) : false;
     if (isLorem) {
-      return { 
-        crit: 'Criterion 6', 
-        keyIndicator: '6.5', 
-        metric: '6.5.1', 
-        reason: 'The document contains placeholder text (Lorem Ipsum) with no valid institutional or academic NAAC evidence. Please verify before filing.',
-        source: 'rule-engine' 
-      };
+      return isBinaryRegime
+        ? {
+            crit: 'Attribute 8',
+            keyIndicator: '8.2',
+            metric: '8.2.1',
+            reason: 'The document contains placeholder text (Lorem Ipsum) with no valid institutional NAAC evidence. Please verify before filing under Attribute 8 (Governance & IQAC).',
+            source: 'rule-engine',
+          }
+        : {
+            crit: 'Criterion 6',
+            keyIndicator: '6.5',
+            metric: '6.5.1',
+            reason: 'The document contains placeholder text (Lorem Ipsum) with no valid institutional or academic NAAC evidence. Please verify before filing.',
+            source: 'rule-engine',
+          };
     }
 
-    // 0. Direct NAAC Metric Code detection in filename or text header (e.g. "5.3.3.1 Report.pdf", "3.4.1", "1.1.1")
-    const explicitMetricMatch = filename.match(/\b([1-7])\.([1-5])(?:\.([1-5]))?\b/) || 
-      (docText ? docText.slice(0, 500).match(/\b([1-7])\.([1-5])\.([1-5])\b/) : null);
+    // 0. Direct NAAC Metric Code detection in filename or text header (supports 1.1.1–7.3.1 for RAF and 1.1.1–10.2.1 for Binary)
+    const metricRegex = isBinaryRegime
+      ? /\b(10|[1-9])\.([1-2])(?:\.([1-3]))?\b/
+      : /\b([1-7])\.([1-7])(?:\.([1-5]))?\b/;
+    const explicitMetricMatch =
+      filename.match(metricRegex) ||
+      (docText ? docText.slice(0, 500).match(metricRegex) : null);
 
     if (explicitMetricMatch) {
       const cNum = explicitMetricMatch[1];
       const kiNum = `${cNum}.${explicitMetricMatch[2]}`;
       const mNum = explicitMetricMatch[3] ? `${kiNum}.${explicitMetricMatch[3]}` : `${kiNum}.1`;
-      
-      const foundMetric = NAAC_METRICS_LIST.find((m) => m.code === mNum) || 
-        NAAC_METRICS_LIST.find((m) => m.code.startsWith(kiNum)) ||
-        NAAC_METRICS_LIST.find((m) => m.code.startsWith(cNum));
+
+      const foundMetric =
+        NAAC_METRICS_LIST.find((m) => m.code === mNum) ||
+        NAAC_METRICS_LIST.find((m) => m.code.startsWith(`${kiNum}.`)) ||
+        NAAC_METRICS_LIST.find((m) => m.code.startsWith(`${cNum}.`));
 
       if (foundMetric) {
+        const indLabel = isBinaryRegime ? 'Indicator' : 'Key Indicator';
         return {
           crit: foundMetric.criterionCode,
           keyIndicator: foundMetric.code.split('.').slice(0, 2).join('.'),
           metric: foundMetric.code,
-          reason: `Document is designated for Metric ${foundMetric.code} (${foundMetric.name}). Mapped to ${foundMetric.criterionCode} under Key Indicator ${foundMetric.code.split('.').slice(0, 2).join('.')}.`,
+          reason: `Document is designated for Metric ${foundMetric.code} (${foundMetric.name}). Mapped to ${foundMetric.criterionCode} under ${indLabel} ${foundMetric.code.split('.').slice(0, 2).join('.')}.`,
           source: 'rule-engine',
         };
       }
     }
 
     const lower = (filename + (docText ? ' ' + docText.slice(0, 1000) : '')).toLowerCase();
+
+    // BINARY & MBGA (10 ATTRIBUTES) CLASSIFICATION ENGINE
+    if (isBinaryRegime) {
+      if (lower.includes('mooc') || lower.includes('swayam') || lower.includes('nptel') || lower.includes('internship') || lower.includes('experiential')) {
+        return {
+          crit: 'Attribute 1',
+          keyIndicator: '1.2',
+          metric: '1.2.1',
+          reason: 'Detected MOOC/SWAYAM, blended pedagogy, or credit-bearing internship evidence. Mapped to Attribute 1 (Curricular Design & NEP 2020) under Indicator 1.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('syllabus') || lower.includes('curriculum') || lower.includes('nep') || lower.includes('abc') || lower.includes('cbcs') || lower.includes('elective') || lower.includes('lesson') || lower.includes('timetable') || lower.includes('iks')) {
+        return {
+          crit: 'Attribute 1',
+          keyIndicator: '1.1',
+          metric: lower.includes('abc') || lower.includes('nep') || lower.includes('entry') ? '1.1.1' : '1.1.2',
+          reason: 'Detected curriculum design, NEP 2020 / ABC credits, or multidisciplinary syllabus evidence. Mapped to Attribute 1 (Curricular Design, NEP 2020 & Pedagogical Dynamism).',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('fdp') || lower.includes('mmttp') || lower.includes('upskill') || lower.includes('training') || lower.includes('pedagogy')) {
+        return {
+          crit: 'Attribute 2',
+          keyIndicator: '2.2',
+          metric: '2.2.1',
+          reason: 'Detected faculty development (FDP / MMTTP) or continuous upskilling certificates. Mapped to Attribute 2 (Faculty Resources & Teaching Excellence) under Indicator 2.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('phd') || lower.includes('faculty') || lower.includes('teacher') || lower.includes('sanctioned') || lower.includes('credentials')) {
+        return {
+          crit: 'Attribute 2',
+          keyIndicator: '2.1',
+          metric: '2.1.1',
+          reason: 'Detected full-time faculty roster or Ph.D./NET qualification records. Mapped to Attribute 2 (Faculty Resources & Teaching Excellence) under Indicator 2.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('library') || lower.includes('wifi') || lower.includes('bandwidth') || lower.includes('lms') || lower.includes('digital') || lower.includes('ilms') || lower.includes('e-journal')) {
+        return {
+          crit: 'Attribute 3',
+          keyIndicator: '3.2',
+          metric: '3.2.1',
+          reason: 'Detected digital campus connectivity, automated library (ILMS), or LMS infrastructure records. Mapped to Attribute 3 (Infrastructure & Digital Learning Ecosystem) under Indicator 3.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('lab') || lower.includes('ict') || lower.includes('facility') || lower.includes('classroom') || lower.includes('infrastructure')) {
+        return {
+          crit: 'Attribute 3',
+          keyIndicator: '3.1',
+          metric: '3.1.1',
+          reason: 'Detected smart classrooms, laboratory facilities, or campus accessibility records. Mapped to Attribute 3 (Infrastructure & Digital Learning Ecosystem) under Indicator 3.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('audit') && (lower.includes('financ') || lower.includes('balance') || lower.includes('budget') || lower.includes('account'))) {
+        return {
+          crit: 'Attribute 4',
+          keyIndicator: '4.1',
+          metric: '4.1.1',
+          reason: 'Detected CA-audited financial statements or statutory budget records. Mapped to Attribute 4 (Financial Resources, Sustainability & Audits) under Indicator 4.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('corpus') || lower.includes('endowment') || lower.includes('csr') || lower.includes('consultancy')) {
+        return {
+          crit: 'Attribute 4',
+          keyIndicator: '4.2',
+          metric: '4.2.1',
+          reason: 'Detected diversified funding, endowment, or corpus reserve evidence. Mapped to Attribute 4 (Financial Resources & Sustainability) under Indicator 4.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('result') || lower.includes('pass') || lower.includes('gazette') || lower.includes('satisfaction') || lower.includes('sss')) {
+        return {
+          crit: 'Attribute 5',
+          keyIndicator: '5.2',
+          metric: '5.2.1',
+          reason: 'Detected final-year examination results or Student Satisfaction Survey (SSS) analytics. Mapped to Attribute 5 (Learning & Assessment Outcomes) under Indicator 5.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('outcome') || lower.includes('po') || lower.includes('co') || lower.includes('attainment') || lower.includes('exam') || lower.includes('evaluation') || lower.includes('assessment')) {
+        return {
+          crit: 'Attribute 5',
+          keyIndicator: '5.1',
+          metric: '5.1.1',
+          reason: 'Detected OBE PO/CO attainment or transparent assessment evaluation records. Mapped to Attribute 5 (Learning & Assessment Outcomes) under Indicator 5.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('placement') || lower.includes('offer') || lower.includes('ctc') || lower.includes('gate') || lower.includes('higher education') || lower.includes('progression')) {
+        return {
+          crit: 'Attribute 6',
+          keyIndicator: '6.2',
+          metric: '6.2.1',
+          reason: 'Detected student placement offers, higher education admissions, or competitive exam qualifiers. Mapped to Attribute 6 (Student Lifecycle Support, Progression & Employability) under Indicator 6.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('scholarship') || lower.includes('freeship') || lower.includes('mentor') || lower.includes('sports') || lower.includes('cultural') || lower.includes('student') || lower.includes('support') || lower.includes('grievance')) {
+        return {
+          crit: 'Attribute 6',
+          keyIndicator: '6.1',
+          metric: '6.1.1',
+          reason: 'Detected scholarships, student mentoring, wellness, or student support evidence. Mapped to Attribute 6 (Student Lifecycle Support, Progression & Employability) under Indicator 6.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('patent') || lower.includes('ipr') || lower.includes('incubat') || lower.includes('innovat') || lower.includes('startup') || lower.includes('hackathon')) {
+        return {
+          crit: 'Attribute 7',
+          keyIndicator: '7.2',
+          metric: '7.2.1',
+          reason: 'Detected granted patents, IPR filings, or startup incubation records. Mapped to Attribute 7 (Research, Innovation, Patents & Incubation) under Indicator 7.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('grant') || lower.includes('research') || lower.includes('scopus') || lower.includes('publication') || lower.includes('journal') || lower.includes('plagiarism') || lower.includes('seed')) {
+        return {
+          crit: 'Attribute 7',
+          keyIndicator: '7.1',
+          metric: '7.1.1',
+          reason: 'Detected indexed research publications, funded grants, or research ethics records. Mapped to Attribute 7 (Research, Innovation, Patents & Incubation) under Indicator 7.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('disclosure') || lower.includes('aishe') || lower.includes('governing') || lower.includes('statutory') || lower.includes('affiliation')) {
+        return {
+          crit: 'Attribute 8',
+          keyIndicator: '8.1',
+          metric: '8.1.1',
+          reason: 'Detected statutory governance or UGC Public Self-Disclosure compliance records. Mapped to Attribute 8 (Governance, Leadership & Public Disclosure) under Indicator 8.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('iqac') || lower.includes('erp') || lower.includes('e-governance') || lower.includes('nirf') || lower.includes('iso') || lower.includes('minutes') || lower.includes('quality')) {
+        return {
+          crit: 'Attribute 8',
+          keyIndicator: '8.2',
+          metric: '8.2.1',
+          reason: 'Detected IQAC minutes, AAA/NIRF/ISO quality audits, or e-governance ERP records. Mapped to Attribute 8 (Governance, Leadership & Public Disclosure) under Indicator 8.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('green') || lower.includes('solar') || lower.includes('gender') || lower.includes('equity') || lower.includes('icc') || lower.includes('energy') || lower.includes('sustainability') || lower.includes('waste') || lower.includes('water')) {
+        return {
+          crit: 'Attribute 9',
+          keyIndicator: '9.2',
+          metric: '9.2.1',
+          reason: 'Detected green campus, solar/energy audit, or gender equity compliance evidence. Mapped to Attribute 9 (Community Engagement, Sustainability & Inclusivity) under Indicator 9.2.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('extension') || lower.includes('outreach') || lower.includes('nss') || lower.includes('ncc') || lower.includes('community') || lower.includes('blood') || lower.includes('donation') || lower.includes('camp') || lower.includes('sdg') || lower.includes('village')) {
+        return {
+          crit: 'Attribute 9',
+          keyIndicator: '9.1',
+          metric: '9.1.1',
+          reason: 'Detected community outreach, NSS/NCC, or UN SDG social impact activity. Mapped to Attribute 9 (Community Engagement, Sustainability & Inclusivity) under Indicator 9.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('mou') || lower.includes('collaborat') || lower.includes('industry') || lower.includes('linkage') || lower.includes('alumni')) {
+        return {
+          crit: 'Attribute 10',
+          keyIndicator: '10.1',
+          metric: '10.1.1',
+          reason: 'Detected functional MoUs, industry collaborations, or Alumni Association records. Mapped to Attribute 10 (Institutional Distinctiveness, Collaborations & Strategic Horizon) under Indicator 10.1.',
+          source: 'rule-engine',
+        };
+      }
+      if (lower.includes('best practice') || lower.includes('distinctive') || lower.includes('idp') || lower.includes('strategic') || lower.includes('vision')) {
+        return {
+          crit: 'Attribute 10',
+          keyIndicator: '10.2',
+          metric: '10.2.1',
+          reason: 'Detected Institutional Development Plan (IDP), Best Practices, or Institutional Distinctiveness dossier. Mapped to Attribute 10 under Indicator 10.2.',
+          source: 'rule-engine',
+        };
+      }
+      return {
+        crit: 'Attribute 8',
+        keyIndicator: '8.2',
+        metric: '8.2.1',
+        reason: 'General institutional quality & compliance evidence. Mapped to Attribute 8 (Governance, Leadership & Public Disclosure) under Indicator 8.2 for IQAC review.',
+        source: 'rule-engine',
+      };
+    }
+
     if (lower.includes('sports') || lower.includes('cultural') || lower.includes('singing') || lower.includes('tournament') || lower.includes('championship') || lower.includes('athletics')) {
       return { 
         crit: 'Criterion 5', 
@@ -1648,9 +1903,13 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
       const imageToSend = isRawImage ? fileDataUrl : extractedImage;
       const isLorem = fileText ? /lorem\s+ipsum/i.test(fileText) : false;
 
-      // Detect explicit metric code pattern in filename or document header (e.g. "5.3.3.1 Report.pdf", "5.3.3", "3.4.1", "1.1.1")
-      const explicitMetricMatch = filename.match(/\b([1-7])\.([1-5])(?:\.([1-5]))?\b/) || 
-        (fileText ? fileText.slice(0, 500).match(/\b([1-7])\.([1-5])\.([1-5])\b/) : null);
+      // Detect explicit metric code pattern in filename or document header
+      const openAiMetricRegex = isBinaryRegime
+        ? /\b(10|[1-9])\.([1-2])(?:\.([1-3]))?\b/
+        : /\b([1-7])\.([1-7])(?:\.([1-5]))?\b/;
+      const explicitMetricMatch =
+        filename.match(openAiMetricRegex) ||
+        (fileText ? fileText.slice(0, 500).match(openAiMetricRegex) : null);
 
       const formattedDocText = fileText
         ? (fileText.length > 15000
@@ -1658,12 +1917,32 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
             : fileText)
         : '';
 
+      // Build live framework guidance straight from active cycle's framework (RAF 7 Criteria OR Binary 10 Attributes)
+      const frameworkRubricText = NAAC_CRITERIA_SUMMARY.map((c) => {
+        const kis = KEY_INDICATORS.filter(
+          (k) => k.criterionCode.toLowerCase() === c.code.toLowerCase()
+        );
+        const kiLines = kis.map((k) => {
+          const ms = NAAC_METRICS_LIST.filter(
+            (m) => m.code.startsWith(`${k.code}.`) || k.metricCodes?.includes(m.code)
+          );
+          const metricStr = ms.map((m) => `${m.code} (${m.name})`).join('; ');
+          return `  * ${isBinaryRegime ? 'Indicator' : 'KI'} ${k.code} ${k.name}: ${metricStr}`;
+        });
+        return `- ${c.code}: ${c.name}\n${kiLines.join('\n')}`;
+      }).join('\n\n');
+
+      const topUnitLabel = isBinaryRegime ? 'Attribute' : 'Criterion';
+      const indUnitLabel = isBinaryRegime ? 'Indicator' : 'Key Indicator';
+
       const prompt = `You are a Senior NAAC (National Assessment and Accreditation Council) Accreditation Assessor and Quality Assurance Specialist.
 
+ACTIVE CYCLE FRAMEWORK: ${activeFramework.manualName} (${isBinaryRegime ? 'NAAC Binary & MBGA — 10 Attributes' : 'NAAC RAF — 7 Criteria'})
+
 TASK:
-Analyze this uploaded academic evidence file and classify it into the single most appropriate NAAC AQAR Criterion, Key Indicator, and Metric.
+Analyze this uploaded academic evidence file and classify it into the single most appropriate NAAC ${topUnitLabel}, ${indUnitLabel}, and Metric from the active framework below.
 File name: "${filename}"
-${explicitMetricMatch ? `\nPRIORITY METRIC CLUE: The file name or document header contains NAAC code "${explicitMetricMatch[0]}". Match this to Criterion ${explicitMetricMatch[1]}, Key Indicator ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}, and Metric ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}.${explicitMetricMatch[3] || '1'}.\n` : ''}
+${explicitMetricMatch ? `\nPRIORITY METRIC CLUE: The file name or document header contains NAAC code "${explicitMetricMatch[0]}". Match this to ${topUnitLabel} ${explicitMetricMatch[1]}, ${indUnitLabel} ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}, and Metric ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}.${explicitMetricMatch[3] || '1'}.\n` : ''}
 ${formattedDocText ? `ACTUAL DOCUMENT TEXT CONTENT (Extracted via RAG across ${pageCount || 1} pages):
 """
 ${formattedDocText}
@@ -1671,98 +1950,26 @@ ${formattedDocText}
 
 CRITICAL MULTI-PAGE & ANYWHERE-IN-DOCUMENT AUDIT INSTRUCTIONS:
 1. MULTI-PAGE & COMPOSITE DOCUMENT AUDIT:
-   - This document may consist of multiple pages, multi-page meeting minutes, or bundled files (e.g. multiple event certificates, circulars, receipts, or attendance sheets merged into one PDF).
-   - Signatures, stamps, dates, or letterheads can appear on ANY page (Page 1, intermediate pages/certificates, or the concluding page).
-   - ANYWHERE IN THE FILE: Mark a check TRUE if it is present on ANY page in the file.
-2. Signatures:
-   - "signatureDetected": true IF an actual handwritten signature (ink strokes), digital signature graphic, or designated signatory line (e.g. "Director In-Charge", "IQAC Co-ordinator", "Principal", "HoD", "Registrar", "Dean", "Coordinator", "Convener") is present ANYWHERE in the document text or attached page images.
-3. Official Stamp:
-   - "stampDetected": true IF an official institutional seal, round stamp, rubber stamp, oval stamp, bilingual rubber stamp, or designation seal is visible or mentioned on ANY page.
-4. Date:
-   - "dateDetected": true IF an explicit date or academic cycle year is present on ANY page.
-5. Time / Timestamp:
-   - "timeDetected": true ONLY IF an actual digital timestamp, camera timestamp watermark, photo timestamp, or GPS geotag is present. Routine circulars without timestamp watermarks must be false.
-6. Letterhead:
-   - "letterheadDetected": true IF official college/university letterhead, header, crest, or department banner is present on ANY page.
-7. "complianceAuditNote": 1 sentence summarizing what passed or failed and the page references.
+   - Signatures, stamps, dates, or letterheads can appear on ANY page (Page 1, intermediate pages, or concluding page). Mark TRUE if present on ANY page.
+2. Signatures: "signatureDetected": true IF handwritten signature, digital signature, or designated signatory line (Principal, Dean, HoD, Registrar, IQAC Co-ordinator, Director) appears anywhere.
+3. Official Stamp: "stampDetected": true IF official institutional seal or stamp is visible or mentioned on ANY page.
+4. Date: "dateDetected": true IF an explicit date or academic year is present on ANY page.
+5. Time / Timestamp: "timeDetected": true ONLY IF an actual digital/camera timestamp watermark or GPS geotag is present.
+6. Letterhead: "letterheadDetected": true IF official college/university letterhead, crest, or department banner is present on ANY page.
+7. "complianceAuditNote": 1 sentence summarizing compliance readiness.
 
-OFFICIAL NAAC CRITERIA & METRIC GUIDANCE:
-- Criterion 1: Curricular Aspects
-  * KI 1.1 Curricular Planning (1.1.1 BoS minutes, lesson plans, timetables)
-  * KI 1.2 Academic Flexibility (1.2.1 CBCS electives)
-  * KI 1.3 Curriculum Enrichment (1.3.1 Cross-cutting values, 1.3.2 Value-added courses, 1.3.3 Field projects & Internships)
-  * KI 1.4 Feedback System (1.4.1 Stakeholder feedback ATR)
-
-- Criterion 2: Teaching-Learning and Evaluation
-  * KI 2.1 Enrolment (2.1.1 Intake sanctions)
-  * KI 2.2 Student Diversity (2.2.1 Remedial teaching)
-  * KI 2.3 Teaching-Learning Process (2.3.1 Experiential / problem-solving methods)
-  * KI 2.4 Teacher Profile (2.4.1 Faculty Ph.D./NET credentials)
-  * KI 2.5 Evaluation Process (2.5.1 Internal assessment reforms)
-  * KI 2.6 Learning Outcomes (2.6.1 PO/CO attainment analysis)
-  * KI 2.7 Student Satisfaction Survey (2.7.1 SSS reports)
-
-- Criterion 3: Research, Innovations and Extension
-  * KI 3.1 Resource Mobilization for Research (3.1.1 Government & corporate research grants)
-  * KI 3.2 Innovation Ecosystem (3.2.1 Incubation center, start-ups & hackathons, 3.2.2 IPR workshops)
-  * KI 3.3 Research Publications (3.3.1 UGC CARE/Scopus journal papers, 3.3.2 Books & edited volumes)
-  * KI 3.4 Extension Activities & Social Responsibility:
-    - Metric 3.4.1: Extension and outreach programs conducted in community development through NSS, NCC, Red Cross, YRC, Blood Donation Camps, Swachh Bharat, Medical & Health Clinics, Village Adoption.
-    - Metric 3.4.2: Awards and recognitions received for extension activities from government or recognized bodies.
-  * KI 3.5 Collaboration & Linkages (3.5.1 MoUs with industry, corporations, and foreign universities)
-
-- Criterion 4: Infrastructure and Learning Resources
-  * KI 4.1 Physical Facilities (4.1.1 Smart classrooms, labs, seminar halls, 4.1.2 Sports & gym infrastructure)
-  * KI 4.2 Library as a Learning Resource (4.2.1 ILMS software, e-journal subscriptions IEEE/Springer)
-  * KI 4.3 IT Infrastructure (4.3.1 Wi-Fi bandwidth, firewall, 4.3.2 Student-computer ratio)
-  * KI 4.4 Campus Maintenance (4.4.1 Physical maintenance AMC & audited balance sheets)
-
-- Criterion 5: Student Support and Progression
-  * KI 5.1 Student Support (5.1.1 Scholarships & freeships, 5.1.2 Soft skills training, 5.1.3 Competitive exam coaching GATE/GRE)
-  * KI 5.2 Student Progression (5.2.1 Campus placement offer letters, 5.2.2 Higher education admissions)
-  * KI 5.3 Student Participation:
-    - Metric 5.3.1: Awards/medals for outstanding performance in sports/cultural activities at university/state/national/international level.
-    - Metric 5.3.2: Presence of an active Student Council & representation of students on academic & administrative bodies.
-    - Metric 5.3.3: Reports of sports and cultural activities / competitions / events organized by the institution.
-  * KI 5.4 Alumni Engagement (5.4.1 Alumni association activities & contributions)
-
-- Criterion 6: Governance, Leadership and Management
-  * KI 6.1 Institutional Vision (6.1.1 Perspective plan)
-  * KI 6.2 Strategy Deployment (6.2.1 Organogram, 6.2.3 E-governance ERP implementation)
-  * KI 6.3 Faculty Empowerment (6.3.1 Staff welfare, 6.3.2 Conference financial aid, 6.3.3 FDP programs)
-  * KI 6.4 Financial Management (6.4.1 CA audited statements & institutional budgets)
-  * KI 6.5 Internal Quality Assurance System (6.5.1 IQAC quality audits, accreditation reviews, ATR)
-
-- Criterion 7: Institutional Values and Best Practices
-  * KI 7.1 Institutional Values (7.1.1 Gender equity, 7.1.2 Green campus, solar energy & waste management)
-  * KI 7.2 Best Practices (7.2.1 Institutional institutionalized best practices)
-  * KI 7.3 Institutional Distinctiveness (7.3.1 Flagship institutional distinctiveness)
-
-SPECIFIC CATEGORY RULES:
-- Sports & Cultural Events/Reports/Competitions: Classify under Criterion 5, Key Indicator 5.3, Metric 5.3.3.
-- Social/Community/NSS/Health Outreach: Classify under Criterion 3, Key Indicator 3.4, Metric 3.4.1.
-
-NAAC COMPLIANCE AUDIT GUIDANCE:
-1. Document Nature Distinction:
-   - "supporting_doc": Institutional narratives, activity reports, BoS minutes, circulars, syllabus, policies, audited accounts.
-   - "ground_proof": Empirical ground evidence like event photos, attendance sheets with student/participant signatures, certificates, payment receipts.
-2. Mandatory Compliance Verification (Check ANYWHERE in file):
-   - signatureDetected: boolean (Authorized signatory or person's handwritten/digital signature present anywhere)
-   - stampDetected: boolean (Official institutional seal, round stamp, or rubber stamp present anywhere)
-   - dateDetected: boolean (Explicit date or academic year present anywhere)
-   - timeDetected: boolean (Digital timestamp, camera/photo timestamp watermark, or official timestamp present)
-   - letterheadDetected: boolean (College letterhead, official crest or department header present anywhere)
-   - complianceAuditNote: short 1-sentence assessment of compliance readiness.
+OFFICIAL ACTIVE NAAC FRAMEWORK RUBRIC (USE ONLY THESE EXACT CODES):
+${frameworkRubricText}
 
 If the filename is generic (e.g. "download.jpg", "image.png", "scan.pdf"), infer the event from the document text/visuals and generate a concise, professional title.
 
 Respond in JSON ONLY:
 {
-  "crit": "Criterion [1-7]",
-  "keyIndicator": "[Criterion].[KI number]",
-  "metric": "[Criterion].[KI number].[Metric number]",
+  "crit": "${isBinaryRegime ? 'Attribute [1-10]' : 'Criterion [1-7]'}",
+  "keyIndicator": "[${topUnitLabel} number].[Indicator number]",
+  "metric": "[${topUnitLabel} number].[Indicator number].[Metric number]",
   "suggestedTitle": "Professional Descriptive Title for the Document, or null if placeholder/dummy text",
-  "reason": "Detailed 1-2 sentence explanation connecting the visual/text evidence to this specific NAAC Criterion, Key Indicator, and Metric.",
+  "reason": "Detailed 1-2 sentence explanation connecting the visual/text evidence to this specific NAAC ${topUnitLabel}, ${indUnitLabel}, and Metric.",
   "docNature": "supporting_doc",
   "signatureDetected": false,
   "stampDetected": false,
@@ -1834,13 +2041,25 @@ Respond in JSON ONLY:
             const expKiNum = `${expCritNum}.${explicitMetricMatch[2]}`;
             const expMetricNum = explicitMetricMatch[3] ? `${expKiNum}.${explicitMetricMatch[3]}` : `${expKiNum}.1`;
             const matchedMetric = NAAC_METRICS_LIST.find((m) => m.code === expMetricNum) || 
-              NAAC_METRICS_LIST.find((m) => m.code.startsWith(expKiNum)) ||
-              NAAC_METRICS_LIST.find((m) => m.code.startsWith(expCritNum));
+              NAAC_METRICS_LIST.find((m) => m.code.startsWith(`${expKiNum}.`)) ||
+              NAAC_METRICS_LIST.find((m) => m.code.startsWith(`${expCritNum}.`));
             if (matchedMetric) {
               finalCrit = matchedMetric.criterionCode;
               finalKi = matchedMetric.code.split('.').slice(0, 2).join('.');
               finalMetric = matchedMetric.code;
             }
+          }
+
+          // Snap final classification to an exact valid metric in the active cycle's framework (RAF 7 Criteria or Binary 10 Attributes)
+          const verifiedMetricObj =
+            NAAC_METRICS_LIST.find((m) => m.code === finalMetric) ||
+            NAAC_METRICS_LIST.find((m) => m.code.startsWith(`${finalKi}.`)) ||
+            NAAC_METRICS_LIST.find((m) => m.criterionCode.toLowerCase() === finalCrit.toLowerCase()) ||
+            NAAC_METRICS_LIST[0];
+          if (verifiedMetricObj) {
+            finalCrit = verifiedMetricObj.criterionCode;
+            finalKi = verifiedMetricObj.code.split('.').slice(0, 2).join('.');
+            finalMetric = verifiedMetricObj.code;
           }
 
           //  Detect nature & compliance flags from OpenAI response
@@ -1914,7 +2133,8 @@ Respond in JSON ONLY:
               id: docIdToUpdate,
               ...(effectiveTitle ? { title: effectiveTitle } : {}),
               criterionCode: finalCrit,
-              criterionId: critObj?.id || 'crit-1',
+              criterionId: critObj?.id || NAAC_CRITERIA_SUMMARY[0]?.id || 'crit-1',
+              keyIndicatorCode: finalKi,
               metricCode: finalMetric,
               metricName: metricObj?.name || `${finalMetric} Evidence Proof`,
               metricType: metricObj?.metricType || 'QnM',
@@ -2343,7 +2563,11 @@ Respond in JSON ONLY:
       setSuccessToast(`AI Auto-Tagged to ${sug.crit} → Metric ${sug.metric} (${sug.reason})`);
       setTimeout(() => setSuccessToast(null), 4000);
     } else {
-      setSuccessToast('AI scanned document. Please select target criterion manually.');
+      setSuccessToast(
+        isBinaryRegime
+          ? 'AI scanned document. Please select target attribute manually.'
+          : 'AI scanned document. Please select target criterion manually.'
+      );
       setTimeout(() => setSuccessToast(null), 3000);
     }
   };
@@ -3033,10 +3257,19 @@ Respond in JSON ONLY:
                     >
                       {cycles.map((c) => (
                         <option key={c.id} value={c.id} className="text-gray-900 font-semibold">
-                          {c.cycleNumber} : {c.yearFrom} to {c.yearTo}
+                          {c.cycleNumber} : {c.yearFrom} to {c.yearTo} ({c.regime === 'binary_10' ? 'Binary · 10 Attributes' : 'RAF · 7 Criteria'})
                         </option>
                       ))}
                     </select>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                        isBinaryRegime
+                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}
+                    >
+                      {isBinaryRegime ? '10 Attributes' : '7 Criteria'}
+                    </span>
                     <button
                       type="button"
                       onClick={openManageCyclesModal}
@@ -3767,11 +4000,11 @@ Respond in JSON ONLY:
                     />
                   </div>
 
-                  {/* Destination Criterion, Key Indicator & Metric */}
+                  {/* Destination Criterion / Attribute, Key Indicator / Indicator & Metric */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                        1. Criterion
+                        {isBinaryRegime ? '1. Attribute' : '1. Criterion'}
                       </label>
                       <select
                         value={compilePdfModal.crit}
@@ -3785,7 +4018,7 @@ Respond in JSON ONLY:
                             (m) => m.criterionCode.toLowerCase() === nextCrit.toLowerCase()
                           );
                           const nextMetric =
-                            metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                            metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                             metrics[0]?.code ||
                             '1.1.1';
                           setCompilePdfModal({
@@ -3808,7 +4041,7 @@ Respond in JSON ONLY:
 
                     <div>
                       <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                        2. Key Indicator
+                        {isBinaryRegime ? '2. Indicator' : '2. Key Indicator'}
                       </label>
                       <select
                         value={compilePdfModal.ki}
@@ -3820,7 +4053,7 @@ Respond in JSON ONLY:
                               compilePdfModal.crit.toLowerCase()
                           );
                           const nextMetric =
-                            metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                            metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                             metrics[0]?.code ||
                             '1.1.1';
                           setCompilePdfModal({
@@ -3838,7 +4071,7 @@ Respond in JSON ONLY:
                             compilePdfModal.crit.toLowerCase()
                         ).map((ki) => (
                           <option key={ki.code} value={ki.code}>
-                            KI {ki.code}
+                            {isBinaryRegime ? 'IND' : 'KI'} {ki.code}
                           </option>
                         ))}
                       </select>
@@ -4046,10 +4279,19 @@ Respond in JSON ONLY:
                 >
                   {cycles.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.cycleNumber} : {c.yearFrom} to {c.yearTo}
+                      {c.cycleNumber} : {c.yearFrom} to {c.yearTo} ({c.regime === 'binary_10' ? 'Binary · 10 Attributes' : 'RAF · 7 Criteria'})
                     </option>
                   ))}
                 </select>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border shrink-0 ${
+                    isBinaryRegime
+                      ? 'bg-purple-50 text-purple-700 border-purple-200'
+                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                  }`}
+                >
+                  {isBinaryRegime ? 'Binary · 10 Attributes' : 'RAF · 7 Criteria'}
+                </span>
                 <button
                   type="button"
                   onClick={openManageCyclesModal}
@@ -4757,10 +4999,10 @@ Respond in JSON ONLY:
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {/* 1. Criterion */}
+                    {/* 1. Criterion / Attribute */}
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        1. Criterion
+                        {isBinaryRegime ? '1. Attribute' : '1. Criterion'}
                       </label>
                       <select
                         value={cleanCritCode}
@@ -4775,10 +5017,10 @@ Respond in JSON ONLY:
                       </select>
                     </div>
 
-                    {/* 2. Key Indicator */}
+                    {/* 2. Key Indicator / Indicator */}
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        2. Key Indicator
+                        {isBinaryRegime ? '2. Indicator' : '2. Key Indicator'}
                       </label>
                       <select
                         value={cleanKiCode}
@@ -4787,7 +5029,7 @@ Respond in JSON ONLY:
                       >
                         {availableKeyIndicators.map((ki) => (
                           <option key={ki.code} value={ki.code}>
-                            KI {ki.code}: {ki.name}
+                            {isBinaryRegime ? 'IND' : 'KI'} {ki.code}: {ki.name}
                           </option>
                         ))}
                       </select>
@@ -4804,10 +5046,10 @@ Respond in JSON ONLY:
                         className="w-full text-xs font-semibold px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-hidden bg-white text-gray-800 shadow-2xs hover:border-blue-400 transition-colors cursor-pointer"
                       >
                         {availableKeyIndicators.map((ki) => {
-                          const metricsInKi = availableMetrics.filter((m) => m.code.startsWith(ki.code));
+                          const metricsInKi = availableMetrics.filter((m) => m.code.startsWith(`${ki.code}.`));
                           if (metricsInKi.length === 0) return null;
                           return (
-                            <optgroup key={ki.code} label={`KI ${ki.code}: ${ki.name}`}>
+                            <optgroup key={ki.code} label={`${isBinaryRegime ? 'IND' : 'KI'} ${ki.code}: ${ki.name}`}>
                               {metricsInKi.map((m) => (
                                 <option key={m.code} value={m.code}>
                                   {m.code} ({m.metricType}) — {m.name}
@@ -4844,7 +5086,7 @@ Respond in JSON ONLY:
                         </span>
                       </div>
                       <p className="text-xs text-gray-600 mt-1">
-                        Reading document titles, institutional attributes &amp; academic keywords to determine exact NAAC Criterion, Key Indicator, Metric &amp; audit reasoning...
+                        Reading document titles, institutional attributes &amp; academic keywords to determine exact NAAC {isBinaryRegime ? 'Attribute, Indicator' : 'Criterion, Key Indicator'}, Metric &amp; audit reasoning...
                       </p>
                     </div>
                   </div>
@@ -4862,7 +5104,7 @@ Respond in JSON ONLY:
                     </div>
                     <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/90 border border-indigo-200 text-xs font-bold text-indigo-900 shadow-2xs">
                       <Loader2 className="w-3.5 h-3.5 text-indigo-600 animate-spin shrink-0" />
-                      <span>2. Matching Criterion &amp; Metric</span>
+                      <span>2. Matching {isBinaryRegime ? 'Attribute' : 'Criterion'} &amp; Metric</span>
                     </div>
                     <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/70 border border-gray-200 text-xs font-semibold text-gray-600">
                       <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -4905,7 +5147,9 @@ Respond in JSON ONLY:
                       <thead>
                         <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                           <th className="py-2.5 px-3.5 w-[36%]">Document &amp; Nature</th>
-                          <th className="py-2.5 px-3 w-[30%]">Criteria &amp; KI</th>
+                          <th className="py-2.5 px-3 w-[30%]">
+                            {isBinaryRegime ? 'Attribute & Indicator' : 'Criteria & KI'}
+                          </th>
                           <th className="py-2.5 px-3 w-[24%]">Metric</th>
                           <th className="py-2.5 px-3 text-right w-[10%]">Actions</th>
                         </tr>
@@ -5010,7 +5254,7 @@ Respond in JSON ONLY:
                                         {itemCritCode}
                                       </span>
                                       <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10px] font-bold">
-                                        KI {itemKiCode}
+                                        {isBinaryRegime ? 'IND' : 'KI'} {itemKiCode}
                                       </span>
                                       {!useAi && batchItem.isManualEdit && (
                                         <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold" title="Manually customized for this document">
@@ -5982,7 +6226,7 @@ Respond in JSON ONLY:
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1">
-                        1. Criterion
+                        {isBinaryRegime ? '1. Attribute' : '1. Criterion'}
                       </label>
                       <select
                         value={editingDocModal.crit}
@@ -5996,7 +6240,7 @@ Respond in JSON ONLY:
                             (m) => m.criterionCode.toLowerCase() === nextCrit.toLowerCase()
                           );
                           const nextMetric =
-                            metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                            metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                             metrics[0]?.code ||
                             '1.1.1';
                           setEditingDocModal({
@@ -6018,7 +6262,7 @@ Respond in JSON ONLY:
 
                     <div>
                       <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1">
-                        2. Key Indicator
+                        {isBinaryRegime ? '2. Indicator' : '2. Key Indicator'}
                       </label>
                       <select
                         value={editingDocModal.ki}
@@ -6030,7 +6274,7 @@ Respond in JSON ONLY:
                               editingDocModal.crit.toLowerCase()
                           );
                           const nextMetric =
-                            metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                            metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                             metrics[0]?.code ||
                             '1.1.1';
                           setEditingDocModal({
@@ -6047,7 +6291,7 @@ Respond in JSON ONLY:
                             editingDocModal.crit.toLowerCase()
                         ).map((ki) => (
                           <option key={ki.code} value={ki.code}>
-                            KI {ki.code}: {ki.name}
+                            {isBinaryRegime ? 'IND' : 'KI'} {ki.code}: {ki.name}
                           </option>
                         ))}
                       </select>

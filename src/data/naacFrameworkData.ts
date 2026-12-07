@@ -17,6 +17,9 @@ export interface NaacSubMetricMaster {
   evidenceTypes?: string[];   // ['pdf', 'xlsx', 'docx', 'jpg']
   isMandatory: boolean;
   guidelines?: string;
+  editedBy?: string;
+  editedAt?: string;
+  previousName?: string;
 }
 
 export interface NaacMetricMaster {
@@ -29,6 +32,15 @@ export interface NaacMetricMaster {
   benchmark?: string;
   dataTemplateUrl?: string;
   subMetrics: NaacSubMetricMaster[];
+  /** Per-cycle & Master audit/versioning fields */
+  isLegacy?: boolean;
+  closedAt?: string;
+  closedBy?: string;
+  supersededByCode?: string;
+  auditNote?: string;
+  editedBy?: string;
+  editedAt?: string;
+  previousName?: string;
 }
 
 export interface NaacKeyIndicatorMaster {
@@ -38,6 +50,9 @@ export interface NaacKeyIndicatorMaster {
   weightage: number;          // e.g. 20
   description?: string;
   metrics: NaacMetricMaster[];
+  editedBy?: string;
+  editedAt?: string;
+  previousName?: string;
 }
 
 export interface NaacCriterionMaster {
@@ -47,6 +62,9 @@ export interface NaacCriterionMaster {
   weightage: number;          // e.g. 100
   description?: string;
   indicators: NaacKeyIndicatorMaster[];
+  editedBy?: string;
+  editedAt?: string;
+  previousName?: string;
 }
 
 export type NaacFrameworkType =
@@ -73,6 +91,10 @@ export interface NaacFrameworkProfile {
   description: string;
   totalWeightage: number;
   criteria: NaacCriterionMaster[];
+  /** Metadata stamped when frozen as a per-cycle snapshot */
+  snapshotRegime?: RegimeId;
+  clonedAt?: string;
+  customizedAt?: string;
 }
 
 // ---------------------------------------------------------------------------------
@@ -3134,6 +3156,7 @@ export const AVAILABLE_FRAMEWORK_PRESETS = [
 export interface ActiveNaacFrameworkLists {
   manualName: string;
   editionYear: string;
+  isCycleCustomized?: boolean;
   criteria: {
     id: string;
     code: string;
@@ -3149,6 +3172,7 @@ export interface ActiveNaacFrameworkLists {
     metricCodes: string[];
   }[];
   metrics: {
+    id: string;
     code: string;
     name: string;
     criterionId: string;
@@ -3157,26 +3181,158 @@ export interface ActiveNaacFrameworkLists {
     metricType: 'QnM' | 'QlM';
     weightage: number;
     description: string;
+    isLegacy?: boolean;
+    closedAt?: string;
+    closedBy?: string;
+    supersededByCode?: string;
+    auditNote?: string;
+    editedBy?: string;
+    editedAt?: string;
   }[];
 }
 
+export function institutionModeToTrack(institutionMode?: string): CollegeTrackId {
+  return institutionMode === 'autonomous_college'
+    ? 'autonomous'
+    : institutionMode === 'multi_college_university'
+    ? 'university'
+    : 'affiliated';
+}
+
+// ---------------------------------------------------------------------------------
+// PER-CYCLE FRAMEWORK SNAPSHOTS (Frozen per Cycle, Independently Editable in Cycle)
+// ---------------------------------------------------------------------------------
+
+export function getCycleSnapshotStorageKey(institutionMode: string | undefined, cycleId: string): string {
+  return `naac_cycle_framework_v1_${institutionMode || 'default'}_${cycleId}`;
+}
+
+function isSnapshotCompatibleWithRegime(profile: NaacFrameworkProfile, regime: RegimeId): boolean {
+  const hasAttributes =
+    profile.type === 'binary_10' ||
+    (Array.isArray(profile.criteria) &&
+      profile.criteria.some((c) => (c.code || '').toLowerCase().includes('attribute')));
+  if (regime === 'binary_10') {
+    return hasAttributes && (!profile.snapshotRegime || profile.snapshotRegime === 'binary_10');
+  }
+  return !hasAttributes && (!profile.snapshotRegime || profile.snapshotRegime === 'raf_7');
+}
+
 /**
- * Derive flattened Criteria, Key Indicators, and Metrics lists directly from the
- * official NAAC Framework Master profile for the active institutional track.
- * Supports live customization made inside NAAC Framework Master.
+ * Clone the current Master Template (for track + regime) and freeze it as this cycle's own snapshot.
+ * Called when initiating a new cycle or when a cycle's regime changes.
+ */
+export function cloneMasterFrameworkToCycle(
+  cycleId: string,
+  institutionMode: string | undefined,
+  regime: RegimeId = 'raf_7'
+): NaacFrameworkProfile {
+  const track = institutionModeToTrack(institutionMode);
+  const cloned: NaacFrameworkProfile = JSON.parse(
+    JSON.stringify(getTrackRegimeFramework(track, regime))
+  );
+  cloned.snapshotRegime = regime;
+  cloned.clonedAt = new Date().toISOString().slice(0, 10);
+  delete cloned.customizedAt;
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(getCycleSnapshotStorageKey(institutionMode, cycleId), JSON.stringify(cloned));
+      window.dispatchEvent(
+        new CustomEvent('naac-cycle-framework-updated', {
+          detail: { cycleId, institutionMode, regime, profile: cloned },
+        })
+      );
+    } catch (err) {
+      console.error(`[NAAC Framework] Failed to clone framework snapshot for cycle ${cycleId}:`, err);
+    }
+  }
+  return cloned;
+}
+
+/**
+ * Retrieve the frozen framework snapshot for a specific cycle.
+ * If no snapshot exists yet (e.g. legacy/seeded cycle) or the cycle's regime changed,
+ * it automatically freezes a snapshot from the current Master Template so future Master edits
+ * will not affect this cycle.
+ */
+export function getCycleFrameworkSnapshot(
+  cycleId: string,
+  institutionMode: string | undefined,
+  regime: RegimeId = 'raf_7'
+): NaacFrameworkProfile {
+  const track = institutionModeToTrack(institutionMode);
+  if (typeof window === 'undefined') {
+    return JSON.parse(JSON.stringify(getTrackRegimeFramework(track, regime)));
+  }
+
+  const key = getCycleSnapshotStorageKey(institutionMode, cycleId);
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as NaacFrameworkProfile;
+      if (parsed && Array.isArray(parsed.criteria) && isSnapshotCompatibleWithRegime(parsed, regime)) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn(`[NAAC Framework] Failed to load cycle snapshot for ${cycleId}:`, err);
+  }
+
+  // Auto-freeze from current Master Template on first read
+  const frozen: NaacFrameworkProfile = JSON.parse(
+    JSON.stringify(getTrackRegimeFramework(track, regime))
+  );
+  frozen.snapshotRegime = regime;
+  frozen.clonedAt = new Date().toISOString().slice(0, 10);
+  try {
+    localStorage.setItem(key, JSON.stringify(frozen));
+  } catch {
+    // ignore storage quota issues
+  }
+  return frozen;
+}
+
+/**
+ * Save in-cycle customizations to a specific cycle's snapshot without touching the Master Template
+ * or any other cycle.
+ */
+export function saveCycleFrameworkSnapshot(
+  cycleId: string,
+  institutionMode: string | undefined,
+  profile: NaacFrameworkProfile
+): void {
+  if (typeof window === 'undefined') return;
+  const updated: NaacFrameworkProfile = {
+    ...profile,
+    customizedAt: new Date().toISOString().slice(0, 10),
+  };
+  try {
+    localStorage.setItem(getCycleSnapshotStorageKey(institutionMode, cycleId), JSON.stringify(updated));
+    window.dispatchEvent(
+      new CustomEvent('naac-cycle-framework-updated', {
+        detail: { cycleId, institutionMode, profile: updated },
+      })
+    );
+  } catch (err) {
+    console.error(`[NAAC Framework] Failed to save cycle snapshot for ${cycleId}:`, err);
+  }
+}
+
+/**
+ * Derive flattened Criteria, Key Indicators, and Metrics lists directly from either:
+ * - The cycle's own frozen snapshot (when `cycleId` is provided), OR
+ * - The Master Template for the active institutional track & regime (when `cycleId` is omitted).
  */
 export function getActiveNaacFrameworkLists(
   institutionMode?: 'affiliated_college' | 'autonomous_college' | 'multi_college_university' | 'educational_institute' | string,
-  regime: RegimeId = 'raf_7'
+  regime: RegimeId = 'raf_7',
+  cycleId?: string
 ): ActiveNaacFrameworkLists {
-  const track: CollegeTrackId =
-    institutionMode === 'autonomous_college'
-      ? 'autonomous'
-      : institutionMode === 'multi_college_university'
-      ? 'university'
-      : 'affiliated';
-
-  const profile = getTrackRegimeFramework(track, regime);
+  const track = institutionModeToTrack(institutionMode);
+  const profile = cycleId
+    ? getCycleFrameworkSnapshot(cycleId, institutionMode, regime)
+    : getTrackRegimeFramework(track, regime);
 
   const criteria = profile.criteria.map((c) => ({
     id: c.id,
@@ -3200,6 +3356,7 @@ export function getActiveNaacFrameworkLists(
       });
       ki.metrics.forEach((m) => {
         metrics.push({
+          id: m.id,
           code: m.code,
           name: m.name,
           criterionId: c.id,
@@ -3208,6 +3365,13 @@ export function getActiveNaacFrameworkLists(
           metricType: m.metricType,
           weightage: m.weightage,
           description: m.description || '',
+          isLegacy: m.isLegacy,
+          closedAt: m.closedAt,
+          closedBy: m.closedBy,
+          supersededByCode: m.supersededByCode,
+          auditNote: m.auditNote,
+          editedBy: m.editedBy,
+          editedAt: m.editedAt,
         });
       });
     });
@@ -3216,8 +3380,144 @@ export function getActiveNaacFrameworkLists(
   return {
     manualName: profile.name,
     editionYear: profile.editionYear,
+    isCycleCustomized: Boolean(profile.customizedAt),
     criteria,
     keyIndicators,
     metrics,
   };
+}
+
+// ---------------------------------------------------------------------------------
+// FRAMEWORK VERSION SNAPSHOT HISTORY (Audit Trail & Point-in-Time Snapshot Loader)
+// ---------------------------------------------------------------------------------
+
+export type FrameworkSnapshotAction =
+  | 'baseline'
+  | 'added'
+  | 'edited'
+  | 'legacy_split'
+  | 'deleted'
+  | 'restored'
+  | 'imported';
+
+export interface NaacFrameworkVersionSnapshot {
+  id: string;
+  versionNumber: number;
+  effectiveFromYear?: string; // e.g. "2026-27"
+  timestamp: string;
+  displayTime: string;
+  editedBy: string;
+  changeSummary: string;
+  changesList?: string[];
+  note?: string;
+  itemCode?: string;
+  actionType: FrameworkSnapshotAction;
+  profile: NaacFrameworkProfile;
+}
+
+export function getMasterSnapshotHistoryKey(track: CollegeTrackId, regime: RegimeId): string {
+  return `naac_framework_snapshots_v1_master_${track}_${regime}`;
+}
+
+export function getCycleSnapshotHistoryKey(
+  institutionMode: string | undefined,
+  cycleId: string
+): string {
+  return `naac_framework_snapshots_v1_cycle_${institutionMode || 'default'}_${cycleId}`;
+}
+
+function formatSnapshotTimestamp(date: Date): string {
+  return date.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function getFrameworkSnapshots(historyKey: string): NaacFrameworkVersionSnapshot[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(historyKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as NaacFrameworkVersionSnapshot[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Record a new point-in-time snapshot after a framework edit.
+ * On the very first edit for a scope, automatically saves v1 ("Original Baseline")
+ * from `baselineProfile` so the user can always load or restore the pre-edit state.
+ */
+export function recordFrameworkSnapshot(
+  historyKey: string,
+  params: {
+    editedBy: string;
+    effectiveFromYear?: string;
+    baselineEffectiveFromYear?: string;
+    changeSummary: string;
+    changesList?: string[];
+    note?: string;
+    itemCode?: string;
+    actionType: FrameworkSnapshotAction;
+    profile: NaacFrameworkProfile;
+    baselineProfile?: NaacFrameworkProfile;
+  }
+): NaacFrameworkVersionSnapshot[] {
+  if (typeof window === 'undefined') return [];
+  const existing = getFrameworkSnapshots(historyKey);
+  const nextList = [...existing];
+  const now = new Date();
+
+  // Seed baseline right before the first recorded change
+  if (nextList.length === 0 && params.baselineProfile) {
+    const baselineDate = new Date(now.getTime() - 1000);
+    nextList.unshift({
+      id: `snap-base-${baselineDate.getTime()}`,
+      versionNumber: 1,
+      effectiveFromYear: params.baselineEffectiveFromYear || '2023-24',
+      timestamp: baselineDate.toISOString(),
+      displayTime: formatSnapshotTimestamp(baselineDate),
+      editedBy: 'System Default',
+      changeSummary: 'Original Baseline (Before Edits)',
+      actionType: 'baseline',
+      profile: JSON.parse(JSON.stringify(params.baselineProfile)),
+    });
+  }
+
+  const maxVer = nextList.reduce((max, s) => Math.max(max, s.versionNumber || 0), 0);
+  const newSnapshot: NaacFrameworkVersionSnapshot = {
+    id: `snap-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+    versionNumber: maxVer + 1,
+    effectiveFromYear: params.effectiveFromYear,
+    timestamp: now.toISOString(),
+    displayTime: formatSnapshotTimestamp(now),
+    editedBy: params.editedBy,
+    changeSummary: params.changeSummary,
+    ...(params.changesList && params.changesList.length > 0 ? { changesList: params.changesList } : {}),
+    ...(params.note ? { note: params.note } : {}),
+    itemCode: params.itemCode,
+    actionType: params.actionType,
+    profile: JSON.parse(JSON.stringify(params.profile)),
+  };
+
+  nextList.unshift(newSnapshot);
+  const trimmed = nextList.slice(0, 25);
+
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(trimmed));
+  } catch (err) {
+    // If localStorage is tight, trim further and retry
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(trimmed.slice(0, 10)));
+    } catch {
+      console.warn('[NAAC Framework] Snapshot history quota exceeded:', err);
+    }
+  }
+  return trimmed;
 }

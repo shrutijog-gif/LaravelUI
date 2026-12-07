@@ -246,7 +246,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       icon: 'circle',
       children: [
         { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
-        { id: 'naac-evidence-directory', label: 'Evidence Directory' },
         { id: 'naac-framework-master', label: 'Framework Master' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
@@ -411,7 +410,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
     { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
-    { id: 'naac-evidence-directory', label: 'Evidence Directory' },
     { id: 'naac-framework-master', label: 'Framework Master' },
     { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
     ...cyclesList.map((c) => {

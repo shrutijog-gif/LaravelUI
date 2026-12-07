@@ -18,7 +18,9 @@ import {
   Check,
   Eye,
   EyeOff,
-  AlertCircle
+  AlertCircle,
+  Lock,
+  History
 } from 'lucide-react';
 import {
   NaacEvidenceDocument,
@@ -74,8 +76,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
   const [frameworkRevision, setFrameworkRevision] = useState(0);
   const activeFramework = React.useMemo(
-    () => getActiveNaacFrameworkLists(demoMode, regime),
-    [demoMode, regime, frameworkRevision]
+    () => getActiveNaacFrameworkLists(demoMode, regime, cycleId),
+    [demoMode, regime, cycleId, frameworkRevision]
   );
   const NAAC_CRITERIA_SUMMARY = activeFramework.criteria;
   const KEY_INDICATORS = activeFramework.keyIndicators;
@@ -192,10 +194,12 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     window.addEventListener('auth-changed', syncScope);
     window.addEventListener('institution-mode-changed', syncScope);
     window.addEventListener('naac-track-framework-updated', syncFramework);
+    window.addEventListener('naac-cycle-framework-updated', syncFramework);
     return () => {
       window.removeEventListener('auth-changed', syncScope);
       window.removeEventListener('institution-mode-changed', syncScope);
       window.removeEventListener('naac-track-framework-updated', syncFramework);
+      window.removeEventListener('naac-cycle-framework-updated', syncFramework);
     };
   }, []);
 
@@ -506,7 +510,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     const finalKi = targetKi || '1.1';
     let finalMetric = targetMetric;
     if (!finalMetric) {
-      const match = NAAC_METRICS_LIST.find((m) => m.code.startsWith(finalKi));
+      const match =
+        NAAC_METRICS_LIST.find((m) => !m.isLegacy && m.code.startsWith(`${finalKi}.`)) ||
+        NAAC_METRICS_LIST.find((m) => !m.isLegacy);
       finalMetric = match ? match.code : '1.1.1';
     }
 
@@ -524,7 +530,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
     const matchingMetric = NAAC_METRICS_LIST.find(
-      (m) => m.criterionCode.toLowerCase() === critCode.toLowerCase()
+      (m) => !m.isLegacy && m.criterionCode.toLowerCase() === critCode.toLowerCase()
     )?.code || '1.1.1';
     handleFilesSelected(files, critCode, undefined, matchingMetric);
   };
@@ -535,7 +541,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     setDragOverKi(null);
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
-    const matchingMetric = NAAC_METRICS_LIST.find((m) => m.code.startsWith(kiCode))?.code || `${kiCode}.1`;
+    const matchingMetric =
+      NAAC_METRICS_LIST.find((m) => !m.isLegacy && m.code.startsWith(`${kiCode}.`))?.code ||
+      NAAC_METRICS_LIST.find((m) => !m.isLegacy && m.keyIndicatorCode === kiCode)?.code ||
+      `${kiCode}.1`;
     handleFilesSelected(files, critCode, kiCode, matchingMetric);
   };
 
@@ -667,7 +676,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by file name, criterion, or metric (e.g. 1.1.2 or Syllabus)..."
+              placeholder={
+                isBinaryRegime
+                  ? 'Search by file name, attribute, or metric (e.g. 1.1.1 or ABC)...'
+                  : 'Search by file name, criterion, or metric (e.g. 1.1.2 or Syllabus)...'
+              }
               className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-lg outline-none focus:bg-white focus:border-blue-500"
             />
           </div>
@@ -1100,7 +1113,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                 </span>
                                 {isKiDragOver && (
                                   <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold animate-pulse">
-                                    Drop to file into KI {kiCode}
+                                    Drop to file into {isBinaryRegime ? 'IND' : 'KI'} {kiCode}
                                   </span>
                                 )}
                               </div>
@@ -1180,12 +1193,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                     <div
                                       key={`metric-section-${metric.code}`}
                                       onDragEnter={(e) => {
+                                        if (metric.isLegacy) return;
                                         e.preventDefault();
                                         e.stopPropagation();
                                         setDragOverMetric(metric.code);
                                         setDragCursorPos({ x: e.clientX, y: e.clientY });
                                       }}
                                       onDragOver={(e) => {
+                                        if (metric.isLegacy) return;
                                         e.preventDefault();
                                         e.stopPropagation();
                                         if (dragOverMetric !== metric.code) {
@@ -1196,7 +1211,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                       className="relative bg-white"
                                     >
                                       {/* Smooth, Flicker-Free Full Metric Drop Overlay (With Center Confirmation Card) */}
-                                      {isThisMetricDragOver && (
+                                      {!metric.isLegacy && isThisMetricDragOver && (
                                         <div
                                           onDragOver={(e) => {
                                             e.preventDefault();
@@ -1241,7 +1256,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           }
                                         }}
                                         className={`pl-12 pr-4 py-2 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors border-y ${
-                                          isThisMetricDragOver
+                                          metric.isLegacy
+                                            ? 'bg-slate-100/80 hover:bg-slate-100 border-slate-200'
+                                            : isThisMetricDragOver
                                             ? 'bg-blue-100/90 ring-2 ring-blue-500'
                                             : metricDocs.length > 0
                                             ? 'bg-slate-50/70 hover:bg-slate-100/70 border-slate-200'
@@ -1305,11 +1322,55 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           )}
 
                                           {/* FULL METRIC TITLE */}
-                                          <span className="text-xs font-bold text-slate-800 truncate" title={metric.name}>
+                                          <span
+                                            className={`text-xs font-bold truncate ${
+                                              metric.isLegacy ? 'text-slate-500 line-through' : 'text-slate-800'
+                                            }`}
+                                            title={metric.name}
+                                          >
                                             {metric.name}
                                           </span>
 
-                                          {metricDocs.length === 0 && (
+                                          {metric.isLegacy && (
+                                            <span
+                                              title={`Closed${metric.closedBy ? ` by ${metric.closedBy}` : ''} on ${metric.closedAt || 'prior date'}${
+                                                metric.supersededByCode
+                                                  ? ` — replaced by Metric ${metric.supersededByCode} for new uploads`
+                                                  : ''
+                                              }`}
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold shrink-0"
+                                            >
+                                              <Lock className="w-2.5 h-2.5" />
+                                              <span>
+                                                Legacy · Closed {metric.closedAt || ''}
+                                                {metric.closedBy ? ` by ${metric.closedBy}` : ''}
+                                                {metric.supersededByCode ? ` → ${metric.supersededByCode}` : ''}
+                                              </span>
+                                            </span>
+                                          )}
+
+                                          {!metric.isLegacy && (metric.auditNote || metric.editedBy) && (
+                                            <span
+                                              title={[
+                                                metric.editedBy
+                                                  ? `Edited by ${metric.editedBy}${metric.editedAt ? ` on ${metric.editedAt}` : ''}`
+                                                  : null,
+                                                metric.auditNote || null,
+                                              ]
+                                                .filter(Boolean)
+                                                .join(' • ')}
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold shrink-0"
+                                            >
+                                              <History className="w-2.5 h-2.5" />
+                                              <span>
+                                                {metric.editedBy
+                                                  ? `Edited by ${metric.editedBy}${metric.editedAt ? ` · ${metric.editedAt}` : ''}`
+                                                  : 'Updated'}
+                                              </span>
+                                            </span>
+                                          )}
+
+                                          {!metric.isLegacy && metricDocs.length === 0 && (
                                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold shrink-0 shadow-2xs">
                                               <AlertCircle className="w-3 h-3 text-amber-700" />
                                               <span>No Evidence Attached</span>
@@ -1318,21 +1379,29 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                          
-
-                                          {/* Direct Add button */}
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              openUploadModal(crit.code, kiCode, metric.code);
-                                            }}
-                                            className="px-2.5 py-1 bg-[#1d4ed8] hover:bg-blue-800 text-white rounded-md text-[11px] font-bold inline-flex items-center gap-1 shadow-xs cursor-pointer transition-all hover:shadow active:scale-95 shrink-0"
-                                            title={`Upload evidence specifically for Metric ${metric.code}`}
-                                          >
-                                            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                            <span>Add</span>
-                                          </button>
+                                          {/* Direct Add button (hidden for Closed Legacy metrics) */}
+                                          {metric.isLegacy ? (
+                                            <span
+                                              title={`Closed on ${metric.closedAt || ''} — upload new documents under Metric ${metric.supersededByCode || 'active replacement'}`}
+                                              className="px-2 py-1 bg-slate-200/80 text-slate-600 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0"
+                                            >
+                                              <Lock className="w-3 h-3" />
+                                              <span>Read-only</span>
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openUploadModal(crit.code, kiCode, metric.code);
+                                              }}
+                                              className="px-2.5 py-1 bg-[#1d4ed8] hover:bg-blue-800 text-white rounded-md text-[11px] font-bold inline-flex items-center gap-1 shadow-xs cursor-pointer transition-all hover:shadow active:scale-95 shrink-0"
+                                              title={`Upload evidence specifically for Metric ${metric.code}`}
+                                            >
+                                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                                              <span>Add</span>
+                                            </button>
+                                          )}
 
                                           {/* Compile button if multiple selected */}
                                           {selectedCountInMetric > 1 && (
@@ -2015,11 +2084,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 />
               </div>
 
-              {/* Destination Criterion, Key Indicator & Metric */}
+              {/* Destination Criterion / Attribute, Key Indicator / Indicator & Metric */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                    1. Criterion
+                    {isBinaryRegime ? '1. Attribute' : '1. Criterion'}
                   </label>
                   <select
                     value={compilePdfModal.crit}
@@ -2033,7 +2102,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                         (m) => m.criterionCode.toLowerCase() === nextCrit.toLowerCase()
                       );
                       const nextMetric =
-                        metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                        metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                         metrics[0]?.code ||
                         '1.1.1';
                       setCompilePdfModal({
@@ -2056,7 +2125,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                 <div>
                   <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                    2. Key Indicator
+                    {isBinaryRegime ? '2. Indicator' : '2. Key Indicator'}
                   </label>
                   <select
                     value={compilePdfModal.ki}
@@ -2068,7 +2137,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                           compilePdfModal.crit.toLowerCase()
                       );
                       const nextMetric =
-                        metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                        metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                         metrics[0]?.code ||
                         '1.1.1';
                       setCompilePdfModal({
@@ -2086,7 +2155,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                         compilePdfModal.crit.toLowerCase()
                     ).map((ki) => (
                       <option key={ki.code} value={ki.code}>
-                        KI {ki.code}
+                        {isBinaryRegime ? 'IND' : 'KI'} {ki.code}
                       </option>
                     ))}
                   </select>
@@ -2272,10 +2341,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-              {/* Criterion Selection */}
+              {/* Criterion / Attribute Selection */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  1. Target Criterion
+                  {isBinaryRegime ? '1. Target Attribute' : '1. Target Criterion'}
                 </label>
                 <select
                   value={editingDocModal.crit}
@@ -2289,7 +2358,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                       (m) => m.criterionCode.toLowerCase() === nextCrit.toLowerCase()
                     );
                     const nextMetric =
-                      metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                      metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                       metrics[0]?.code ||
                       '1.1.1';
                     setEditingDocModal({
@@ -2309,10 +2378,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 </select>
               </div>
 
-              {/* Key Indicator Selection */}
+              {/* Key Indicator / Indicator Selection */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  2. Key Indicator
+                  {isBinaryRegime ? '2. Indicator' : '2. Key Indicator'}
                 </label>
                 <select
                   value={editingDocModal.ki}
@@ -2324,7 +2393,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                         editingDocModal.crit.toLowerCase()
                     );
                     const nextMetric =
-                      metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                      metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                       metrics[0]?.code ||
                       '1.1.1';
                     setEditingDocModal({
@@ -2341,7 +2410,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                       editingDocModal.crit.toLowerCase()
                   ).map((ki) => (
                     <option key={ki.code} value={ki.code}>
-                      KI {ki.code}: {ki.name}
+                      {isBinaryRegime ? 'IND' : 'KI'} {ki.code}: {ki.name}
                     </option>
                   ))}
                 </select>
@@ -2444,7 +2513,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                     Upload NAAC Evidence Document
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    File evidence under Criterion, Key Indicator, and Metric
+                    File evidence under {isBinaryRegime ? 'Attribute, Indicator, and Metric' : 'Criterion, Key Indicator, and Metric'}
                   </p>
                 </div>
               </div>
@@ -2458,10 +2527,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-              {/* Criterion Selection */}
+              {/* Criterion / Attribute Selection */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  1. Target Criterion
+                  {isBinaryRegime ? '1. Target Attribute' : '1. Target Criterion'}
                 </label>
                 <select
                   value={uploadModalState.crit}
@@ -2475,7 +2544,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                       (m) => m.criterionCode.toLowerCase() === nextCrit.toLowerCase()
                     );
                     const nextMetric =
-                      metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                      metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                       metrics[0]?.code ||
                       '1.1.1';
                     setUploadModalState({
@@ -2495,10 +2564,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 </select>
               </div>
 
-              {/* Key Indicator Selection */}
+              {/* Key Indicator / Indicator Selection */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  2. Key Indicator (KI)
+                  {isBinaryRegime ? '2. Indicator' : '2. Key Indicator (KI)'}
                 </label>
                 <select
                   value={uploadModalState.ki}
@@ -2510,7 +2579,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                         uploadModalState.crit.toLowerCase()
                     );
                     const nextMetric =
-                      metrics.find((m) => m.code.startsWith(nextKi))?.code ||
+                      metrics.find((m) => m.code.startsWith(`${nextKi}.`))?.code ||
                       metrics[0]?.code ||
                       '1.1.1';
                     setUploadModalState({
@@ -2527,7 +2596,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                       uploadModalState.crit.toLowerCase()
                   ).map((ki) => (
                     <option key={ki.code} value={ki.code}>
-                      KI {ki.code}: {ki.name}
+                      {isBinaryRegime ? 'IND' : 'KI'} {ki.code}: {ki.name}
                     </option>
                   ))}
                 </select>
@@ -2557,8 +2626,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 >
                   {NAAC_METRICS_LIST.filter(
                     (m) =>
+                      !m.isLegacy &&
                       m.criterionCode.toLowerCase() ===
-                      uploadModalState.crit.toLowerCase()
+                        uploadModalState.crit.toLowerCase()
                   ).map((m) => (
                     <option key={m.code} value={m.code}>
                       Metric {m.code} ({m.metricType}) — {m.name}
@@ -2893,9 +2963,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   }}
                   className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:outline-none focus:border-blue-500 cursor-pointer"
                 >
-                  {NAAC_METRICS_LIST.map((m) => (
-                    <option key={m.code} value={m.code}>
-                      Metric {m.code} — {m.name}
+                  {NAAC_METRICS_LIST.filter(
+                    (m) => !m.isLegacy || m.code === reuploadModalState.metric
+                  ).map((m) => (
+                    <option key={m.code} value={m.code} disabled={Boolean(m.isLegacy)}>
+                      Metric {m.code} — {m.name}{m.isLegacy ? ' (Closed Legacy)' : ''}
                     </option>
                   ))}
                 </select>
