@@ -42,6 +42,7 @@ import {
 import { getStoredAuthUser } from '../../../services/authService';
 import { ApprovalProgressDots } from '../../common/ApprovalProgressDots';
 import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
+import { InstitutionLogoBadge } from '../../common/InstitutionLogoBadge';
 import {
   getStoredInstitutionMode,
   getActiveInstitutionProfile,
@@ -1310,36 +1311,64 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                         </div>
                                       </div>
 
-                                      {/* TIER 4: DOCUMENTS (Droppable Zone with VS Code Tree Guide Line) */}
-                                      {isMetricExpanded && sortedMetricDocs.length > 0 && (
-                                        <div className="relative divide-y divide-gray-100 bg-white">
-                                          {/* Subtle VS Code Vertical Tree Guide Line */}
-                                          <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-300 pointer-events-none" />
+                                      {/* TIER 4: DOCUMENTS (Grouped by College with Logo in University All-Colleges view, flat otherwise) */}
+                                      {isMetricExpanded && sortedMetricDocs.length > 0 && (() => {
+                                        const shouldGroupByCollege =
+                                          isUniversity3Tier &&
+                                          userScopeLevel === 'university' &&
+                                          collegeFilter === 'ALL';
 
+                                        const getCollegeTheme = (schoolId: string) => {
+                                          if (schoolId === 'school-biz') {
+                                            return {
+                                              barBg: 'bg-emerald-50/55 border-l-2 border-l-emerald-500',
+                                              titleText: 'text-emerald-950',
+                                              codePill: 'bg-emerald-100/80 text-emerald-800 border-emerald-200',
+                                              countPill: 'bg-white text-emerald-700 border-emerald-200',
+                                            };
+                                          }
+                                          if (schoolId === 'school-design') {
+                                            return {
+                                              barBg: 'bg-purple-50/55 border-l-2 border-l-purple-500',
+                                              titleText: 'text-purple-950',
+                                              codePill: 'bg-purple-100/80 text-purple-800 border-purple-200',
+                                              countPill: 'bg-white text-purple-700 border-purple-200',
+                                            };
+                                          }
+                                          return {
+                                            barBg: 'bg-blue-50/55 border-l-2 border-l-blue-500',
+                                            titleText: 'text-blue-950',
+                                            codePill: 'bg-blue-100/80 text-blue-800 border-blue-200',
+                                            countPill: 'bg-white text-blue-700 border-blue-200',
+                                          };
+                                        };
 
-                                          {sortedMetricDocs.map((doc) => {
-                                              const isAiUploaded = Boolean(
-                                                doc.aiAutoFiled || doc.aiReason
-                                              );
-                                              const isPopoverOpen = openAiPopoverId === doc.id;
-                                              const isCompiledPopoverOpen =
-                                                openCompiledPopoverId === doc.id;
-                                              const isDocChecked = selectedDocIds.includes(doc.id);
-                                              const isRecentlyAdded = recentlyAddedDocIds.includes(doc.id);
+                                        const renderDocumentRow = (
+                                          doc: NaacEvidenceDocument,
+                                          rowIndentClass: string
+                                        ) => {
+                                          const isAiUploaded = Boolean(
+                                            doc.aiAutoFiled || doc.aiReason
+                                          );
+                                          const isPopoverOpen = openAiPopoverId === doc.id;
+                                          const isCompiledPopoverOpen =
+                                            openCompiledPopoverId === doc.id;
+                                          const isDocChecked = selectedDocIds.includes(doc.id);
+                                          const isRecentlyAdded = recentlyAddedDocIds.includes(doc.id);
 
-                                              return (
-                                                <div
-                                                  key={doc.id}
-                                                  className={`pl-16 pr-4 py-2 flex items-center justify-between gap-3 text-xs transition-all duration-1000 ${
-                                                    isRecentlyAdded
-                                                      ? 'bg-emerald-50/90 border-y border-emerald-300 ring-1 ring-emerald-400'
-                                                      : doc.isCompiledPdf
-                                                      ? 'bg-blue-50/40 hover:bg-blue-50/60'
-                                                      : isDocChecked
-                                                      ? 'bg-blue-50/25 hover:bg-blue-50/40'
-                                                      : 'bg-white hover:bg-blue-50/30'
-                                                  }`}
-                                                >
+                                          return (
+                                            <div
+                                              key={doc.id}
+                                              className={`${rowIndentClass} pr-4 py-2 flex items-center justify-between gap-3 text-xs transition-all duration-1000 ${
+                                                isRecentlyAdded
+                                                  ? 'bg-emerald-50/90 border-y border-emerald-300 ring-1 ring-emerald-400'
+                                                  : doc.isCompiledPdf
+                                                  ? 'bg-blue-50/40 hover:bg-blue-50/60'
+                                                  : isDocChecked
+                                                  ? 'bg-blue-50/25 hover:bg-blue-50/40'
+                                                  : 'bg-white hover:bg-blue-50/30'
+                                              }`}
+                                            >
                                                   {/* Tree Connector + Checkbox + File Format Badge + Filename + Size */}
                                                   <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
                                                     <input
@@ -1495,22 +1524,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     )}
                                                   </div>
 
-                                                  {/* Right Side: College Tag (3-Tier), Approval Dots, Uploader, Date & Actions */}
+                                                  {/* Right Side: Approval Dots, Uploader, Date & Actions */}
                                                   <div className="flex items-center gap-3 shrink-0">
-                                                    {isUniversity3Tier && doc.schoolId && (() => {
-                                                      const schoolMatch = MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find(
-                                                        (s) => s.id === doc.schoolId
-                                                      );
-                                                      const label = schoolMatch?.code || doc.schoolName || doc.schoolId;
-                                                      return (
-                                                        <span
-                                                          className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold"
-                                                          title={schoolMatch?.name || doc.schoolName}
-                                                        >
-                                                          {label}
-                                                        </span>
-                                                      );
-                                                    })()}
 
                                                     {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions */}
                                                     {(() => {
@@ -1714,9 +1729,141 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                   </div>
                                                 </div>
                                               );
+                                            };
+
+                                        if (!shouldGroupByCollege) {
+                                          return (
+                                            <div className="relative divide-y divide-gray-100 bg-white">
+                                              <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-300 pointer-events-none" />
+                                              {sortedMetricDocs.map((doc) =>
+                                                renderDocumentRow(doc, 'pl-16')
+                                              )}
+                                            </div>
+                                          );
+                                        }
+
+                                        // Club documents by Constituent College (canonical university order)
+                                        const collegeGroups: {
+                                          schoolId: string;
+                                          schoolName: string;
+                                          schoolCode: string;
+                                          docs: NaacEvidenceDocument[];
+                                        }[] = [];
+
+                                        const assignedIds = new Set<string>();
+                                        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.forEach((school) => {
+                                          const matched = sortedMetricDocs.filter(
+                                            (d) =>
+                                              normalizeUniversitySchoolId(d.schoolId, d.schoolName) ===
+                                              school.id
+                                          );
+                                          if (matched.length > 0) {
+                                            matched.forEach((m) => assignedIds.add(m.id));
+                                            collegeGroups.push({
+                                              schoolId: school.id,
+                                              schoolName: school.name,
+                                              schoolCode: school.code,
+                                              docs: matched,
+                                            });
+                                          }
+                                        });
+
+                                        const remainingDocs = sortedMetricDocs.filter(
+                                          (d) => !assignedIds.has(d.id)
+                                        );
+                                        if (remainingDocs.length > 0) {
+                                          const existingEng = collegeGroups.find(
+                                            (g) => g.schoolId === 'school-eng'
+                                          );
+                                          if (existingEng) {
+                                            existingEng.docs = [...existingEng.docs, ...remainingDocs];
+                                          } else {
+                                            collegeGroups.push({
+                                              schoolId: 'school-eng',
+                                              schoolName: 'College of Engineering',
+                                              schoolCode: 'COE',
+                                              docs: remainingDocs,
+                                            });
+                                          }
+                                        }
+
+                                        return (
+                                          <div className="relative bg-white divide-y divide-slate-200/80">
+                                            <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-300 pointer-events-none" />
+                                            {collegeGroups.map((group) => {
+                                              const theme = getCollegeTheme(group.schoolId);
+                                              const groupDocIds = group.docs.map((d) => d.id);
+                                              const isAllGroupSelected =
+                                                groupDocIds.length > 0 &&
+                                                groupDocIds.every((id) =>
+                                                  selectedDocIds.includes(id)
+                                                );
+
+                                              return (
+                                                <div
+                                                  key={group.schoolId}
+                                                  className="divide-y divide-gray-100"
+                                                >
+                                                  {/* College Logo Sub-Header */}
+                                                  <div
+                                                    className={`pl-16 pr-4 py-1.5 flex items-center justify-between gap-2 ${theme.barBg}`}
+                                                  >
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={isAllGroupSelected}
+                                                        onChange={() => {
+                                                          if (isAllGroupSelected) {
+                                                            setSelectedDocIds((prev) =>
+                                                              prev.filter(
+                                                                (id) => !groupDocIds.includes(id)
+                                                              )
+                                                            );
+                                                          } else {
+                                                            setSelectedDocIds((prev) =>
+                                                              Array.from(
+                                                                new Set([...prev, ...groupDocIds])
+                                                              )
+                                                            );
+                                                          }
+                                                        }}
+                                                        className="w-3.5 h-3.5 rounded border-gray-300 text-[#1d4ed8] focus:ring-blue-500 accent-[#1d4ed8] cursor-pointer shrink-0"
+                                                        title={`Select all ${group.docs.length} docs from ${group.schoolName}`}
+                                                      />
+                                                      <InstitutionLogoBadge
+                                                        unitId={group.schoolId}
+                                                        size={20}
+                                                      />
+                                                      <span
+                                                        className={`text-xs font-bold truncate ${theme.titleText}`}
+                                                      >
+                                                        {group.schoolName}
+                                                      </span>
+                                                      <span
+                                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${theme.codePill}`}
+                                                      >
+                                                        {group.schoolCode}
+                                                      </span>
+                                                    </div>
+
+                                                    <span
+                                                      className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold shrink-0 ${theme.countPill}`}
+                                                    >
+                                                      {group.docs.length}{' '}
+                                                      {group.docs.length === 1 ? 'Doc' : 'Docs'}
+                                                    </span>
+                                                  </div>
+
+                                                  {/* Clubbed Documents of this College */}
+                                                  {group.docs.map((doc) =>
+                                                    renderDocumentRow(doc, 'pl-20')
+                                                  )}
+                                                </div>
+                                              );
                                             })}
                                           </div>
-                                        )}
+                                        );
+                                      })()}
                                     </div>
                                   );
                                 })}
