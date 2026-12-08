@@ -41,8 +41,6 @@ import {
 } from '../../../data/institutionHierarchyData';
 import { RowActionButtons } from '../../common/RowActionButtons';
 
-const ICON_OPTIONS = ['📋', '🏛️', '🛡️', '🎓', '📜', '👑', '🏢', '💼', '⚙️', '👤', '🎖️', '📊'];
-
 const LEVEL_OPTIONS = [
   'L0 Contributor',
   'L1 Dept Reviewer',
@@ -821,7 +819,7 @@ export const ManageUsersModule: React.FC = () => {
                               return (
                                 <div key={asg.id} className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-semibold text-gray-900">
-                                    {r?.avatarIcon || '👤'} {r?.name || asg.roleId}
+                                    {r?.name || asg.roleId}
                                   </span>
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getPermissionBadgeStyle(
@@ -949,23 +947,18 @@ export const ManageUsersModule: React.FC = () => {
                     return (
                       <tr key={r.id} className="hover:bg-blue-50/20 transition-colors">
                         <td className="py-3 px-4 max-w-md">
-                          <div className="flex items-start gap-2.5">
-                            <span className="w-8 h-8 rounded-lg bg-slate-100 border border-gray-200 flex items-center justify-center text-base shrink-0">
-                              {r.avatarIcon || '👤'}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="font-bold text-gray-900">{r.name}</p>
-                                {!r.isSystem && (
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
-                                    Custom
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
-                                {r.description}
-                              </p>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="font-bold text-gray-900">{r.name}</p>
+                              {!r.isSystem && (
+                                <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                                  Custom
+                                </span>
+                              )}
                             </div>
+                            <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+                              {r.description}
+                            </p>
                           </div>
                         </td>
 
@@ -1483,26 +1476,6 @@ export const ManageUsersModule: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">Role Icon</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ICON_OPTIONS.map((icon) => (
-                      <button
-                        key={icon}
-                        type="button"
-                        onClick={() => setRoleForm((p) => ({ ...p, avatarIcon: icon }))}
-                        className={`w-9 h-9 rounded-lg border text-base flex items-center justify-center transition-all cursor-pointer ${
-                          roleForm.avatarIcon === icon
-                            ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-200'
-                            : 'bg-white border-gray-200 hover:bg-gray-50'
-                        }`}
-                      >
-                        {icon}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div>

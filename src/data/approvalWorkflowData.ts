@@ -10,7 +10,7 @@
  */
 
 import { InstitutionDemoMode, getStoredInstitutionMode } from './institutionHierarchyData';
-import { getStoredRoles, getStoredUsers } from './userRoleData';
+import { getStoredRoles, getStoredUsers, getRolesForActiveMode } from './userRoleData';
 
 export type ApprovalModuleType =
   | 'naac'
@@ -1041,15 +1041,10 @@ export const getDynamicUsersForRole = (roleId: string): RoleUserOption[] => {
 };
 
 /**
- * Get roles available for a given institutional track from Managed Roles store (live synced)
+ * Get ALL roles available for a given institutional track directly from Manage Roles store (1-to-1 live sync)
  */
 export const getDynamicRolesForTrack = (mode: InstitutionDemoMode): ApproverRoleOption[] => {
-  const storedRoles = getStoredRoles();
-  const matching = storedRoles.filter(
-    (r) =>
-      r.id !== 'faculty' &&
-      (!r.applicableTracks || r.applicableTracks.length === 0 || r.applicableTracks.includes(mode))
-  );
+  const matching = getRolesForActiveMode(mode);
 
   if (matching.length > 0) {
     return matching.map((r) => {
@@ -1059,7 +1054,7 @@ export const getDynamicRolesForTrack = (mode: InstitutionDemoMode): ApproverRole
         label: r.name,
         defaultPersonName: users[0]?.name || r.name,
         levelBadge: r.levelBadge,
-        avatarIcon: r.avatarIcon || '👤',
+        avatarIcon: '',
         description: r.description,
       };
     });

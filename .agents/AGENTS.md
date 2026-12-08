@@ -46,3 +46,11 @@
 - **Entire Card Clickable**: The full card element is a clickable link (`<a>`) linked to `fileUrl`.
 - **Rich Aesthetics**: Utilize modern typography, glassmorphism pills, micro-gradients, and smooth hover elevation so cards look vibrant and state-of-the-art.
 - **No Automatic Git Commits**: Do NOT run `git commit` or `git push`. The user handles all git commits and version control manually.
+
+<!-- codebase-memory-mcp:start -->
+## Codebase Memory (Graph-First Exploration)
+
+- For structural codebase exploration, dependency tracing, and change-impact analysis, use the installed `codebase-memory` skill ([SKILL.md](file:///d:/projects/LaravelUI/LaravelUI/.agents/skills/codebase-memory/SKILL.md)) and the `codebase-memory-mcp` MCP server.
+- Prioritize graph tools before exploring multiple source files: `list_projects`, `search_graph`, `trace_path`, `query_graph`, `get_code_snippet`, and `detect_changes` (and `index_repository` / `index_status` when refreshing or checking index freshness).
+- Always check index freshness before relying on graph results, verify material findings against actual source files, and use `detect_changes` to assess impact after edits.
+<!-- codebase-memory-mcp:end -->

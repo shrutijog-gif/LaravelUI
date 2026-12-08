@@ -1596,6 +1596,17 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                             >
                               {activeCycle.status}
                             </span>
+                            <span
+                              className={`text-[10.5px] font-bold px-2 py-0.5 rounded-md border ${
+                                activeCycle.regime === 'binary_10'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : 'bg-[#0f2748] text-white border-[#0f2748]'
+                              }`}
+                            >
+                              {activeCycle.regime === 'binary_10'
+                                ? 'Binary · 10 Attributes'
+                                : 'RAF · 7 Criteria'}
+                            </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1674,8 +1685,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                                 className="rounded-xl border border-slate-200/80 hover:border-blue-300 bg-slate-50/60 hover:bg-white px-3.5 py-3 transition-all cursor-pointer flex items-center justify-between gap-3 group"
                               >
                                 <div className="min-w-0">
-                                  <div className="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">
-                                    {cycle.cycleNumber}
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">
+                                      {cycle.cycleNumber}
+                                    </span>
+                                    <span
+                                      className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                                        cycle.regime === 'binary_10'
+                                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                          : 'bg-[#0f2748] text-white border-[#0f2748]'
+                                      }`}
+                                    >
+                                      {cycle.regime === 'binary_10'
+                                        ? 'Binary · 10 Attributes'
+                                        : 'RAF · 7 Criteria'}
+                                    </span>
                                   </div>
                                   <div className="text-[11px] text-slate-400 font-medium mt-0.5">
                                     {cycle.yearFrom} – {cycle.yearTo}

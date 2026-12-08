@@ -759,7 +759,7 @@ export const ApprovalFlowModule: React.FC = () => {
                                 >
                                   {availableRoles.map((r) => (
                                     <option key={r.id} value={r.id}>
-                                      {r.avatarIcon} {r.label}
+                                      {r.label}
                                     </option>
                                   ))}
                                 </select>

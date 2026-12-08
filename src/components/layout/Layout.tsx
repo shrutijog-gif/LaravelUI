@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
@@ -87,6 +87,20 @@ export const Layout: React.FC<LayoutProps> = ({
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [portalRole, setPortalRole] = useState<'superadmin' | 'collegeadmin'>(initialPortalRole);
+
+  // Whenever the user switches institutional demo mode, navigate straight to that demo's Dashboard
+  useEffect(() => {
+    const handleDemoSwitch = () => {
+      setPortalRole('collegeadmin');
+      setCycleQifTarget(null);
+      setActiveModuleId('dashboard');
+      setActiveModuleLabel('Dashboard');
+    };
+    window.addEventListener('institution-mode-changed', handleDemoSwitch);
+    return () => {
+      window.removeEventListener('institution-mode-changed', handleDemoSwitch);
+    };
+  }, []);
 
   const toggleSidebar = () => {
     setSidebarOpen(prev => !prev);

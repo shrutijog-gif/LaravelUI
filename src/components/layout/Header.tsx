@@ -284,17 +284,6 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="text-slate-900 font-bold truncate">{demoInstitutionName}</span>
         </span>
 
-        {/* Compact Demo Settings Button */}
-        <button
-          type="button"
-          onClick={() => setIsDemoDrawerOpen(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] shadow-2xs transition-colors cursor-pointer active:scale-95"
-          title="Open Demo Setup & Customizer Drawer"
-        >
-          <SlidersHorizontal className="w-3 h-3 text-blue-100" />
-          <span>Demo Settings</span>
-        </button>
-
         {/* Reset Demo Button */}
         <button 
           type="button"
@@ -532,6 +521,17 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
         </div>
+
+        {/* Compact Demo Settings Button (Far Right) */}
+        <button
+          type="button"
+          onClick={() => setIsDemoDrawerOpen(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] shadow-2xs transition-colors cursor-pointer active:scale-95 shrink-0"
+          title="Open Demo Setup & Customizer Drawer"
+        >
+          <SlidersHorizontal className="w-3 h-3 text-blue-100" />
+          <span>Demo Settings</span>
+        </button>
       </div>
 
       {/* Demo Reset Toast Notification */}
