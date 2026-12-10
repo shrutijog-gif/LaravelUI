@@ -1034,14 +1034,17 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                           )
                         );
 
-                        const allMetricsForKi = [
+                        const allMetricsForKi: typeof officialMetricsForKi = [
                           ...officialMetricsForKi,
                           ...extraMetricCodes.map((code) => ({
+                            id: `extra-metric-${code}`,
                             code,
                             name: `Metric ${code} Evidence`,
                             criterionId: crit.id,
                             criterionCode: crit.code,
+                            keyIndicatorCode: kiCode,
                             metricType: 'QnM' as const,
+                            weightage: 0,
                             description: 'Uploaded Supporting Evidence',
                           })),
                         ].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
