@@ -81,7 +81,6 @@ import {
   QualitativeMetricTarget,
 } from './QualitativeResponseDrawer';
 import { QuantitativeResponseDrawer } from './QuantitativeResponseDrawer';
-import { AttachFileModal, SelectedAttachFile } from './AttachFileModal';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -139,6 +138,67 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const [searchQuery, setSearchQuery] = useState('');
   const [criterionFilter, setCriterionFilter] = useState<string>('ALL');
   const isQualitativeCaptureEnabled = !isBinaryRegime;
+
+  // Resolve current non-Super-Admin user ID (works for both Manage Users login and Demo Settings persona switch)
+  const effectiveAuthUserId = React.useMemo(() => {
+    if (!authUser || authUser.isSuperAdmin) return undefined;
+    if (authUser.id) return authUser.id;
+    const matched = activeUsersList.find(
+      (u) =>
+        (authUser.email && u.email.toLowerCase() === authUser.email.toLowerCase()) ||
+        (authUser.name && u.name.toLowerCase() === authUser.name.toLowerCase())
+    );
+    return matched?.id;
+  }, [authUser, activeUsersList]);
+
+  // Criteria / Attributes where the logged-in user is assigned as Head or Team member
+  const assignedCriterionCodes = React.useMemo(() => {
+    if (!effectiveAuthUserId) return new Set<string>();
+    const set = new Set<string>();
+    NAAC_CRITERIA_SUMMARY.forEach((crit) => {
+      const owners = resolveCriterionOwners(
+        cycleId,
+        regime,
+        crit.code,
+        allocations,
+        activeUsersList,
+        demoMode
+      );
+      if (owners.userIds.includes(effectiveAuthUserId)) {
+        set.add(crit.code);
+      }
+    });
+    return set;
+  }, [
+    effectiveAuthUserId,
+    NAAC_CRITERIA_SUMMARY,
+    cycleId,
+    regime,
+    allocations,
+    activeUsersList,
+    demoMode,
+  ]);
+
+  // If this user is assigned to specific Criterion/Attribute team(s), automatically show ONLY those criteria
+  const isScopedToAssignedCriteria = Boolean(
+    effectiveAuthUserId && !authUser?.isSuperAdmin && assignedCriterionCodes.size > 0
+  );
+
+  const visibleCriteria = React.useMemo(
+    () =>
+      isScopedToAssignedCriteria
+        ? NAAC_CRITERIA_SUMMARY.filter((c) => assignedCriterionCodes.has(c.code))
+        : NAAC_CRITERIA_SUMMARY,
+    [isScopedToAssignedCriteria, NAAC_CRITERIA_SUMMARY, assignedCriterionCodes]
+  );
+
+  const visibleMetrics = React.useMemo(
+    () =>
+      isScopedToAssignedCriteria
+        ? NAAC_METRICS_LIST.filter((m) => assignedCriterionCodes.has(m.criterionCode))
+        : NAAC_METRICS_LIST,
+    [isScopedToAssignedCriteria, NAAC_METRICS_LIST, assignedCriterionCodes]
+  );
 
   const qualitativeByMetric = React.useMemo(() => {
     const map = new Map<string, NaacQualitativeResponse>();
@@ -306,6 +366,25 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     setExpandedKis({ '1.1': true });
   }, [regime]);
 
+  // Auto-expand assigned criteria when a team member logs in or switches persona
+  useEffect(() => {
+    if (!isScopedToAssignedCriteria) return;
+    if (criterionFilter !== 'ALL' && !assignedCriterionCodes.has(criterionFilter)) {
+      setCriterionFilter('ALL');
+    }
+    const openCrits: Record<string, boolean> = {};
+    const openKis: Record<string, boolean> = {};
+    visibleCriteria.forEach((c) => {
+      openCrits[c.code] = true;
+      const firstKi = KEY_INDICATORS.find(
+        (k) => k.criterionCode.toLowerCase() === c.code.toLowerCase()
+      );
+      if (firstKi) openKis[firstKi.code] = true;
+    });
+    setExpandedCrits(openCrits);
+    setExpandedKis((prev) => ({ ...prev, ...openKis }));
+  }, [isScopedToAssignedCriteria, effectiveAuthUserId, visibleCriteria]);
+
   // Multi-selection state
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
 
@@ -350,14 +429,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     file: File | null;
   } | null>(null);
 
-  // Metric-specific Attach File (File Manager) Modal State
-  const [attachFileModalTarget, setAttachFileModalTarget] = useState<{
-    crit: string;
-    ki: string;
-    metric: string;
-    metricName: string;
-  } | null>(null);
-
   // Reject Document (or QlM / QnM Answer) Reason Modal State
   const [rejectModalState, setRejectModalState] = useState<{
     docId: string;
@@ -390,7 +461,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const modalFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const openUploadModal = (targetCrit?: string, targetKi?: string, targetMetric?: string) => {
-    const defaultCrit = NAAC_CRITERIA_SUMMARY[0]?.code || (isBinaryRegime ? 'Attribute 1' : 'Criterion 1');
+    const defaultCrit = visibleCriteria[0]?.code || NAAC_CRITERIA_SUMMARY[0]?.code || (isBinaryRegime ? 'Attribute 1' : 'Criterion 1');
     const finalCrit = targetCrit || (criterionFilter !== 'ALL' ? criterionFilter : defaultCrit);
     const kis = KEY_INDICATORS.filter(
       (k) => k.criterionCode.toLowerCase() === finalCrit.toLowerCase()
@@ -414,7 +485,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploadTargetTarget, setUploadTargetTarget] = useState<{ crit: string; ki: string; metric: string } | null>(null);
+  const uploadTargetRef = useRef<{ crit: string; ki: string; metric: string } | null>(null);
 
   // Canonical format helpers (supports both RAF Criterion 1–7 and Binary Attribute 1–10)
   const toCanonicalCrit = (val: string) => {
@@ -621,96 +692,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     reader.readAsDataURL(file);
   };
 
-  // Attach one or more files selected/uploaded from the File Manager directly into a metric
-  const attachSelectedFilesToMetric = (
-    selectedFiles: SelectedAttachFile[],
-    target: { crit: string; ki: string; metric: string; metricName: string }
-  ) => {
-    if (selectedFiles.length === 0) return;
-
-    const canonicalCrit = toCanonicalCrit(target.crit);
-    const canonicalMetric = toCanonicalMetric(target.metric);
-    const critObj =
-      NAAC_CRITERIA_SUMMARY.find(
-        (c) => c.code.toLowerCase() === canonicalCrit.toLowerCase()
-      ) || NAAC_CRITERIA_SUMMARY[0];
-    const metricObj = NAAC_METRICS_LIST.find((m) => m.code === canonicalMetric);
-    const parts = canonicalMetric.split('.');
-    const kiCode = target.ki || (parts.length >= 2 ? `${parts[0]}.${parts[1]}` : '1.1');
-
-    const effectiveCollegeIdForUpload =
-      lockedCollegeObj?.id || (collegeFilter !== 'ALL' ? collegeFilter : undefined);
-    const activeWf = getResolvedWorkflowForScope('naac', effectiveCollegeIdForUpload);
-    const step1 = activeWf.stages[0];
-    const step1Approver = getStageApproversDisplay(step1);
-
-    const selectedSchoolObj = isUniversity3Tier
-      ? lockedCollegeObj ||
-        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter) ||
-        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]
-      : undefined;
-
-    const selectedDeptObj =
-      lockedDepartmentObj ||
-      (departmentFilter !== 'ALL'
-        ? scopedDepartmentsList.find((d) => d.id === departmentFilter)
-        : undefined) ||
-      (selectedSchoolObj ? selectedSchoolObj.departments[0] : activeInstitutionProfile.departments[0]);
-
-    const addedIds: string[] = [];
-
-    selectedFiles.forEach((file, idx) => {
-      const newDocId = `naac-qif-doc-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`;
-      addedIds.push(newDocId);
-      const newDoc: Partial<NaacEvidenceDocument> = {
-        id: newDocId,
-        title: file.name.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' '),
-        description: `Evidence document attached to ${canonicalCrit} › KI ${kiCode} › Metric ${canonicalMetric}`,
-        fileName: file.name,
-        fileUrl: file.url && file.url !== '#' ? file.url : SAMPLE_PDF_URL,
-        fileSize: file.size || '1.0 MB',
-        academicYear: yearFrom ? `${yearFrom}-${yearTo.slice(-2)}` : '2024-25',
-        criterionId: critObj.id,
-        criterionCode: critObj.code,
-        keyIndicatorCode: kiCode,
-        metricCode: canonicalMetric,
-        metricName: metricObj?.name || target.metricName || `Metric ${canonicalMetric} Proof`,
-        metricType: metricObj?.metricType || 'QnM',
-        schoolId: selectedSchoolObj?.id,
-        schoolName: selectedSchoolObj?.name,
-        programId: selectedDeptObj?.id,
-        programName: selectedDeptObj?.name,
-        status: step1 ? 'submitted_to_program' : 'university_verified',
-        coordinatorReviewStatus: step1 ? 'pending_review' : 'compiled',
-        workflowId: activeWf.id,
-        currentStepIndex: 0,
-        uploadedBy: getStoredAuthUser()?.name || 'Faculty / Coordinator',
-        uploadedAt: new Date().toISOString().split('T')[0],
-        cycleId: cycleId,
-      };
-      addOrUpdateNaacDocument(newDoc);
-    });
-
-    refreshDocuments();
-    setRecentlyAddedDocIds((prev) => [...prev, ...addedIds]);
-    setTimeout(() => {
-      setRecentlyAddedDocIds((prev) => prev.filter((id) => !addedIds.includes(id)));
-    }, 4500);
-    setExpandedCrits((prev) => ({ ...prev, [critObj.code]: true }));
-    setExpandedKis((prev) => ({ ...prev, [kiCode]: true }));
-    setExpandedMetrics((prev) => ({ ...prev, [canonicalMetric]: true }));
-
-    const label =
-      selectedFiles.length === 1
-        ? `"${selectedFiles[0].name}"`
-        : `${selectedFiles.length} documents`;
-    showToast(
-      step1
-        ? `Attached ${label} to Metric ${canonicalMetric} → Pending Step 1 Approval: ${step1.roleLabel} (${step1Approver.summary})`
-        : `Attached ${label} to Metric ${canonicalMetric}`
-    );
-  };
-
   // Handle single or multiple file upload
   const handleFilesSelected = (files: File[], targetCrit?: string, targetKi?: string, targetMetric?: string) => {
     if (files.length === 0) return;
@@ -795,6 +776,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       }
     }
 
+    // 3. Assigned Criteria Scoping (team members see only their assigned Criteria / Attributes)
+    if (isScopedToAssignedCriteria) {
+      const docCrit = toCanonicalCrit(doc.criterionCode || 'Criterion 1');
+      if (!assignedCriterionCodes.has(docCrit)) {
+        return false;
+      }
+    }
+
     if (criterionFilter !== 'ALL') {
       if (toCanonicalCrit(doc.criterionCode || 'Criterion 1') !== criterionFilter) {
         return false;
@@ -836,25 +825,21 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   return (
     <div className="space-y-4 text-left">
-      {/* Hidden File Input */}
+      {/* Hidden File Input for Direct Metric Document Upload */}
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
         multiple
         className="hidden"
         onChange={(e) => {
           const files = Array.from(e.target.files || []);
+          const target = uploadTargetRef.current;
           if (files.length > 0) {
-            handleFilesSelected(
-              files,
-              uploadTargetTarget?.crit,
-              uploadTargetTarget?.ki,
-              uploadTargetTarget?.metric
-            );
+            handleFilesSelected(files, target?.crit, target?.ki, target?.metric);
           }
           if (fileInputRef.current) fileInputRef.current.value = '';
-          setUploadTargetTarget(null);
+          uploadTargetRef.current = null;
         }}
       />
 
@@ -910,7 +895,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   : activeFramework.manualName.replace(/\s*\(7 Criteria RAF\)/i, '')}
               </span>
               <span className={isBinaryRegime ? 'text-purple-300' : 'text-indigo-300'}>•</span>
-              <span>{NAAC_METRICS_LIST.length} Metrics</span>
+              <span>{visibleMetrics.length} Metrics</span>
             </span>
 
             <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap shrink-0">
@@ -972,52 +957,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               </button>
             </div>
 
-            {/* Metric Type Filter (All | QlM Qualitative | QnM Quantitative) for RAF 7 Criteria */}
-            {isQualitativeCaptureEnabled && (
-              <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white p-0.5">
-                {(['ALL', 'QlM', 'QnM'] as const).map((typeOpt) => {
-                  const active = metricTypeFilter === typeOpt;
-                  const count =
-                    typeOpt === 'ALL'
-                      ? NAAC_METRICS_LIST.length
-                      : NAAC_METRICS_LIST.filter((m) => m.metricType === typeOpt).length;
-                  return (
-                    <button
-                      key={typeOpt}
-                      type="button"
-                      onClick={() => {
-                        setMetricTypeFilter(typeOpt);
-                        if (typeOpt !== 'ALL') {
-                          const openCrits: Record<string, boolean> = {};
-                          const openKis: Record<string, boolean> = {};
-                          NAAC_CRITERIA_SUMMARY.forEach((c) => {
-                            openCrits[c.code] = true;
-                          });
-                          KEY_INDICATORS.forEach((k) => {
-                            openKis[k.code] = true;
-                          });
-                          setExpandedCrits(openCrits);
-                          setExpandedKis(openKis);
-                        }
-                      }}
-                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
-                        active
-                          ? typeOpt === 'QlM'
-                            ? 'bg-violet-600 text-white shadow-2xs'
-                            : 'bg-blue-600 text-white shadow-2xs'
-                          : 'text-gray-600 hover:text-gray-900 hover:bg-slate-50'
-                      }`}
-                    >
-                      {typeOpt === 'ALL' ? 'All' : typeOpt}{' '}
-                      <span className={active ? 'opacity-85' : 'text-gray-400'}>({count})</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* My Assigned Filter Toggle (shown whenever logged-in user has assigned criteria/metrics) */}
-            {authUser?.id && (() => {
+            {/* My Assigned Filter Toggle (only when not already auto-scoped to assigned criteria) */}
+            {!isScopedToAssignedCriteria && authUser?.id && (() => {
               const myAssignedMetricCount = NAAC_METRICS_LIST.filter((m) =>
                 resolveMetricOwners(
                   cycleId,
@@ -1120,32 +1061,75 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 </span>
               )}
 
-            {/* Criterion / Attribute Filter Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
-                {isBinaryRegime ? 'Attribute:' : 'Criterion:'}
-              </span>
-              <select
-                value={criterionFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCriterionFilter(val);
-                  if (val !== 'ALL') {
-                    setExpandedCrits((prev) => ({ ...prev, [val]: true }));
-                  }
-                }}
-                className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900 max-w-[220px]"
-              >
-                <option value="ALL">
-                  {isBinaryRegime ? 'All Attributes (1–10)' : 'All Criteria (1–7)'}
-                </option>
-                {NAAC_CRITERIA_SUMMARY.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code}: {c.name}
+            {/* Question Type Dropdown (All / QlM / QnM) for RAF 7 Criteria */}
+            {isQualitativeCaptureEnabled && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                  Question Type:
+                </span>
+                <select
+                  value={metricTypeFilter}
+                  onChange={(e) => {
+                    const typeOpt = e.target.value as 'ALL' | 'QlM' | 'QnM';
+                    setMetricTypeFilter(typeOpt);
+                    if (typeOpt !== 'ALL') {
+                      const openCrits: Record<string, boolean> = {};
+                      const openKis: Record<string, boolean> = {};
+                      NAAC_CRITERIA_SUMMARY.forEach((c) => {
+                        openCrits[c.code] = true;
+                      });
+                      KEY_INDICATORS.forEach((k) => {
+                        openKis[k.code] = true;
+                      });
+                      setExpandedCrits(openCrits);
+                      setExpandedKis(openKis);
+                    }
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900"
+                >
+                  <option value="ALL">All ({visibleMetrics.length})</option>
+                  <option value="QlM">
+                    QlM — Qualitative ({visibleMetrics.filter((m) => m.metricType === 'QlM').length})
                   </option>
-                ))}
-              </select>
-            </div>
+                  <option value="QnM">
+                    QnM — Quantitative ({visibleMetrics.filter((m) => m.metricType === 'QnM').length})
+                  </option>
+                </select>
+              </div>
+            )}
+
+            {/* Criterion / Attribute Filter Dropdown (hidden when user is scoped to a single Criterion) */}
+            {visibleCriteria.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                  {isBinaryRegime ? 'Attribute:' : 'Criterion:'}
+                </span>
+                <select
+                  value={criterionFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCriterionFilter(val);
+                    if (val !== 'ALL') {
+                      setExpandedCrits((prev) => ({ ...prev, [val]: true }));
+                    }
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900 max-w-[220px]"
+                >
+                  <option value="ALL">
+                    {isScopedToAssignedCriteria
+                      ? `All Assigned (${visibleCriteria.length})`
+                      : isBinaryRegime
+                      ? 'All Attributes (1–10)'
+                      : 'All Criteria (1–7)'}
+                  </option>
+                  {visibleCriteria.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}: {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1202,7 +1186,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
         {/* 4-Tier Tree Structure: Criterion -> Key Indicator -> Metric Header -> Documents with Tree Guides */}
         <div className="divide-y divide-gray-200">
-          {NAAC_CRITERIA_SUMMARY.filter(
+          {visibleCriteria.filter(
             (crit) => criterionFilter === 'ALL' || crit.code === criterionFilter
           ).map((crit) => {
             const docsInCrit = filteredDocuments.filter(
@@ -1213,15 +1197,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             if (searchQuery.trim() && docsInCrit.length === 0) {
               return null;
             }
-
-            const critOwnership = resolveCriterionOwners(
-              cycleId,
-              regime,
-              crit.code,
-              allocations,
-              activeUsersList,
-              demoMode
-            );
 
             // If "My Assigned" filter is active, hide criteria with zero assigned metrics for this user
             if (myAssignedOnly && authUser?.id) {
@@ -1301,34 +1276,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {critOwnership.users.length > 0 && (
-                      <span
-                        title={[
-                          critOwnership.head ? `Head: ${critOwnership.head.name}` : null,
-                          critOwnership.team.length > 0
-                            ? `Team: ${critOwnership.team.map((u) => u.name).join(', ')}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' • ')}
-                        className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10.5px] font-semibold text-slate-700 max-w-[220px]"
-                      >
-                        <Users className="w-3 h-3 text-blue-600 shrink-0" />
-                        <span className="truncate">
-                          {critOwnership.head
-                            ? `${critOwnership.head.name}${
-                                critOwnership.team.length > 0
-                                  ? ` +${critOwnership.team.length}`
-                                  : ''
-                              }`
-                            : `${critOwnership.users[0].name}${
-                                critOwnership.users.length > 1
-                                  ? ` +${critOwnership.users.length - 1}`
-                                  : ''
-                              }`}
-                        </span>
-                      </span>
-                    )}
                     <span className="hidden md:inline-block px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[10.5px] font-bold">
                       {crit.weightage} pts
                     </span>
@@ -1784,33 +1731,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             {metric.name}
                                           </span>
 
-                                          {(() => {
-                                            const mOwner = resolveMetricOwners(
-                                              cycleId,
-                                              regime,
-                                              crit.code,
-                                              metric.code,
-                                              allocations,
-                                              activeUsersList,
-                                              demoMode
-                                            );
-                                            if (!mOwner.isMetricOverride || mOwner.users.length === 0) {
-                                              return null;
-                                            }
-                                            return (
-                                              <span
-                                                title={`Metric assigned to: ${mOwner.users.map((u) => u.name).join(', ')}`}
-                                                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-[10px] font-semibold text-violet-800 shrink-0"
-                                              >
-                                                <Users className="w-2.5 h-2.5 shrink-0" />
-                                                <span>
-                                                  {mOwner.users[0].name}
-                                                  {mOwner.users.length > 1 ? ` +${mOwner.users.length - 1}` : ''}
-                                                </span>
-                                              </span>
-                                            );
-                                          })()}
-
                                           {metric.isLegacy && (
                                             <span
                                               title={`Closed${metric.closedBy ? ` by ${metric.closedBy}` : ''} on ${metric.closedAt || 'prior date'}${
@@ -1825,27 +1745,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                 Legacy · Closed {metric.closedAt || ''}
                                                 {metric.closedBy ? ` by ${metric.closedBy}` : ''}
                                                 {metric.supersededByCode ? ` → ${metric.supersededByCode}` : ''}
-                                              </span>
-                                            </span>
-                                          )}
-
-                                          {!metric.isLegacy && (metric.auditNote || metric.editedBy) && (
-                                            <span
-                                              title={[
-                                                metric.editedBy
-                                                  ? `Edited by ${metric.editedBy}${metric.editedAt ? ` on ${metric.editedAt}` : ''}`
-                                                  : null,
-                                                metric.auditNote || null,
-                                              ]
-                                                .filter(Boolean)
-                                                .join(' • ')}
-                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold shrink-0"
-                                            >
-                                              <History className="w-2.5 h-2.5" />
-                                              <span>
-                                                {metric.editedBy
-                                                  ? `Edited by ${metric.editedBy}${metric.editedAt ? ` · ${metric.editedAt}` : ''}`
-                                                  : 'Updated'}
                                               </span>
                                             </span>
                                           )}
@@ -1933,15 +1832,15 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               type="button"
                                               onClick={(e) => {
                                                 e.stopPropagation();
-                                                setAttachFileModalTarget({
+                                                uploadTargetRef.current = {
                                                   crit: crit.code,
                                                   ki: kiCode,
                                                   metric: metric.code,
-                                                  metricName: metric.name,
-                                                });
+                                                };
+                                                fileInputRef.current?.click();
                                               }}
                                               className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
-                                              title={`Attach or upload supporting document for Metric ${metric.code}`}
+                                              title={`Upload supporting document for Metric ${metric.code}`}
                                             >
                                               <Upload className="w-3 h-3 text-slate-500" />
                                               <span>Upload Document</span>
@@ -2046,7 +1945,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                   {/* Card Header */}
                                                   <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="flex items-center gap-2 min-w-0">
-                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-violet-700 shrink-0">
+                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
                                                         Answer
                                                       </span>
                                                       <span className="text-slate-300">·</span>
@@ -2215,20 +2114,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                         {qlmResponse.lastEditedBy} &bull;{' '}
                                                         {qlmResponse.lastEditedAt.split('T')[0]}
                                                       </span>
-
-                                                      {(qlmIsDraft || qlmIsRejected) && (
-                                                        <button
-                                                          type="button"
-                                                          onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            openQlmDrawer();
-                                                          }}
-                                                          className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                                                          title="Edit Answer"
-                                                        >
-                                                          <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
-                                                      )}
                                                     </div>
                                                   </div>
 
@@ -2298,7 +2183,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                   {/* Card Header */}
                                                   <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="flex items-center gap-2 min-w-0">
-                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 shrink-0">
+                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
                                                         Answer
                                                       </span>
                                                       {qnmResponse.computedDisplay &&
@@ -2478,20 +2363,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                         {qnmResponse.lastEditedBy} &bull;{' '}
                                                         {qnmResponse.lastEditedAt.split('T')[0]}
                                                       </span>
-
-                                                      {(qnmIsDraft || qnmIsRejected) && (
-                                                        <button
-                                                          type="button"
-                                                          onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            openQnmDrawer();
-                                                          }}
-                                                          className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                                                          title="Edit Answer"
-                                                        >
-                                                          <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
-                                                      )}
                                                     </div>
                                                   </div>
 
@@ -3521,7 +3392,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   }}
                   className="w-full text-xs font-semibold px-3 py-2 border border-gray-300 rounded-xl bg-white text-gray-900 outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  {NAAC_CRITERIA_SUMMARY.map((c) => (
+                  {visibleCriteria.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.code}: {c.name}
                     </option>
@@ -3707,7 +3578,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   }}
                   className="w-full text-xs font-semibold px-3 py-2 border border-gray-300 rounded-xl bg-white text-gray-900 outline-none focus:border-blue-500 cursor-pointer"
                 >
-                  {NAAC_CRITERIA_SUMMARY.map((c) => (
+                  {visibleCriteria.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.code}: {c.name}
                     </option>
@@ -4315,38 +4186,6 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
           />
         </>
       )}
-
-      {/* Metric-specific Attach File (File Manager) Modal */}
-      <AttachFileModal
-        isOpen={Boolean(attachFileModalTarget)}
-        onClose={() => setAttachFileModalTarget(null)}
-        targetLabel={attachFileModalTarget ? `Metric ${attachFileModalTarget.metric}` : undefined}
-        targetDescription={attachFileModalTarget?.metricName}
-        existingNaacFiles={documents.map((doc) => {
-          const name = doc.fileName || `${doc.title}.pdf`;
-          const lower = name.toLowerCase();
-          const type: SelectedAttachFile['type'] = /\.(png|jpe?g|gif|webp|svg)$/i.test(lower)
-            ? 'image'
-            : lower.endsWith('.pdf')
-            ? 'pdf'
-            : /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lower)
-            ? 'document'
-            : 'other';
-          return {
-            id: `naac-existing-${doc.id}`,
-            name,
-            url: doc.fileUrl || SAMPLE_PDF_URL,
-            size: doc.fileSize || '1.0 MB',
-            type,
-            dateModified: doc.uploadedAt || 'Today',
-          };
-        })}
-        onSelectFiles={(files) => {
-          if (attachFileModalTarget) {
-            attachSelectedFilesToMetric(files, attachFileModalTarget);
-          }
-        }}
-      />
 
       {/* Floating Cursor Drop Tooltip (Follows mouse directly under the document being held) */}
       {dragOverMetric && dragCursorPos && (
