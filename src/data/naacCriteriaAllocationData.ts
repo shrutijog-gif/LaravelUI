@@ -259,29 +259,146 @@ export const setMetricOwners = (
   return current;
 };
 
+/**
+ * Check whether a specific SSR Cycle or AQAR year has its own customized team
+ */
+export const hasCustomCycleTeam = (
+  cycleId: string | undefined,
+  allocations?: StoredCriteriaAllocations,
+  mode?: InstitutionDemoMode
+): boolean => {
+  if (!cycleId) return false;
+  const store = allocations || getStoredCriteriaAllocations(mode);
+  return Boolean(store.cycleOverrides[cycleId]);
+};
+
+const ensureCycleClone = (
+  store: StoredCriteriaAllocations,
+  cycleId: string,
+  regime: NaacCycleRegime
+): CriteriaAllocationMap => {
+  if (!store.cycleOverrides[cycleId]) {
+    const base = store.defaults[regime]?.committees || {};
+    const clonedCommittees: Record<string, CriterionCommitteeAssignment> = {};
+    Object.entries(base).forEach(([code, entry]) => {
+      clonedCommittees[code] = {
+        headUserId: entry.headUserId,
+        teamUserIds: [...(entry.teamUserIds || [])],
+      };
+    });
+    store.cycleOverrides[cycleId] = {
+      committees: clonedCommittees,
+      metricOwners: {},
+    };
+  }
+  return store.cycleOverrides[cycleId];
+};
+
+/**
+ * Copy-on-write: Customize the Head for a Criterion/Attribute strictly for ONE Cycle or AQAR year
+ */
+export const setCycleCriterionHead = (
+  cycleId: string,
+  regime: NaacCycleRegime,
+  criterionCode: string,
+  headUserId: string | null,
+  mode?: InstitutionDemoMode
+): StoredCriteriaAllocations => {
+  const current = getStoredCriteriaAllocations(mode);
+  const cycleMap = ensureCycleClone(current, cycleId, regime);
+  const existing = cycleMap.committees[criterionCode] || {
+    headUserId: null,
+    teamUserIds: [],
+  };
+  const nextTeam = headUserId
+    ? existing.teamUserIds.filter((id) => id !== headUserId)
+    : existing.teamUserIds;
+
+  cycleMap.committees[criterionCode] = {
+    headUserId,
+    teamUserIds: nextTeam,
+  };
+
+  saveCriteriaAllocations(current, mode);
+  return current;
+};
+
+/**
+ * Copy-on-write: Customize the Team for a Criterion/Attribute strictly for ONE Cycle or AQAR year
+ */
+export const setCycleCriterionTeam = (
+  cycleId: string,
+  regime: NaacCycleRegime,
+  criterionCode: string,
+  teamUserIds: string[],
+  mode?: InstitutionDemoMode
+): StoredCriteriaAllocations => {
+  const current = getStoredCriteriaAllocations(mode);
+  const cycleMap = ensureCycleClone(current, cycleId, regime);
+  const existing = cycleMap.committees[criterionCode] || {
+    headUserId: null,
+    teamUserIds: [],
+  };
+  const filteredTeam = Array.from(new Set(teamUserIds)).filter(
+    (id) => id !== existing.headUserId
+  );
+
+  cycleMap.committees[criterionCode] = {
+    headUserId: existing.headUserId,
+    teamUserIds: filteredTeam,
+  };
+
+  saveCriteriaAllocations(current, mode);
+  return current;
+};
+
+/**
+ * Reconnect a specific Cycle or AQAR year back to the live Standard Team from Framework Allocation
+ */
+export const resetCycleTeamToStandard = (
+  cycleId: string,
+  mode?: InstitutionDemoMode
+): StoredCriteriaAllocations => {
+  const current = getStoredCriteriaAllocations(mode);
+  if (current.cycleOverrides[cycleId]) {
+    delete current.cycleOverrides[cycleId];
+    saveCriteriaAllocations(current, mode);
+  }
+  return current;
+};
+
 export interface ResolvedCommittee {
   head: ManagedUser | null;
   team: ManagedUser[];
   allUsers: ManagedUser[];
   allUserIds: string[];
+  isCustomForCycle: boolean;
 }
 
 /**
- * Resolve Head and Team members for a Criterion / Attribute
+ * Resolve Head and Team members for a Criterion / Attribute.
+ * If cycleId is provided and customized, reads that cycle's team; otherwise live from Framework Allocation.
  */
 export const resolveCriterionCommittee = (
   regime: NaacCycleRegime,
   criterionCode: string,
   allocations?: StoredCriteriaAllocations,
   allUsers?: ManagedUser[],
-  mode?: InstitutionDemoMode
+  mode?: InstitutionDemoMode,
+  cycleId?: string
 ): ResolvedCommittee => {
   const activeMode = mode || getStoredInstitutionMode();
   const store = allocations || getStoredCriteriaAllocations(activeMode);
   const usersList = allUsers || getStoredUsers(activeMode).filter((u) => u.status === 'active');
   const userById = new Map(usersList.map((u) => [u.id, u]));
 
-  const entry = store.defaults[regime]?.committees?.[criterionCode];
+  const customCycleMap = cycleId ? store.cycleOverrides[cycleId] : undefined;
+  const isCustomForCycle = Boolean(customCycleMap);
+  const entry = isCustomForCycle
+    ? customCycleMap?.committees?.[criterionCode] ??
+      store.defaults[regime]?.committees?.[criterionCode]
+    : store.defaults[regime]?.committees?.[criterionCode];
+
   const head = entry?.headUserId ? userById.get(entry.headUserId) || null : null;
   const team = (entry?.teamUserIds || [])
     .filter((id) => id !== head?.id)
@@ -294,6 +411,7 @@ export const resolveCriterionCommittee = (
     team,
     allUsers: combined,
     allUserIds: combined.map((u) => u.id),
+    isCustomForCycle,
   };
 };
 
@@ -310,20 +428,27 @@ export interface ResolvedOwnership {
  * Resolve effective owners (Head + Team) for a Criterion / Attribute
  */
 export const resolveCriterionOwners = (
-  _cycleId: string | undefined,
+  cycleId: string | undefined,
   regime: NaacCycleRegime,
   criterionCode: string,
   allocations?: StoredCriteriaAllocations,
   allUsers?: ManagedUser[],
   mode?: InstitutionDemoMode
 ): ResolvedOwnership => {
-  const committee = resolveCriterionCommittee(regime, criterionCode, allocations, allUsers, mode);
+  const committee = resolveCriterionCommittee(
+    regime,
+    criterionCode,
+    allocations,
+    allUsers,
+    mode,
+    cycleId
+  );
   return {
     userIds: committee.allUserIds,
     users: committee.allUsers,
     head: committee.head,
     team: committee.team,
-    isCycleOverride: false,
+    isCycleOverride: committee.isCustomForCycle,
     isMetricOverride: false,
   };
 };

@@ -56,6 +56,8 @@ import { DvvClarificationsWorkspace } from './DvvClarificationsWorkspace';
 import { EditActionButton, DeleteActionButton } from '../../common/RowActionButtons';
 import { QifEvidenceDirectoryTable } from './QifEvidenceDirectoryTable';
 import { NaacFrameworkMaster } from './NaacFrameworkMaster';
+import { CycleTeamAllocationDrawer } from './CycleTeamAllocationDrawer';
+import { hasCustomCycleTeam } from '../../../data/naacCriteriaAllocationData';
 import {
   getActiveNaacFrameworkLists,
   cloneMasterFrameworkToCycle,
@@ -203,6 +205,8 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   const KEY_INDICATORS = activeFramework.keyIndicators;
   const NAAC_METRICS_LIST = activeFramework.metrics;
   const [customizeFrameworkCycleId, setCustomizeFrameworkCycleId] = useState<string | null>(null);
+  const [isTeamDrawerOpen, setIsTeamDrawerOpen] = useState(false);
+  const [allocationRevision, setAllocationRevision] = useState(0);
   const customizeTargetCycle =
     cycles.find((c) => c.id === customizeFrameworkCycleId) || null;
 
@@ -219,13 +223,16 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
       setFrameworkRevision((r) => r + 1);
     };
     const syncFramework = () => setFrameworkRevision((r) => r + 1);
+    const syncAllocation = () => setAllocationRevision((r) => r + 1);
     window.addEventListener('institution-mode-changed', syncMode);
     window.addEventListener('naac-track-framework-updated', syncFramework);
     window.addEventListener('naac-cycle-framework-updated', syncFramework);
+    window.addEventListener('naac-allocation-updated', syncAllocation);
     return () => {
       window.removeEventListener('institution-mode-changed', syncMode);
       window.removeEventListener('naac-track-framework-updated', syncFramework);
       window.removeEventListener('naac-cycle-framework-updated', syncFramework);
+      window.removeEventListener('naac-allocation-updated', syncAllocation);
     };
   }, []);
 
@@ -895,19 +902,20 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               </span>
             </div>
 
-            {/* Per-Cycle Framework Customization Control */}
+            {/* Per-Cycle Team Allocation Control */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCustomizeFrameworkCycleId(selectedCycle.id)}
+                onClick={() => setIsTeamDrawerOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-gray-200 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                title={`View or customize Head & Team strictly for ${selectedCycle.cycleNumber}`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                <span>Customize Cycle Framework</span>
-                {activeFramework.isCycleCustomized && (
+                <Users className="w-3.5 h-3.5 text-blue-600" />
+                <span>Team</span>
+                {allocationRevision >= 0 && hasCustomCycleTeam(selectedCycle.id) && (
                   <span
-                    className="w-2 h-2 rounded-full bg-amber-500"
-                    title="This cycle has custom framework edits"
+                    className="w-2 h-2 rounded-full bg-blue-600"
+                    title="Custom team set for this cycle"
                   />
                 )}
               </button>
@@ -2145,6 +2153,19 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {/* Per-Cycle / AQAR Team Allocation Drawer (Copy-on-Write from Framework Allocation) */}
+      {selectedCycle && (
+        <CycleTeamAllocationDrawer
+          isOpen={isTeamDrawerOpen}
+          onClose={() => setIsTeamDrawerOpen(false)}
+          cycleId={selectedCycle.id}
+          cycleTitle={selectedCycle.cycleNumber}
+          yearRange={`${selectedCycle.yearFrom} to ${selectedCycle.yearTo}`}
+          regime={selectedCycleRegime}
+          contextLabel={mode === 'aqar' ? 'AQAR' : 'Cycle'}
+          onToast={(msg) => showToast(msg)}
+        />
       )}
     </div>
   );

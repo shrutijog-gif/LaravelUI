@@ -434,6 +434,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
   const handleCommitSnapshot = () => {
     if (!draftFramework || pendingChanges.length === 0) return;
     const trimmedNote = snapshotNoteInput.trim();
+    if (!trimmedNote) return;
     const chosenYear = snapshotEffectiveYearInput || defaultAcademicYear;
     const defaultSummary =
       pendingChanges.length === 1
@@ -1331,66 +1332,76 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
             <span>{activeRegime === 'binary_10' ? 'Indicators' : 'Key Indicators'}</span>
           </div>
 
-          {/* Primary Mode Action: Edit Framework (View Mode) OR Cancel / Save Snapshot (Edit Mode) */}
-          {!viewingSnapshot && (
-            isEditMode ? (
-              <div className="flex items-center gap-1.5 pl-1 border-l border-gray-200">
-                <button
-                  type="button"
-                  onClick={handleCancelEditMode}
-                  className="px-2.5 py-1 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-slate-700 font-bold transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={pendingChanges.length === 0}
-                  onClick={() => {
-                    setSnapshotNoteInput('');
-                    setSnapshotEffectiveYearInput(defaultAcademicYear);
-                    setIsSaveSnapshotModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1d4ed8] hover:bg-blue-800 disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-bold shadow-2xs transition-colors cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>
-                    Save Snapshot{pendingChanges.length > 0 ? ` (${pendingChanges.length})` : ''}
-                  </span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleEnterEditMode}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1d4ed8] hover:bg-blue-800 text-white font-bold shadow-2xs transition-colors cursor-pointer ml-0.5"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                <span>Edit Framework</span>
-              </button>
-            )
+          {/* Primary Mode Action: Edit Framework (View Mode only — Save/Discard live in the Edit Mode bar) */}
+          {!viewingSnapshot && !isEditMode && (
+            <button
+              type="button"
+              onClick={handleEnterEditMode}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1d4ed8] hover:bg-blue-800 text-white font-bold shadow-2xs transition-colors cursor-pointer ml-0.5"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Framework</span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Active Edit Mode Draft Bar */}
+      {/* Unmistakable Amber Edit Mode Action Bar */}
       {isEditMode && !viewingSnapshot && (
-        <div className="px-3.5 py-2 rounded-xl bg-blue-50/90 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-950 animate-in fade-in">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-              <Edit2 className="w-2.5 h-2.5" />
-              Edit Mode
+        <div className="px-4 py-3 rounded-xl bg-amber-50 border-2 border-amber-400 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+              <span>Editing Draft</span>
             </span>
-            <span className="font-medium text-blue-900">
-              {pendingChanges.length === 0
-                ? 'Make changes across any Criteria, Indicators, or Metrics, then click Save Snapshot to commit them together.'
-                : `${pendingChanges.length} unsaved change${pendingChanges.length !== 1 ? 's' : ''}: ${pendingChanges.slice(-2).join(' · ')}${pendingChanges.length > 2 ? ` (+${pendingChanges.length - 2} earlier)` : ''}`}
-            </span>
+
+            {pendingChanges.length === 0 ? (
+              <span className="text-xs font-medium text-amber-950">
+                Use the <strong>pencil icons</strong> or <strong>+ Add</strong> buttons below to edit. Changes stay in draft until you click <strong>Save Snapshot</strong>.
+              </span>
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="px-2 py-0.5 rounded-full bg-white text-amber-900 border border-amber-300 text-[11px] font-bold shrink-0">
+                  {pendingChanges.length} unsaved change{pendingChanges.length !== 1 ? 's' : ''}
+                </span>
+                <span className="text-xs font-medium text-amber-950 truncate">
+                  {pendingChanges.slice(-2).join(' · ')}
+                  {pendingChanges.length > 2 ? ` (+${pendingChanges.length - 2} earlier)` : ''}
+                </span>
+              </div>
+            )}
+
+            {totalWeightage !== 1000 && (
+              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10.5px] font-bold shrink-0">
+                Total Weightage: {totalWeightage} / 1000 Pts
+              </span>
+            )}
           </div>
-          {totalWeightage !== 1000 && (
-            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-bold shrink-0">
-              Weightage: {totalWeightage} / 1000 Pts
-            </span>
-          )}
+
+          <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
+            <button
+              type="button"
+              onClick={handleCancelEditMode}
+              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-950 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Discard &amp; Exit
+            </button>
+            <button
+              type="button"
+              disabled={pendingChanges.length === 0}
+              onClick={() => {
+                setSnapshotNoteInput('');
+                setSnapshotEffectiveYearInput(defaultAcademicYear);
+                setIsSaveSnapshotModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>
+                Save Snapshot{pendingChanges.length > 0 ? ` (${pendingChanges.length})` : ''}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -1435,7 +1446,13 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
       {/* THREE-COLUMN WORKSPACE: 1) CRITERIA ➔ 2) KEY INDICATORS ➔ 3) METRICS      */}
       {/* Connected by Active Visual Pointer Triangles (▶)                          */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start">
+      <div
+        className={`grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start transition-all ${
+          isEditMode && !viewingSnapshot
+            ? 'p-3.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/20'
+            : ''
+        }`}
+      >
         {/* ========================================================================= */}
         {/* COLUMN 1 (3 Cols): CRITERIA / ATTRIBUTES LIST                             */}
         {/* ========================================================================= */}
@@ -2607,10 +2624,47 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
               </button>
             </div>
 
-            {/* Summary of Batched Changes */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 max-h-40 overflow-y-auto">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                Changes included ({pendingChanges.length})
+            {/* Applicable From Academic Year */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Applicable From (Academic Year) <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={snapshotEffectiveYearInput}
+                onChange={(e) => setSnapshotEffectiveYearInput(e.target.value)}
+                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl bg-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer"
+              >
+                {SNAPSHOT_ACADEMIC_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    From {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Mandatory Snapshot Note */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Snapshot Note <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={snapshotNoteInput}
+                onChange={(e) => setSnapshotNoteInput(e.target.value)}
+                placeholder="e.g. NEP 2026 Syllabus Revision & Weightage Rebalance"
+                className="w-full text-xs font-medium px-3 py-2 border border-slate-300 rounded-xl bg-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                autoFocus
+              />
+            </div>
+
+            {/* Summary of Batched Changes (at bottom before saving) */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 max-h-36 overflow-y-auto">
+              <div className="flex items-center justify-between text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Changes included ({pendingChanges.length})</span>
+                <span className="text-slate-600 normal-case font-semibold">
+                  Total: {totalWeightage} Pts
+                </span>
               </div>
               <ul className="space-y-1 text-xs text-slate-700">
                 {pendingChanges.map((change, idx) => (
@@ -2622,62 +2676,28 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
               </ul>
             </div>
 
-            {/* Applicable From Academic Year */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Applicable From (Academic Year) <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={snapshotEffectiveYearInput}
-                onChange={(e) => setSnapshotEffectiveYearInput(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-hidden cursor-pointer"
-              >
-                {SNAPSHOT_ACADEMIC_YEARS.map((yr) => (
-                  <option key={yr} value={yr}>
-                    From {yr}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Optional Snapshot Note */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Snapshot Note / Reason (Optional)
-              </label>
-              <input
-                type="text"
-                value={snapshotNoteInput}
-                onChange={(e) => setSnapshotNoteInput(e.target.value)}
-                placeholder="e.g. NEP 2026 Syllabus Revision & Weightage Rebalance"
-                className="w-full text-xs font-medium px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden"
-                autoFocus
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-              <span>
-                Saved by <strong className="text-slate-700">{getCurrentEditorName()}</strong> · {formatAuditDate(todayStr)}
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+              <span className="text-[11px] text-slate-400">
+                {getCurrentEditorName()} · {formatAuditDate(todayStr)}
               </span>
-              <span className="font-bold text-blue-700">Total: {totalWeightage} Pts</span>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsSaveSnapshotModalOpen(false)}
-                className="px-3.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-              >
-                Keep Editing
-              </button>
-              <button
-                type="button"
-                onClick={handleCommitSnapshot}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 rounded-xl shadow-xs transition-colors cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Save Snapshot</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSaveSnapshotModalOpen(false)}
+                  className="px-3.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  disabled={!snapshotNoteInput.trim()}
+                  onClick={handleCommitSnapshot}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Save Snapshot</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
