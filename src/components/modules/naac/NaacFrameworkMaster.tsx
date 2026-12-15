@@ -1095,46 +1095,22 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
               </div>
             </>
           ) : (
-            /* Accreditation Regime Switch (Tabs) */
-            <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80">
-              <button
-                type="button"
-                onClick={() => {
+            /* Accreditation Framework Dropdown */
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">Framework:</span>
+              <select
+                value={selectedRegime}
+                onChange={(e) => {
+                  const next = e.target.value as 'raf_7' | 'binary_10';
+                  if (next === selectedRegime) return;
                   if (!confirmDiscardIfDirty()) return;
-                  setSelectedRegime('raf_7');
+                  setSelectedRegime(next);
                 }}
-                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  selectedRegime === 'raf_7'
-                    ? 'bg-white text-blue-700 shadow-xs border border-gray-200/60'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
+                className="px-3 py-1.5 text-xs font-bold text-slate-900 bg-white border border-slate-200 rounded-xl shadow-2xs outline-none focus:border-blue-500 cursor-pointer"
               >
-                <span>📊 7 Criteria (RAF)</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  selectedRegime === 'raf_7' ? 'bg-blue-50 text-blue-700' : 'bg-slate-200 text-slate-600'
-                }`}>
-                  1000 Pts
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!confirmDiscardIfDirty()) return;
-                  setSelectedRegime('binary_10');
-                }}
-                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  selectedRegime === 'binary_10'
-                    ? 'bg-white text-blue-700 shadow-xs border border-gray-200/60'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                <span>⭐ 10 Attributes (Binary)</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  selectedRegime === 'binary_10' ? 'bg-amber-50 text-amber-700' : 'bg-slate-200 text-slate-600'
-                }`}>
-                  2024+
-                </span>
-              </button>
+                <option value="raf_7">RAF · 7 Criteria (1000 Pts)</option>
+                <option value="binary_10">Binary · 10 Attributes (2024+)</option>
+              </select>
             </div>
           )}
         </div>
