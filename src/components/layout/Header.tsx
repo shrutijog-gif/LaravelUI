@@ -4,6 +4,7 @@ import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
 import { logout, getStoredAuthUser, impersonateManagedUser } from '../../services/authService';
 import { resetNaacDemoData } from '../../data/naacDmsData';
 import { resetQualitativeDemoData } from '../../data/naacQualitativeData';
+import { resetQuantitativeDemoData } from '../../data/naacQuantitativeData';
 import { getStoredUsers, getStoredRoles, type ManagedUser } from '../../data/userRoleData';
 import { DemoSettingsDrawer } from './DemoSettingsDrawer';
 import {
@@ -190,6 +191,7 @@ export const Header: React.FC<HeaderProps> = ({
     setIsResettingDemo(true);
     resetNaacDemoData();
     resetQualitativeDemoData();
+    resetQuantitativeDemoData();
     setResetToast('Demo reset: All NAAC documents & qualitative answers restored to Draft.');
     setTimeout(() => {
       setIsResettingDemo(false);

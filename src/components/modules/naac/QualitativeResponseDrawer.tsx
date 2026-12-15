@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Send,
-  RotateCcw,
   Bold,
   Italic,
   Underline as UnderlineIcon,
@@ -23,7 +22,6 @@ import {
   ShieldCheck,
   MessageSquareWarning,
   Save,
-  History,
 } from 'lucide-react';
 import { NaacEvidenceDocument } from '../../../data/naacDmsData';
 import {
@@ -34,7 +32,6 @@ import {
   submitQualitativePackageForApproval,
   advanceQualitativePackageStep,
   rejectQualitativePackageStep,
-  reopenQualitativeResponseToDraft,
 } from '../../../data/naacQualitativeData';
 import {
   ApprovalWorkflowConfig,
@@ -112,12 +109,11 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
   const [isManualEditUnlocked, setIsManualEditUnlocked] = useState(false);
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
-  const [showHistory, setShowHistory] = useState(false);
 
   const status = existingResponse?.status || 'draft';
   const hasSavedAnswer = Boolean(existingResponse && existingResponse.wordCount > 0);
   const isLegacyMetric = Boolean(metric?.isLegacy);
-  const isReadOnlyByStatus = isLegacyMetric || status === 'approved';
+  const isReadOnlyByStatus = isLegacyMetric || status === 'approved' || status === 'in_review';
 
   const wordLimit = metric ? getWordLimitForMetric(metric.code) : 500;
   const { wordCount } = useMemo(() => extractPlainTextAndWordCount(answerHtml), [answerHtml]);
@@ -149,7 +145,6 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
     setIsManualEditUnlocked(false);
     setShowRejectBox(false);
     setRejectReason('');
-    setShowHistory(false);
 
     if (editor && editor.getHTML() !== initialHtml) {
       editor.commands.setContent(initialHtml || '');
@@ -165,14 +160,16 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
 
   if (!isOpen || !metric) return null;
 
-  const stages = workflow.stages || [];
+  const stages = workflow.isEnabled === false ? [] : workflow.stages || [];
+  const hasActiveApprovalFlow = stages.length > 0;
   const currentStepIndex = existingResponse?.currentStepIndex ?? 0;
   const activeStage = stages[currentStepIndex] || stages[0];
   const activeStageApprovers = getStageApproversDisplay(activeStage);
 
   const isApproved = status === 'approved';
   const isRejected = status === 'changes_requested';
-  const isSubmittedForReview = hasSavedAnswer && !isApproved && !isRejected;
+  const isSubmittedForReview = status === 'in_review' && hasActiveApprovalFlow;
+  const isDraft = Boolean(existingResponse) && status === 'draft';
 
   const assignedIds =
     activeStage?.userIds && activeStage.userIds.length > 0
@@ -224,15 +221,20 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
       submittedBy: currentUserName,
       submittedRole: currentUserRole,
       workflowId: workflow.id,
+      autoApprove: !hasActiveApprovalFlow,
     });
     setIsManualEditUnlocked(false);
-    const firstStage = stages[0];
-    const firstApprover = getStageApproversDisplay(firstStage);
-    onUpdated(
-      `Submitted Metric ${metric.code} Answer for Step 1 approval (${
-        firstStage?.roleLabel || 'Reviewer'
-      }: ${firstApprover.summary})`
-    );
+    if (!hasActiveApprovalFlow) {
+      onUpdated(`Submitted Metric ${metric.code} Answer`);
+    } else {
+      const firstStage = stages[0];
+      const firstApprover = getStageApproversDisplay(firstStage);
+      onUpdated(
+        `Submitted Metric ${metric.code} Answer for Step 1 approval (${
+          firstStage?.roleLabel || 'Reviewer'
+        }: ${firstApprover.summary})`
+      );
+    }
     onClose();
   };
 
@@ -277,14 +279,6 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
     onClose();
   };
 
-  const handleReopenDraft = () => {
-    reopenQualitativeResponseToDraft(cycleId, metric.code, currentUserName);
-    setIsManualEditUnlocked(true);
-    onUpdated(`Reopened Metric ${metric.code} Answer as Draft`);
-  };
-
-  const historyList = existingResponse?.approvalHistory || [];
-
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[2px] animate-in fade-in"
@@ -312,7 +306,7 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               {isApproved ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                   <CheckCircle2 className="w-3 h-3" />
-                  Approved
+                  {hasActiveApprovalFlow ? 'Approved' : 'Submitted'}
                 </span>
               ) : isSubmittedForReview ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
@@ -325,8 +319,8 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
                   <MessageSquareWarning className="w-3 h-3" />
                   Changes Requested
                 </span>
-              ) : existingResponse && wordCount > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              ) : isDraft ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
                   <PenLine className="w-3 h-3" />
                   Draft
                 </span>
@@ -444,34 +438,31 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
             </div>
           )}
 
-          {/* Approved Bar (only when approved) */}
+          {/* Approved / Submitted Bar */}
           {isApproved && (
             <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 text-xs text-emerald-900">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
-                  <span className="font-bold">Approved</span> by{' '}
-                  <span className="font-semibold">{existingResponse?.approvedBy || 'Approver'}</span>
+                  <span className="font-bold">
+                    {hasActiveApprovalFlow ? 'Approved' : 'Submitted'}
+                  </span>{' '}
+                  by{' '}
+                  <span className="font-semibold">
+                    {existingResponse?.approvedBy || existingResponse?.submittedBy || 'Author'}
+                  </span>
                   {existingResponse?.approvedAt ? ` on ${existingResponse.approvedAt.split('T')[0]}` : ''}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <ApprovalProgressDots
-                  workflow={workflow}
-                  currentStepIndex={stages.length}
-                  isCompleted={true}
-                />
-                {!isLegacyMetric && (
-                  <button
-                    type="button"
-                    onClick={handleReopenDraft}
-                    className="px-2.5 py-1 bg-white hover:bg-emerald-100/60 text-emerald-900 border border-emerald-300 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Edit Again</span>
-                  </button>
-                )}
-              </div>
+              {hasActiveApprovalFlow && (
+                <div className="flex items-center gap-2">
+                  <ApprovalProgressDots
+                    workflow={workflow}
+                    currentStepIndex={stages.length}
+                    isCompleted={true}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -573,37 +564,6 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               </span>
             </p>
           )}
-
-          {/* Optional Collapsible Activity History (only when toggled) */}
-          {showHistory && historyList.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 shrink-0">
-              {[...historyList].reverse().map((h, i) => (
-                <div
-                  key={i}
-                  className="flex items-start justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-slate-100"
-                >
-                  <div className="min-w-0">
-                    <span
-                      className={`font-bold ${
-                        h.action === 'approved'
-                          ? 'text-emerald-700'
-                          : h.action === 'rejected'
-                          ? 'text-rose-700'
-                          : 'text-blue-700'
-                      }`}
-                    >
-                      {h.roleLabel}
-                    </span>{' '}
-                    <span className="text-slate-600">by {h.actedBy}</span>
-                    {h.note && <p className="text-slate-500 mt-0.5">{h.note}</p>}
-                  </div>
-                  <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">
-                    {h.actedAt.split('T')[0]}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* ─── MINIMAL FOOTER ─── */}
@@ -612,16 +572,6 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
             <span className="font-semibold text-slate-700">
               {wordCount} / {wordLimit} words
             </span>
-            {historyList.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowHistory((s) => !s)}
-                className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
-              >
-                <History className="w-3.5 h-3.5" />
-                <span>{showHistory ? 'Hide History' : `History (${historyList.length})`}</span>
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -630,19 +580,29 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               onClick={onClose}
               className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
             >
-              Close
+              Cancel
             </button>
 
             {!isReadOnlyByStatus && (
-              <button
-                type="button"
-                disabled={wordCount === 0}
-                onClick={handleSubmitAnswerForApproval}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{isRejected ? 'Resubmit for Approval' : 'Save & Send for Approval'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={wordCount === 0}
+                  onClick={handleSaveDraft}
+                  className="px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  disabled={wordCount === 0}
+                  onClick={handleSubmitAnswerForApproval}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Submit</span>
+                </button>
+              </>
             )}
           </div>
         </div>

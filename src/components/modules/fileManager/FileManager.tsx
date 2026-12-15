@@ -21,7 +21,7 @@ import {
 import { 
   ManagedFile, 
   FolderItem, 
-  DEFAULT_FOLDERS, 
+  getStoredFolders,
   getStoredFiles, 
   saveStoredFiles, 
   addFileToFolder 
@@ -36,7 +36,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   onSelectFile, 
   selectionMode = false 
 }) => {
-  const [folders, setFolders] = useState<FolderItem[]>(DEFAULT_FOLDERS);
+  const [folders, setFolders] = useState<FolderItem[]>(getStoredFolders);
   const [activeFolderId, setActiveFolderId] = useState<string>('website-assets');
   const [files, setFiles] = useState<ManagedFile[]>(getStoredFiles);
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,6 +49,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
 
   useEffect(() => {
     const handleUpdate = () => {
+      setFolders(getStoredFolders());
       setFiles(getStoredFiles());
     };
     window.addEventListener('file-manager-updated', handleUpdate);

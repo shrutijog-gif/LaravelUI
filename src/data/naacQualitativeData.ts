@@ -264,6 +264,7 @@ export const submitQualitativePackageForApproval = (payload: {
   submittedRole: string;
   workflowId?: string;
   submissionNote?: string;
+  autoApprove?: boolean;
 }): NaacQualitativeResponse => {
   const all = getStoredQualitativeResponses();
   const id = makeQualitativeResponseId(payload.cycleId, payload.metricCode);
@@ -304,7 +305,7 @@ export const submitQualitativePackageForApproval = (payload: {
     wordLimit,
     additionalWebLinks: cleanLinks,
     bundledDocumentIds: [],
-    status: 'in_review',
+    status: payload.autoApprove ? 'approved' : 'in_review',
     workflowId: payload.workflowId,
     currentStepIndex: 0,
     rejectedAtStepIndex: undefined,
@@ -315,8 +316,8 @@ export const submitQualitativePackageForApproval = (payload: {
     lastEditedAt: now,
     submittedBy: payload.submittedBy,
     submittedAt: now,
-    approvedBy: undefined,
-    approvedAt: undefined,
+    approvedBy: payload.autoApprove ? payload.submittedBy : undefined,
+    approvedAt: payload.autoApprove ? now : undefined,
     version: nextVersion,
     approvalHistory: [...(prev?.approvalHistory || []), historyEntry],
   };

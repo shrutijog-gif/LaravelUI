@@ -16,12 +16,15 @@ export interface FolderItem {
   name: string;
   path: string;
   itemCount: number;
+  parentId?: string | null;
+  modifiedAt?: string;
 }
 
 export const DEFAULT_FOLDERS: FolderItem[] = [
-  { id: 'website-assets', name: 'Website Assets', path: '/website-assets', itemCount: 4 },
-  { id: 'documents', name: 'Documents', path: '/documents', itemCount: 2 },
-  { id: 'banners', name: 'Banners', path: '/banners', itemCount: 2 },
+  { id: 'naac-evidence', name: 'NAAC Evidence', path: '/naac-evidence', itemCount: 0, parentId: null, modifiedAt: 'Today' },
+  { id: 'documents', name: 'Documents', path: '/documents', itemCount: 2, parentId: null, modifiedAt: 'Yesterday' },
+  { id: 'website-assets', name: 'Website Assets', path: '/website-assets', itemCount: 4, parentId: null, modifiedAt: 'Today' },
+  { id: 'banners', name: 'Banners', path: '/banners', itemCount: 2, parentId: null, modifiedAt: '2 days ago' },
 ];
 
 export const DEFAULT_FILES: ManagedFile[] = [
@@ -106,6 +109,50 @@ export const DEFAULT_FILES: ManagedFile[] = [
 ];
 
 const FILE_STORAGE_KEY = 'cms_file_manager_items_v2';
+const FOLDER_STORAGE_KEY = 'cms_file_manager_folders_v2';
+
+export const getStoredFolders = (): FolderItem[] => {
+  try {
+    const raw = localStorage.getItem(FOLDER_STORAGE_KEY);
+    if (raw) {
+      const parsed: FolderItem[] = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Ensure default NAAC Evidence folder is always available
+        const hasNaac = parsed.some((f) => f.id === 'naac-evidence');
+        return hasNaac ? parsed : [DEFAULT_FOLDERS[0], ...parsed];
+      }
+    }
+  } catch (e) {
+    console.error('Failed to get stored folders', e);
+  }
+  return DEFAULT_FOLDERS;
+};
+
+export const saveStoredFolders = (folders: FolderItem[]) => {
+  localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(folders));
+  window.dispatchEvent(new CustomEvent('file-manager-updated', { detail: { folders } }));
+};
+
+export const createStoredFolder = (name: string, parentId: string | null = null): FolderItem => {
+  const current = getStoredFolders();
+  const cleanName = name.trim();
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'folder';
+  const parent = parentId ? current.find((f) => f.id === parentId) : null;
+  const newFolder: FolderItem = {
+    id: `folder-${slug}-${Date.now()}`,
+    name: cleanName,
+    path: parent ? `${parent.path}/${slug}` : `/${slug}`,
+    itemCount: 0,
+    parentId,
+    modifiedAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+  };
+  const updated = [newFolder, ...current];
+  saveStoredFolders(updated);
+  return newFolder;
+};
 
 export const getStoredFiles = (): ManagedFile[] => {
   try {
@@ -128,8 +175,8 @@ export const addFileToFolder = (file: Omit<ManagedFile, 'id' | 'uploadedAt'>): M
   const current = getStoredFiles();
   const newFile: ManagedFile = {
     ...file,
-    id: 'f-' + Date.now(),
-    uploadedAt: 'Just now'
+    id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    uploadedAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
   };
   const updated = [newFile, ...current];
   saveStoredFiles(updated);

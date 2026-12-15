@@ -767,13 +767,17 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
           return next;
         });
 
-        // Ensure autonomous_college default workflow exists for previously-initialized localStorage
-        const hasAutonomous = migratedList.some((w) => w.institutionMode === 'autonomous_college');
-        if (!hasAutonomous) {
-          const autoDef = DEFAULT_PRESEEDED_WORKFLOWS.find((w) => w.institutionMode === 'autonomous_college');
-          if (autoDef) {
-            migratedList.push(autoDef);
-            changed = true;
+        // Ensure autonomous_college default workflow is seeded once for previously-initialized localStorage
+        const autoSeedKey = 'cms_wf_autonomous_seeded_v1';
+        if (!localStorage.getItem(autoSeedKey)) {
+          localStorage.setItem(autoSeedKey, '1');
+          const hasAutonomous = migratedList.some((w) => w.institutionMode === 'autonomous_college');
+          if (!hasAutonomous) {
+            const autoDef = DEFAULT_PRESEEDED_WORKFLOWS.find((w) => w.institutionMode === 'autonomous_college');
+            if (autoDef) {
+              migratedList.push(autoDef);
+              changed = true;
+            }
           }
         }
 
@@ -820,6 +824,29 @@ export const saveWorkflowToList = (config: ApprovalWorkflowConfig): ApprovalWork
   }
 
   return updatedItem;
+};
+
+/**
+ * Toggle Active / Inactive state on a workflow without deleting it
+ */
+export const toggleWorkflowEnabled = (
+  workflowId: string,
+  isEnabled: boolean
+): ApprovalWorkflowConfig[] => {
+  const currentList = getAllStoredWorkflows();
+  const updatedList = currentList.map((item) =>
+    item.id === workflowId
+      ? { ...item, isEnabled, updatedAt: new Date().toISOString() }
+      : item
+  );
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEY_WORKFLOW_LIST, JSON.stringify(updatedList));
+    window.dispatchEvent(
+      new CustomEvent('approval-workflow-changed', { detail: { toggledId: workflowId, isEnabled } })
+    );
+    window.dispatchEvent(new Event('storage'));
+  }
+  return updatedList;
 };
 
 /**
@@ -975,7 +1002,9 @@ export const saveWorkflowConfig = (config: ApprovalWorkflowConfig): void => {
 };
 
 /**
- * Find the most specific active workflow for a given scope
+ * Find the most specific active workflow for a given scope.
+ * If no active workflow exists (deleted or marked Inactive), returns a disabled 0-stage config
+ * so submissions publish directly without requiring approval.
  */
 export const getResolvedWorkflowForScope = (
   moduleId: ApprovalModuleType = 'naac',
@@ -985,22 +1014,42 @@ export const getResolvedWorkflowForScope = (
   const all = getAllStoredWorkflows();
   const mode = institutionMode || getStoredInstitutionMode();
 
-  // 1. Exact match on module + schoolOrCollegeId
+  // Only consider active workflows belonging to the current institution mode
+  const modeActiveWorkflows = all.filter(
+    (w) => w.moduleId === moduleId && w.institutionMode === mode && w.isEnabled !== false && (w.stages?.length || 0) > 0
+  );
+
+  // 1. Exact match on module + institutionMode + schoolOrCollegeId
   if (schoolOrCollegeId && schoolOrCollegeId !== 'all') {
-    const specific = all.find((w) => w.moduleId === moduleId && w.scopeTargetId === schoolOrCollegeId && w.isEnabled !== false);
+    const specific = modeActiveWorkflows.find((w) => w.scopeTargetId === schoolOrCollegeId);
     if (specific) return specific;
   }
 
   // 2. Match on module + institutionMode + 'all'
-  const modeDefault = all.find((w) => w.moduleId === moduleId && w.institutionMode === mode && w.scopeTargetId === 'all' && w.isEnabled !== false);
+  const modeDefault = modeActiveWorkflows.find((w) => w.scopeTargetId === 'all');
   if (modeDefault) return modeDefault;
 
-  // 3. Any active workflow for this module
-  const anyModule = all.find((w) => w.moduleId === moduleId && w.isEnabled !== false);
-  if (anyModule) return anyModule;
+  // 3. Any other active workflow in the same institutionMode for this module
+  if (modeActiveWorkflows[0]) return modeActiveWorkflows[0];
 
-  // 4. Fallback to default single-step or stored
-  return getStoredWorkflowConfig(moduleId, mode, schoolOrCollegeId || 'all');
+  // 4. No active workflow configured (deleted or set Inactive) -> direct submission, 0 approval steps
+  return {
+    id: `wf-inactive-${moduleId}-${mode}`,
+    workflowTitle: 'No Active Approval Flow',
+    moduleId,
+    institutionMode: mode,
+    scopeTargetId: schoolOrCollegeId || 'all',
+    scopeTargetName: 'Direct Submission',
+    moduleName: moduleId === 'naac' ? 'NAAC: SSR' : moduleId === 'naac_aqar' ? 'NAAC: AQAR' : 'General',
+    moduleDescription: 'Approval flow is inactive or not configured; items are published directly.',
+    isEnabled: false,
+    activePreset: 'custom',
+    autoPublishOnFinalApproval: true,
+    requireRevisionFeedback: false,
+    allowAuthorWithdrawal: true,
+    updatedAt: new Date().toISOString(),
+    stages: [],
+  };
 };
 
 /**
@@ -1120,7 +1169,23 @@ export const getWorkflowStepInfoForDocument = (
   explicitStepIndex?: number
 ) => {
   const wf = workflow || getResolvedWorkflowForScope('naac');
-  const stages = wf.stages || [];
+  const stages = wf.isEnabled === false ? [] : wf.stages || [];
+
+  // No active approval flow configured -> treat as directly verified/published
+  if (stages.length === 0) {
+    return {
+      stepIndex: 0,
+      stepNumber: 0,
+      totalSteps: 0,
+      isCompleted: true,
+      isDraft: false,
+      badgeText: 'No Approval Required',
+      badgeClass: 'text-slate-600 bg-slate-100 border-slate-200',
+      currentStage: undefined,
+      approvers: getStageApproversDisplay(undefined),
+      workflow: wf,
+    };
+  }
 
   // Completed / Verified
   if (status === 'university_verified' || (typeof explicitStepIndex === 'number' && explicitStepIndex >= stages.length && stages.length > 0)) {

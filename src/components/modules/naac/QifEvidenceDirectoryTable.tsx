@@ -63,13 +63,25 @@ import {
 import {
   NaacQualitativeResponse,
   getQualitativeResponsesForCycle,
+  submitQualitativePackageForApproval,
   advanceQualitativePackageStep,
   rejectQualitativePackageStep,
 } from '../../../data/naacQualitativeData';
 import {
+  NaacQuantitativeResponse,
+  getQuantitativeResponsesForCycle,
+  getQnmSchemaForMetric,
+  computeQnmSummary,
+  submitQuantitativeAnswerForApproval,
+  advanceQuantitativeAnswerStep,
+  rejectQuantitativeAnswerStep,
+} from '../../../data/naacQuantitativeData';
+import {
   QualitativeResponseDrawer,
   QualitativeMetricTarget,
 } from './QualitativeResponseDrawer';
+import { QuantitativeResponseDrawer } from './QuantitativeResponseDrawer';
+import { AttachFileModal, SelectedAttachFile } from './AttachFileModal';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -109,7 +121,12 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const [qualitativeResponses, setQualitativeResponses] = useState<NaacQualitativeResponse[]>(() =>
     getQualitativeResponsesForCycle(cycleId)
   );
+  const [quantitativeResponses, setQuantitativeResponses] = useState<NaacQuantitativeResponse[]>(() =>
+    getQuantitativeResponsesForCycle(cycleId)
+  );
   const [activeQualitativeMetric, setActiveQualitativeMetric] =
+    useState<QualitativeMetricTarget | null>(null);
+  const [activeQuantitativeMetric, setActiveQuantitativeMetric] =
     useState<QualitativeMetricTarget | null>(null);
   const [metricTypeFilter, setMetricTypeFilter] = useState<'ALL' | 'QlM' | 'QnM'>('ALL');
   const [myAssignedOnly, setMyAssignedOnly] = useState(false);
@@ -130,6 +147,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     });
     return map;
   }, [qualitativeResponses]);
+
+  const quantitativeByMetric = React.useMemo(() => {
+    const map = new Map<string, NaacQuantitativeResponse>();
+    quantitativeResponses.forEach((r) => {
+      map.set(r.metricCode, r);
+    });
+    return map;
+  }, [quantitativeResponses]);
 
   const normalizeUniversitySchoolId = (sid?: string, sname?: string): string | undefined => {
     const id = (sid || '').toLowerCase();
@@ -317,7 +342,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     aiReason?: string;
   } | null>(null);
 
-  // Upload Evidence Document Modal State
+  // Upload Evidence Document Modal State (used from top QIF toolbar when no metric is preselected)
   const [uploadModalState, setUploadModalState] = useState<{
     crit: string;
     ki: string;
@@ -325,7 +350,15 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     file: File | null;
   } | null>(null);
 
-  // Reject Document (or QlM Answer) Reason Modal State
+  // Metric-specific Attach File (File Manager) Modal State
+  const [attachFileModalTarget, setAttachFileModalTarget] = useState<{
+    crit: string;
+    ki: string;
+    metric: string;
+    metricName: string;
+  } | null>(null);
+
+  // Reject Document (or QlM / QnM Answer) Reason Modal State
   const [rejectModalState, setRejectModalState] = useState<{
     docId: string;
     fileName: string;
@@ -337,6 +370,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     workflowId?: string;
     reason: string;
     isQlmAnswer?: boolean;
+    isQnmAnswer?: boolean;
   } | null>(null);
 
   // Re-upload / Resubmit Rejected Document Modal State
@@ -411,13 +445,20 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
   };
 
+  const refreshQuantitativeResponses = () => {
+    setQuantitativeResponses(getQuantitativeResponsesForCycle(cycleId));
+  };
+
   useEffect(() => {
     setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+    setQuantitativeResponses(getQuantitativeResponsesForCycle(cycleId));
   }, [cycleId, demoMode]);
 
   useEffect(() => {
     const syncWorkflow = () => setWorkflowSyncTick((t) => t + 1);
     const syncAllQualitative = () => setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+    const syncAllQuantitative = () =>
+      setQuantitativeResponses(getQuantitativeResponsesForCycle(cycleId));
     const syncAllocations = () => {
       const m = getStoredInstitutionMode();
       setAllocations(getStoredCriteriaAllocations(m));
@@ -429,6 +470,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       setAuthUser(getStoredAuthUser());
       setDocuments(getStoredNaacDocuments());
       setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+      setQuantitativeResponses(getQuantitativeResponsesForCycle(cycleId));
       setAllocations(getStoredCriteriaAllocations(nextMode));
       setActiveUsersList(getStoredUsers(nextMode).filter((u) => u.status === 'active'));
       setMyAssignedOnly(false);
@@ -446,6 +488,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     };
     window.addEventListener('naac-dms-updated', refreshDocuments);
     window.addEventListener('naac-qualitative-updated', syncAllQualitative);
+    window.addEventListener('naac-quantitative-updated', syncAllQuantitative);
     window.addEventListener('naac-allocation-updated', syncAllocations);
     window.addEventListener('approval-workflow-changed', syncWorkflow);
     window.addEventListener('institution-mode-changed', syncModeAndDocs);
@@ -454,11 +497,13 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     window.addEventListener('users-roles-updated', syncAllocations);
     window.addEventListener('storage', refreshDocuments);
     window.addEventListener('storage', syncAllQualitative);
+    window.addEventListener('storage', syncAllQuantitative);
     window.addEventListener('storage', syncAllocations);
     window.addEventListener('storage', syncWorkflow);
     return () => {
       window.removeEventListener('naac-dms-updated', refreshDocuments);
       window.removeEventListener('naac-qualitative-updated', syncAllQualitative);
+      window.removeEventListener('naac-quantitative-updated', syncAllQuantitative);
       window.removeEventListener('naac-allocation-updated', syncAllocations);
       window.removeEventListener('approval-workflow-changed', syncWorkflow);
       window.removeEventListener('institution-mode-changed', syncModeAndDocs);
@@ -467,6 +512,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       window.removeEventListener('users-roles-updated', syncAllocations);
       window.removeEventListener('storage', refreshDocuments);
       window.removeEventListener('storage', syncAllQualitative);
+      window.removeEventListener('storage', syncAllQuantitative);
       window.removeEventListener('storage', syncAllocations);
       window.removeEventListener('storage', syncWorkflow);
     };
@@ -575,6 +621,96 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     reader.readAsDataURL(file);
   };
 
+  // Attach one or more files selected/uploaded from the File Manager directly into a metric
+  const attachSelectedFilesToMetric = (
+    selectedFiles: SelectedAttachFile[],
+    target: { crit: string; ki: string; metric: string; metricName: string }
+  ) => {
+    if (selectedFiles.length === 0) return;
+
+    const canonicalCrit = toCanonicalCrit(target.crit);
+    const canonicalMetric = toCanonicalMetric(target.metric);
+    const critObj =
+      NAAC_CRITERIA_SUMMARY.find(
+        (c) => c.code.toLowerCase() === canonicalCrit.toLowerCase()
+      ) || NAAC_CRITERIA_SUMMARY[0];
+    const metricObj = NAAC_METRICS_LIST.find((m) => m.code === canonicalMetric);
+    const parts = canonicalMetric.split('.');
+    const kiCode = target.ki || (parts.length >= 2 ? `${parts[0]}.${parts[1]}` : '1.1');
+
+    const effectiveCollegeIdForUpload =
+      lockedCollegeObj?.id || (collegeFilter !== 'ALL' ? collegeFilter : undefined);
+    const activeWf = getResolvedWorkflowForScope('naac', effectiveCollegeIdForUpload);
+    const step1 = activeWf.stages[0];
+    const step1Approver = getStageApproversDisplay(step1);
+
+    const selectedSchoolObj = isUniversity3Tier
+      ? lockedCollegeObj ||
+        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter) ||
+        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]
+      : undefined;
+
+    const selectedDeptObj =
+      lockedDepartmentObj ||
+      (departmentFilter !== 'ALL'
+        ? scopedDepartmentsList.find((d) => d.id === departmentFilter)
+        : undefined) ||
+      (selectedSchoolObj ? selectedSchoolObj.departments[0] : activeInstitutionProfile.departments[0]);
+
+    const addedIds: string[] = [];
+
+    selectedFiles.forEach((file, idx) => {
+      const newDocId = `naac-qif-doc-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`;
+      addedIds.push(newDocId);
+      const newDoc: Partial<NaacEvidenceDocument> = {
+        id: newDocId,
+        title: file.name.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' '),
+        description: `Evidence document attached to ${canonicalCrit} › KI ${kiCode} › Metric ${canonicalMetric}`,
+        fileName: file.name,
+        fileUrl: file.url && file.url !== '#' ? file.url : SAMPLE_PDF_URL,
+        fileSize: file.size || '1.0 MB',
+        academicYear: yearFrom ? `${yearFrom}-${yearTo.slice(-2)}` : '2024-25',
+        criterionId: critObj.id,
+        criterionCode: critObj.code,
+        keyIndicatorCode: kiCode,
+        metricCode: canonicalMetric,
+        metricName: metricObj?.name || target.metricName || `Metric ${canonicalMetric} Proof`,
+        metricType: metricObj?.metricType || 'QnM',
+        schoolId: selectedSchoolObj?.id,
+        schoolName: selectedSchoolObj?.name,
+        programId: selectedDeptObj?.id,
+        programName: selectedDeptObj?.name,
+        status: step1 ? 'submitted_to_program' : 'university_verified',
+        coordinatorReviewStatus: step1 ? 'pending_review' : 'compiled',
+        workflowId: activeWf.id,
+        currentStepIndex: 0,
+        uploadedBy: getStoredAuthUser()?.name || 'Faculty / Coordinator',
+        uploadedAt: new Date().toISOString().split('T')[0],
+        cycleId: cycleId,
+      };
+      addOrUpdateNaacDocument(newDoc);
+    });
+
+    refreshDocuments();
+    setRecentlyAddedDocIds((prev) => [...prev, ...addedIds]);
+    setTimeout(() => {
+      setRecentlyAddedDocIds((prev) => prev.filter((id) => !addedIds.includes(id)));
+    }, 4500);
+    setExpandedCrits((prev) => ({ ...prev, [critObj.code]: true }));
+    setExpandedKis((prev) => ({ ...prev, [kiCode]: true }));
+    setExpandedMetrics((prev) => ({ ...prev, [canonicalMetric]: true }));
+
+    const label =
+      selectedFiles.length === 1
+        ? `"${selectedFiles[0].name}"`
+        : `${selectedFiles.length} documents`;
+    showToast(
+      step1
+        ? `Attached ${label} to Metric ${canonicalMetric} → Pending Step 1 Approval: ${step1.roleLabel} (${step1Approver.summary})`
+        : `Attached ${label} to Metric ${canonicalMetric}`
+    );
+  };
+
   // Handle single or multiple file upload
   const handleFilesSelected = (files: File[], targetCrit?: string, targetKi?: string, targetMetric?: string) => {
     if (files.length === 0) return;
@@ -645,15 +781,17 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       }
     }
 
-    // 2. Department Scope Filtering (Locked strictly for Faculty/HOD/Dept IQAC; optional dropdown for College/Univ roles)
-    if (userScopeLevel === 'department' && lockedDepartmentObj) {
-      if (!docMatchesDepartment(doc, lockedDepartmentObj.id, lockedDepartmentObj.name)) {
-        return false;
-      }
-    } else if (departmentFilter !== 'ALL') {
-      const targetDept = scopedDepartmentsList.find((d) => d.id === departmentFilter);
-      if (targetDept && !docMatchesDepartment(doc, targetDept.id, targetDept.name)) {
-        return false;
+    // 2. Department Scope Filtering (not used in Affiliated College track)
+    if (demoMode !== 'affiliated_college') {
+      if (userScopeLevel === 'department' && lockedDepartmentObj) {
+        if (!docMatchesDepartment(doc, lockedDepartmentObj.id, lockedDepartmentObj.name)) {
+          return false;
+        }
+      } else if (departmentFilter !== 'ALL') {
+        const targetDept = scopedDepartmentsList.find((d) => d.id === departmentFilter);
+        if (targetDept && !docMatchesDepartment(doc, targetDept.id, targetDept.name)) {
+          return false;
+        }
       }
     }
 
@@ -950,34 +1088,37 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               </div>
             )}
 
-            {(userScopeLevel === 'college' ||
-              (!isUniversity3Tier && userScopeLevel === 'university') ||
-              (isUniversity3Tier && userScopeLevel === 'university' && collegeFilter !== 'ALL')) && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
-                  Department:
-                </span>
-                <select
-                  value={departmentFilter}
-                  onChange={(e) => setDepartmentFilter(e.target.value)}
-                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-800 max-w-[210px]"
-                >
-                  <option value="ALL">All Departments</option>
-                  {scopedDepartmentsList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name.replace(/^Department of\s+/i, '')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {demoMode !== 'affiliated_college' &&
+              (userScopeLevel === 'college' ||
+                (!isUniversity3Tier && userScopeLevel === 'university') ||
+                (isUniversity3Tier && userScopeLevel === 'university' && collegeFilter !== 'ALL')) && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                    Department:
+                  </span>
+                  <select
+                    value={departmentFilter}
+                    onChange={(e) => setDepartmentFilter(e.target.value)}
+                    className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-800 max-w-[210px]"
+                  >
+                    <option value="ALL">All Departments</option>
+                    {scopedDepartmentsList.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name.replace(/^Department of\s+/i, '')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-            {userScopeLevel === 'department' && lockedDepartmentObj && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                <span className="text-slate-400">Dept:</span>
-                <span>{lockedDepartmentObj.name.replace(/^Department of\s+/i, '')}</span>
-              </span>
-            )}
+            {demoMode !== 'affiliated_college' &&
+              userScopeLevel === 'department' &&
+              lockedDepartmentObj && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                  <span className="text-slate-400">Dept:</span>
+                  <span>{lockedDepartmentObj.name.replace(/^Department of\s+/i, '')}</span>
+                </span>
+              )}
 
             {/* Criterion / Attribute Filter Dropdown */}
             <div className="flex items-center gap-1.5">
@@ -1395,10 +1536,27 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                   const isQlmMetric =
                                     isQualitativeCaptureEnabled && metric.metricType === 'QlM';
+                                  const isQnmMetric =
+                                    isQualitativeCaptureEnabled && metric.metricType === 'QnM';
                                   const qlmResponse = isQlmMetric
                                     ? qualitativeByMetric.get(metric.code)
                                     : undefined;
+                                  const qnmResponse = isQnmMetric
+                                    ? quantitativeByMetric.get(metric.code)
+                                    : undefined;
                                   const hasQlmAnswer = Boolean(qlmResponse && qlmResponse.wordCount > 0);
+                                  const hasQnmAnswer = Boolean(
+                                    qnmResponse &&
+                                      ((qnmResponse.computedDisplay &&
+                                        qnmResponse.computedDisplay !== '—') ||
+                                        Boolean(qnmResponse.remarks?.trim()) ||
+                                        qnmResponse.yearEntries?.some(
+                                          (y) => y.numerator.trim() !== '' || y.denominator.trim() !== ''
+                                        ) ||
+                                        (qnmResponse.selectedChecklistItems?.length || 0) > 0 ||
+                                        Boolean(qnmResponse.selectedOption))
+                                  );
+                                  const hasAnyAnswer = hasQlmAnswer || hasQnmAnswer;
 
                                   const metricDocs = kiDocs.filter(
                                     (d) => toCanonicalMetric(d.metricCode || '1.1.1') === metric.code
@@ -1410,28 +1568,35 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                     const metricMatches =
                                       metric.code.toLowerCase().includes(q) ||
                                       metric.name.toLowerCase().includes(q) ||
-                                      (qlmResponse?.answerPlainText || '').toLowerCase().includes(q);
+                                      (qlmResponse?.answerPlainText || '').toLowerCase().includes(q) ||
+                                      (qnmResponse?.computedDisplay || '').toLowerCase().includes(q);
                                     if (metricDocs.length === 0 && !metricMatches) {
                                       return null;
                                     }
                                   }
 
-                                  // If hiding empty metrics and 0 docs (and no QlM answer), hide
-                                  if (!showEmptyMetrics && metricDocs.length === 0 && !hasQlmAnswer) {
+                                  // If hiding empty metrics and 0 docs (and no answer), hide
+                                  if (!showEmptyMetrics && metricDocs.length === 0 && !hasAnyAnswer) {
                                     return null;
                                   }
 
+                                  const metricTargetPayload: QualitativeMetricTarget = {
+                                    code: metric.code,
+                                    name: metric.name,
+                                    criterionId: metric.criterionId || crit.id,
+                                    criterionCode: metric.criterionCode || crit.code,
+                                    keyIndicatorCode: kiCode,
+                                    weightage: metric.weightage,
+                                    description: metric.description,
+                                    isLegacy: metric.isLegacy,
+                                  };
+
                                   const openQlmDrawer = () => {
-                                    setActiveQualitativeMetric({
-                                      code: metric.code,
-                                      name: metric.name,
-                                      criterionId: metric.criterionId || crit.id,
-                                      criterionCode: metric.criterionCode || crit.code,
-                                      keyIndicatorCode: kiCode,
-                                      weightage: metric.weightage,
-                                      description: metric.description,
-                                      isLegacy: metric.isLegacy,
-                                    });
+                                    setActiveQualitativeMetric(metricTargetPayload);
+                                  };
+
+                                  const openQnmDrawer = () => {
+                                    setActiveQuantitativeMetric(metricTargetPayload);
                                   };
 
                                   const isMetricExpanded =
@@ -1530,7 +1695,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                       {/* TIER 3: METRIC SUB-HEADER (Distinct Slate/Gray Bar at pl-12) */}
                                       <div
                                         onClick={() => {
-                                          if (metricDocs.length > 0 || hasQlmAnswer) {
+                                          if (metricDocs.length > 0 || hasAnyAnswer) {
                                             setExpandedMetrics((prev) => ({
                                               ...prev,
                                               [metric.code]: !isMetricExpanded,
@@ -1542,7 +1707,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             ? 'bg-slate-100/80 hover:bg-slate-100 border-slate-200'
                                             : isThisMetricDragOver
                                             ? 'bg-blue-100/90 ring-2 ring-blue-500'
-                                            : metricDocs.length > 0 || hasQlmAnswer
+                                            : metricDocs.length > 0 || hasAnyAnswer
                                             ? 'bg-slate-50/70 hover:bg-slate-100/70 border-slate-200'
                                             : 'bg-amber-50/70 hover:bg-amber-100/60 border-amber-200/80'
                                         }`}
@@ -1577,7 +1742,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             }
                                           />
 
-                                          {metricDocs.length > 0 || hasQlmAnswer ? (
+                                          {metricDocs.length > 0 || hasAnyAnswer ? (
                                             isMetricExpanded ? (
                                               <ChevronDown className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                                             ) : (
@@ -1685,32 +1850,76 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             </span>
                                           )}
 
-                                          {!metric.isLegacy && metricDocs.length === 0 && !hasQlmAnswer && (
+                                          {!metric.isLegacy && metricDocs.length === 0 && !hasAnyAnswer && (
                                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold shrink-0 shadow-2xs">
                                               <AlertCircle className="w-3 h-3 text-amber-700" />
-                                              <span>{isQlmMetric ? 'No Answer or Evidence' : 'No Evidence Attached'}</span>
+                                              <span>{isQualitativeCaptureEnabled ? 'No Answer or Evidence' : 'No Evidence Attached'}</span>
                                             </span>
                                           )}
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                          {/* Write Answer button (only when no answer exists yet) */}
-                                          {isQlmMetric && !metric.isLegacy && !hasQlmAnswer && (
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                openQlmDrawer();
-                                              }}
-                                              className="px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-all shrink-0 border bg-white hover:bg-violet-50 text-violet-700 border-violet-300"
-                                              title={`Write QlM Answer for Metric ${metric.code}`}
-                                            >
-                                              <PenLine className="w-3 h-3" />
-                                              <span>Write Answer</span>
-                                            </button>
-                                          )}
+                                          {/* Write Answer button (always visible on RAF 7 Criteria; disabled once submitted/approved) */}
+                                          {isQlmMetric && !metric.isLegacy && (() => {
+                                            const isWriteLocked = Boolean(
+                                              hasQlmAnswer &&
+                                                (qlmResponse?.status === 'in_review' ||
+                                                  qlmResponse?.status === 'approved')
+                                            );
+                                            return (
+                                              <button
+                                                type="button"
+                                                disabled={isWriteLocked}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  if (isWriteLocked) return;
+                                                  openQlmDrawer();
+                                                }}
+                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-700 disabled:hover:border-slate-300 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                                title={
+                                                  qlmResponse?.status === 'approved'
+                                                    ? 'Answer approved'
+                                                    : qlmResponse?.status === 'in_review'
+                                                    ? 'Answer submitted for approval'
+                                                    : `${hasQlmAnswer ? 'Edit' : 'Write'} QlM Answer for Metric ${metric.code}`
+                                                }
+                                              >
+                                                <PenLine className="w-3 h-3 text-slate-500" />
+                                                <span>Write Answer</span>
+                                              </button>
+                                            );
+                                          })()}
+                                          {isQnmMetric && !metric.isLegacy && (() => {
+                                            const isWriteLocked = Boolean(
+                                              hasQnmAnswer &&
+                                                (qnmResponse?.status === 'in_review' ||
+                                                  qnmResponse?.status === 'approved')
+                                            );
+                                            return (
+                                              <button
+                                                type="button"
+                                                disabled={isWriteLocked}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  if (isWriteLocked) return;
+                                                  openQnmDrawer();
+                                                }}
+                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-700 disabled:hover:border-slate-300 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                                title={
+                                                  qnmResponse?.status === 'approved'
+                                                    ? 'Answer approved'
+                                                    : qnmResponse?.status === 'in_review'
+                                                    ? 'Answer submitted for approval'
+                                                    : `${hasQnmAnswer ? 'Edit' : 'Write'} QnM Answer for Metric ${metric.code}`
+                                                }
+                                              >
+                                                <PenLine className="w-3 h-3 text-slate-500" />
+                                                <span>Write Answer</span>
+                                              </button>
+                                            );
+                                          })()}
 
-                                          {/* Direct Add button (hidden for Closed Legacy metrics) */}
+                                          {/* Direct Upload Document button (hidden for Closed Legacy metrics) */}
                                           {metric.isLegacy ? (
                                             <span
                                               title={`Closed on ${metric.closedAt || ''} — upload new documents under Metric ${metric.supersededByCode || 'active replacement'}`}
@@ -1724,13 +1933,18 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               type="button"
                                               onClick={(e) => {
                                                 e.stopPropagation();
-                                                openUploadModal(crit.code, kiCode, metric.code);
+                                                setAttachFileModalTarget({
+                                                  crit: crit.code,
+                                                  ki: kiCode,
+                                                  metric: metric.code,
+                                                  metricName: metric.name,
+                                                });
                                               }}
-                                              className="px-2.5 py-1 bg-[#1d4ed8] hover:bg-blue-800 text-white rounded-md text-[11px] font-bold inline-flex items-center gap-1 shadow-xs cursor-pointer transition-all hover:shadow active:scale-95 shrink-0"
-                                              title={`Upload evidence specifically for Metric ${metric.code}`}
+                                              className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                              title={`Attach or upload supporting document for Metric ${metric.code}`}
                                             >
-                                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                              <span>Add</span>
+                                              <Upload className="w-3 h-3 text-slate-500" />
+                                              <span>Upload Document</span>
                                             </button>
                                           )}
 
@@ -1771,205 +1985,608 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                         </div>
                                       </div>
 
-                                      {/* TIER 3.5: SINGLE-LINE QLM ANSWER ROW (Matches Document Row Layout) */}
-                                      {isMetricExpanded && isQlmMetric && hasQlmAnswer && (() => {
-                                        const qlmWf = getResolvedWorkflowForScope(
-                                          'naac',
-                                          isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
-                                        );
-                                        const qlmStages = qlmWf.stages || [];
-                                        const qlmStepIdx = qlmResponse?.currentStepIndex ?? 0;
-                                        const qlmActiveStage = qlmStages[qlmStepIdx] || qlmStages[0];
-                                        const qlmStageApprovers = getStageApproversDisplay(qlmActiveStage);
-                                        const qlmStatus = qlmResponse?.status || 'in_review';
-                                        const qlmIsApproved = qlmStatus === 'approved';
-                                        const qlmIsRejected = qlmStatus === 'changes_requested';
-                                        const qlmIsPending = !qlmIsApproved && !qlmIsRejected;
+                                      {/* EXPANDED METRIC CONTENT: Clearly separated ANSWER card + SUPPORTING DOCUMENTS card (RAF 7 Criteria) */}
+                                      {isMetricExpanded &&
+                                        (hasAnyAnswer || sortedMetricDocs.length > 0) &&
+                                        (() => {
+                                          const renderAnswerCard = () => {
+                                            if (!hasAnyAnswer) return null;
+                                            const ansWf = getResolvedWorkflowForScope(
+                                              'naac',
+                                              isUniversity3Tier && collegeFilter !== 'ALL'
+                                                ? collegeFilter
+                                                : undefined
+                                            );
+                                            const ansStages =
+                                              ansWf.isEnabled === false ? [] : ansWf.stages || [];
+                                            const hasActiveAnsFlow = ansStages.length > 0;
+                                            const loggedIn = getStoredAuthUser();
 
-                                        const loggedIn = getStoredAuthUser();
-                                        const qlmAssignedIds =
-                                          qlmActiveStage?.userIds && qlmActiveStage.userIds.length > 0
-                                            ? qlmActiveStage.userIds
-                                            : qlmActiveStage?.userId
-                                            ? [qlmActiveStage.userId]
-                                            : [];
-                                        const canActOnQlmStep =
-                                          qlmIsPending &&
-                                          Boolean(qlmActiveStage) &&
-                                          (!loggedIn ||
-                                            loggedIn.isSuperAdmin ||
-                                            (Boolean(loggedIn.id) && qlmAssignedIds.includes(loggedIn.id!)) ||
-                                            (loggedIn.roleId === qlmActiveStage?.roleId &&
-                                              (loggedIn.permission === 'Approver' ||
-                                                loggedIn.permission === 'Admin' ||
-                                                !loggedIn.permission)));
-                                        const qlmActingApprover =
-                                          loggedIn && !loggedIn.isSuperAdmin
-                                            ? loggedIn.name
-                                            : qlmStageApprovers.summary || 'Approver';
+                                            // ─── QlM ANSWER CARD ───
+                                            if (isQlmMetric && hasQlmAnswer && qlmResponse) {
+                                              const qlmStepIdx = qlmResponse.currentStepIndex ?? 0;
+                                              const qlmActiveStage =
+                                                ansStages[qlmStepIdx] || ansStages[0];
+                                              const qlmStageApprovers =
+                                                getStageApproversDisplay(qlmActiveStage);
+                                              const qlmStatus = qlmResponse.status || 'draft';
+                                              const qlmIsDraft = qlmStatus === 'draft';
+                                              const qlmIsApproved = qlmStatus === 'approved';
+                                              const qlmIsRejected =
+                                                qlmStatus === 'changes_requested';
+                                              const qlmIsPending = qlmStatus === 'in_review';
+                                              const qlmAssignedIds =
+                                                qlmActiveStage?.userIds &&
+                                                qlmActiveStage.userIds.length > 0
+                                                  ? qlmActiveStage.userIds
+                                                  : qlmActiveStage?.userId
+                                                  ? [qlmActiveStage.userId]
+                                                  : [];
+                                              const canActOnQlmStep =
+                                                qlmIsPending &&
+                                                Boolean(qlmActiveStage) &&
+                                                (!loggedIn ||
+                                                  loggedIn.isSuperAdmin ||
+                                                  (Boolean(loggedIn.id) &&
+                                                    qlmAssignedIds.includes(loggedIn.id!)) ||
+                                                  (loggedIn.roleId === qlmActiveStage?.roleId &&
+                                                    (loggedIn.permission === 'Approver' ||
+                                                      loggedIn.permission === 'Admin' ||
+                                                      !loggedIn.permission)));
+                                              const qlmActingApprover =
+                                                loggedIn && !loggedIn.isSuperAdmin
+                                                  ? loggedIn.name
+                                                  : qlmStageApprovers.summary || 'Approver';
 
-                                        return (
-                                          <div
-                                            onClick={openQlmDrawer}
-                                            className="pl-16 pr-4 py-3 bg-white hover:bg-slate-50/40 border-b border-gray-200 cursor-pointer transition-colors space-y-2"
-                                          >
-                                            {/* Top bar: aligned with document rows below */}
-                                            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                                              <div className="flex items-center gap-2 min-w-0">
-                                                <span className="px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-bold shrink-0">
-                                                  QlM Answer
-                                                </span>
-                                                <span className="text-[10.5px] text-slate-400 shrink-0">
-                                                  {qlmResponse!.wordCount} / {qlmResponse!.wordLimit} words
-                                                </span>
-                                              </div>
-
-                                              {/* Right: Exact same Approval Dots, Approve/Reject, Author, Date & Edit Icon */}
-                                              <div className="flex items-center gap-3 shrink-0">
-                                                <div className="inline-flex items-center gap-1.5">
-                                                  <ApprovalProgressDots
-                                                    workflow={qlmWf}
-                                                    currentStepIndex={qlmStepIdx}
-                                                    isCompleted={qlmIsApproved}
-                                                    isRejected={qlmIsRejected}
-                                                    rejectedAtStepIndex={qlmResponse?.rejectedAtStepIndex}
-                                                    rejectionReason={qlmResponse?.feedbackReason}
-                                                  />
-
-                                                  {canActOnQlmStep && qlmActiveStage && (
-                                                    <div className="inline-flex items-center gap-1">
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          const res = advanceQualitativePackageStep(
-                                                            cycleId,
-                                                            metric.code,
-                                                            qlmStages.length,
-                                                            qlmStepIdx,
-                                                            qlmActiveStage.roleLabel || 'Reviewer',
-                                                            qlmActingApprover,
-                                                            qlmWf.id
-                                                          );
-                                                          refreshQualitativeResponses();
-                                                          if (res.isNowFinalApproved) {
-                                                            showToast(
-                                                              `Approved by ${qlmActingApprover} — Metric ${metric.code} QlM Answer is now Approved!`
-                                                            );
-                                                          } else {
-                                                            const nextStage = qlmStages[res.nextStepIndex];
-                                                            const nextApp = getStageApproversDisplay(nextStage);
-                                                            showToast(
-                                                              `Step ${qlmStepIdx + 1} approved by ${qlmActingApprover} → Pending Step ${
-                                                                res.nextStepIndex + 1
-                                                              }: ${nextStage?.roleLabel} (${nextApp.summary})`
-                                                            );
-                                                          }
-                                                        }}
-                                                        className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                                                        title={`Approve QlM Answer Step ${qlmStepIdx + 1}`}
-                                                      >
-                                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                                        <span>Approve</span>
-                                                      </button>
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          setRejectModalState({
-                                                            docId: qlmResponse!.id,
-                                                            fileName: `Metric ${metric.code} — QlM Answer`,
-                                                            metricCode: metric.code,
-                                                            stepIndex: qlmStepIdx,
-                                                            stepNumber: qlmStepIdx + 1,
-                                                            roleLabel: qlmActiveStage.roleLabel || 'Reviewer',
-                                                            approverName: qlmActingApprover,
-                                                            workflowId: qlmWf.id,
-                                                            reason: '',
-                                                            isQlmAnswer: true,
-                                                          });
-                                                        }}
-                                                        className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                                                        title={`Reject QlM Answer Step ${qlmStepIdx + 1}`}
-                                                      >
-                                                        <X className="w-2.5 h-2.5 stroke-[3]" />
-                                                        <span>Reject</span>
-                                                      </button>
-                                                    </div>
-                                                  )}
-
-                                                  {qlmIsRejected && (
-                                                    <button
-                                                      type="button"
-                                                      onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        openQlmDrawer();
-                                                      }}
-                                                      className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[10px] font-bold cursor-pointer transition-colors"
-                                                    >
-                                                      Revise
-                                                    </button>
-                                                  )}
-                                                </div>
-
-                                                <span className="text-[11px] text-slate-400 hidden sm:inline whitespace-nowrap">
-                                                  {qlmResponse!.lastEditedBy} &bull; {qlmResponse!.lastEditedAt.split('T')[0]}
-                                                </span>
-
-                                                <button
-                                                  type="button"
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    openQlmDrawer();
-                                                  }}
-                                                  className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                                                  title={qlmIsApproved ? 'View QlM Answer' : 'Edit QlM Answer'}
+                                              return (
+                                                <div
+                                                  onClick={openQlmDrawer}
+                                                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden shadow-2xs cursor-pointer transition-colors"
                                                 >
-                                                  <Pencil className="w-3.5 h-3.5" />
-                                                </button>
-                                              </div>
-                                            </div>
+                                                  {/* Card Header */}
+                                                  <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-violet-700 shrink-0">
+                                                        Answer
+                                                      </span>
+                                                      <span className="text-slate-300">·</span>
+                                                      <span className="text-[10.5px] text-slate-500 font-medium shrink-0">
+                                                        {qlmResponse.wordCount} / {qlmResponse.wordLimit}{' '}
+                                                        words
+                                                      </span>
+                                                    </div>
 
-                                            {/* Complete formatted QlM Answer inside a subtle inset box */}
-                                            <div
-                                              className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed whitespace-normal break-words [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-2 [&_h3]:mb-1 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
-                                              dangerouslySetInnerHTML={{ __html: qlmResponse!.answerHtml }}
-                                            />
-                                          </div>
-                                        );
-                                      })()}
+                                                    <div className="flex items-center gap-3 shrink-0">
+                                                      {qlmIsDraft ? (
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold">
+                                                            Draft
+                                                          </span>
+                                                          {!metric.isLegacy && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                submitQualitativePackageForApproval({
+                                                                  cycleId,
+                                                                  metricCode: metric.code,
+                                                                  criterionCode:
+                                                                    metric.criterionCode || crit.code,
+                                                                  keyIndicatorCode: kiCode,
+                                                                  answerHtml: qlmResponse.answerHtml,
+                                                                  additionalWebLinks:
+                                                                    qlmResponse.additionalWebLinks || [],
+                                                                  submittedBy:
+                                                                    loggedIn?.name || 'IQAC Coordinator',
+                                                                  submittedRole:
+                                                                    loggedIn?.role || 'Coordinator',
+                                                                  workflowId: ansWf.id,
+                                                                  autoApprove: !hasActiveAnsFlow,
+                                                                });
+                                                                refreshQualitativeResponses();
+                                                                if (!hasActiveAnsFlow) {
+                                                                  showToast(
+                                                                    `Submitted Metric ${metric.code} Answer`
+                                                                  );
+                                                                } else {
+                                                                  const firstStage = ansStages[0];
+                                                                  const firstApp =
+                                                                    getStageApproversDisplay(firstStage);
+                                                                  showToast(
+                                                                    `Submitted Metric ${metric.code} Answer → Pending Step 1: ${
+                                                                      firstStage?.roleLabel || 'Reviewer'
+                                                                    } (${firstApp.summary})`
+                                                                  );
+                                                                }
+                                                              }}
+                                                              className="px-2 py-0.5 bg-[#1d4ed8] hover:bg-blue-800 text-white rounded-md text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                                              title="Submit Draft Answer"
+                                                            >
+                                                              Submit
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      ) : !hasActiveAnsFlow ? (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                          <span>Submitted</span>
+                                                        </span>
+                                                      ) : (
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                          <ApprovalProgressDots
+                                                            workflow={ansWf}
+                                                            currentStepIndex={qlmStepIdx}
+                                                            isCompleted={qlmIsApproved}
+                                                            isRejected={qlmIsRejected}
+                                                            rejectedAtStepIndex={
+                                                              qlmResponse.rejectedAtStepIndex
+                                                            }
+                                                            rejectionReason={
+                                                              qlmResponse.feedbackReason
+                                                            }
+                                                          />
 
-                                      {/* TIER 4: DOCUMENTS (Grouped by College with Logo in University All-Colleges view, flat otherwise) */}
-                                      {isMetricExpanded && sortedMetricDocs.length > 0 && (() => {
-                                        const shouldGroupByCollege =
-                                          isUniversity3Tier &&
-                                          userScopeLevel === 'university' &&
-                                          collegeFilter === 'ALL';
+                                                          {canActOnQlmStep && qlmActiveStage && (
+                                                            <div className="inline-flex items-center gap-1">
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  const res =
+                                                                    advanceQualitativePackageStep(
+                                                                      cycleId,
+                                                                      metric.code,
+                                                                      ansStages.length,
+                                                                      qlmStepIdx,
+                                                                      qlmActiveStage.roleLabel ||
+                                                                        'Reviewer',
+                                                                      qlmActingApprover,
+                                                                      ansWf.id
+                                                                    );
+                                                                  refreshQualitativeResponses();
+                                                                  if (res.isNowFinalApproved) {
+                                                                    showToast(
+                                                                      `Approved by ${qlmActingApprover} — Metric ${metric.code} Answer is now Approved!`
+                                                                    );
+                                                                  } else {
+                                                                    const nextStage =
+                                                                      ansStages[res.nextStepIndex];
+                                                                    const nextApp =
+                                                                      getStageApproversDisplay(
+                                                                        nextStage
+                                                                      );
+                                                                    showToast(
+                                                                      `Step ${qlmStepIdx + 1} approved by ${qlmActingApprover} → Pending Step ${
+                                                                        res.nextStepIndex + 1
+                                                                      }: ${nextStage?.roleLabel} (${nextApp.summary})`
+                                                                    );
+                                                                  }
+                                                                }}
+                                                                className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                                                                title={`Approve Answer Step ${qlmStepIdx + 1}`}
+                                                              >
+                                                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                                <span>Approve</span>
+                                                              </button>
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  setRejectModalState({
+                                                                    docId: qlmResponse.id,
+                                                                    fileName: `Metric ${metric.code} — QlM Answer`,
+                                                                    metricCode: metric.code,
+                                                                    stepIndex: qlmStepIdx,
+                                                                    stepNumber: qlmStepIdx + 1,
+                                                                    roleLabel:
+                                                                      qlmActiveStage.roleLabel ||
+                                                                      'Reviewer',
+                                                                    approverName: qlmActingApprover,
+                                                                    workflowId: ansWf.id,
+                                                                    reason: '',
+                                                                    isQlmAnswer: true,
+                                                                  });
+                                                                }}
+                                                                className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                                                title={`Reject Answer Step ${qlmStepIdx + 1}`}
+                                                              >
+                                                                <X className="w-2.5 h-2.5 stroke-[3]" />
+                                                                <span>Reject</span>
+                                                              </button>
+                                                            </div>
+                                                          )}
 
-                                        const getCollegeTheme = (schoolId: string) => {
-                                          if (schoolId === 'school-biz') {
-                                            return {
-                                              barBg: 'bg-emerald-50/55 border-l-2 border-l-emerald-500',
-                                              titleText: 'text-emerald-950',
-                                              codePill: 'bg-emerald-100/80 text-emerald-800 border-emerald-200',
-                                              countPill: 'bg-white text-emerald-700 border-emerald-200',
-                                            };
-                                          }
-                                          if (schoolId === 'school-design') {
-                                            return {
-                                              barBg: 'bg-purple-50/55 border-l-2 border-l-purple-500',
-                                              titleText: 'text-purple-950',
-                                              codePill: 'bg-purple-100/80 text-purple-800 border-purple-200',
-                                              countPill: 'bg-white text-purple-700 border-purple-200',
-                                            };
-                                          }
-                                          return {
-                                            barBg: 'bg-blue-50/55 border-l-2 border-l-blue-500',
-                                            titleText: 'text-blue-950',
-                                            codePill: 'bg-blue-100/80 text-blue-800 border-blue-200',
-                                            countPill: 'bg-white text-blue-700 border-blue-200',
+                                                          {qlmIsRejected && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                openQlmDrawer();
+                                                              }}
+                                                              className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[10px] font-bold cursor-pointer transition-colors"
+                                                            >
+                                                              Revise
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      )}
+
+                                                      <span className="text-[11px] text-slate-400 hidden sm:inline whitespace-nowrap">
+                                                        {qlmResponse.lastEditedBy} &bull;{' '}
+                                                        {qlmResponse.lastEditedAt.split('T')[0]}
+                                                      </span>
+
+                                                      {(qlmIsDraft || qlmIsRejected) && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openQlmDrawer();
+                                                          }}
+                                                          className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                                          title="Edit Answer"
+                                                        >
+                                                          <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                      )}
+                                                    </div>
+                                                  </div>
+
+                                                  {/* Complete Formatted QlM Answer */}
+                                                  <div
+                                                    className="px-4 py-3 text-xs text-slate-700 leading-relaxed whitespace-normal break-words [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-2 [&_h3]:mb-1 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                                                    dangerouslySetInnerHTML={{
+                                                      __html: qlmResponse.answerHtml,
+                                                    }}
+                                                  />
+                                                </div>
+                                              );
+                                            }
+
+                                            // ─── QnM ANSWER CARD ───
+                                            if (isQnmMetric && hasQnmAnswer && qnmResponse) {
+                                              const qnmStepIdx = qnmResponse.currentStepIndex ?? 0;
+                                              const qnmActiveStage =
+                                                ansStages[qnmStepIdx] || ansStages[0];
+                                              const qnmStageApprovers =
+                                                getStageApproversDisplay(qnmActiveStage);
+                                              const qnmStatus = qnmResponse.status || 'draft';
+                                              const qnmIsDraft = qnmStatus === 'draft';
+                                              const qnmIsApproved = qnmStatus === 'approved';
+                                              const qnmIsRejected =
+                                                qnmStatus === 'changes_requested';
+                                              const qnmIsPending = qnmStatus === 'in_review';
+                                              const qnmAssignedIds =
+                                                qnmActiveStage?.userIds &&
+                                                qnmActiveStage.userIds.length > 0
+                                                  ? qnmActiveStage.userIds
+                                                  : qnmActiveStage?.userId
+                                                  ? [qnmActiveStage.userId]
+                                                  : [];
+                                              const canActOnQnmStep =
+                                                qnmIsPending &&
+                                                Boolean(qnmActiveStage) &&
+                                                (!loggedIn ||
+                                                  loggedIn.isSuperAdmin ||
+                                                  (Boolean(loggedIn.id) &&
+                                                    qnmAssignedIds.includes(loggedIn.id!)) ||
+                                                  (loggedIn.roleId === qnmActiveStage?.roleId &&
+                                                    (loggedIn.permission === 'Approver' ||
+                                                      loggedIn.permission === 'Admin' ||
+                                                      !loggedIn.permission)));
+                                              const qnmActingApprover =
+                                                loggedIn && !loggedIn.isSuperAdmin
+                                                  ? loggedIn.name
+                                                  : qnmStageApprovers.summary || 'Approver';
+
+                                              const schema = getQnmSchemaForMetric(
+                                                metric.code,
+                                                metric.name
+                                              );
+                                              const summary = computeQnmSummary(
+                                                schema,
+                                                qnmResponse.yearEntries || [],
+                                                qnmResponse.selectedChecklistItems || [],
+                                                qnmResponse.selectedOption
+                                              );
+
+                                              return (
+                                                <div
+                                                  onClick={openQnmDrawer}
+                                                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden shadow-2xs cursor-pointer transition-colors"
+                                                >
+                                                  {/* Card Header */}
+                                                  <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 shrink-0">
+                                                        Answer
+                                                      </span>
+                                                      {qnmResponse.computedDisplay &&
+                                                        qnmResponse.computedDisplay !== '—' && (
+                                                          <>
+                                                            <span className="text-slate-300">·</span>
+                                                            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-extrabold">
+                                                              {qnmResponse.computedDisplay}
+                                                            </span>
+                                                          </>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex items-center gap-3 shrink-0">
+                                                      {qnmIsDraft ? (
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold">
+                                                            Draft
+                                                          </span>
+                                                          {!metric.isLegacy && summary.hasValue && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                submitQuantitativeAnswerForApproval({
+                                                                  cycleId,
+                                                                  metricCode: metric.code,
+                                                                  criterionCode:
+                                                                    metric.criterionCode || crit.code,
+                                                                  keyIndicatorCode: kiCode,
+                                                                  inputKind: qnmResponse.inputKind,
+                                                                  yearEntries:
+                                                                    qnmResponse.yearEntries || [],
+                                                                  selectedChecklistItems:
+                                                                    qnmResponse.selectedChecklistItems ||
+                                                                    [],
+                                                                  selectedOption:
+                                                                    qnmResponse.selectedOption,
+                                                                  computedDisplay: summary.display,
+                                                                  remarks: qnmResponse.remarks,
+                                                                  submittedBy:
+                                                                    loggedIn?.name || 'IQAC Coordinator',
+                                                                  submittedRole:
+                                                                    loggedIn?.role || 'Coordinator',
+                                                                  workflowId: ansWf.id,
+                                                                  autoApprove: !hasActiveAnsFlow,
+                                                                });
+                                                                refreshQuantitativeResponses();
+                                                                if (!hasActiveAnsFlow) {
+                                                                  showToast(
+                                                                    `Submitted Metric ${metric.code} Answer`
+                                                                  );
+                                                                } else {
+                                                                  const firstStage = ansStages[0];
+                                                                  const firstApp =
+                                                                    getStageApproversDisplay(firstStage);
+                                                                  showToast(
+                                                                    `Submitted Metric ${metric.code} Answer → Pending Step 1: ${
+                                                                      firstStage?.roleLabel || 'Reviewer'
+                                                                    } (${firstApp.summary})`
+                                                                  );
+                                                                }
+                                                              }}
+                                                              className="px-2 py-0.5 bg-[#1d4ed8] hover:bg-blue-800 text-white rounded-md text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                                              title="Submit Draft Answer"
+                                                            >
+                                                              Submit
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      ) : !hasActiveAnsFlow ? (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                          <span>Submitted</span>
+                                                        </span>
+                                                      ) : (
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                          <ApprovalProgressDots
+                                                            workflow={ansWf}
+                                                            currentStepIndex={qnmStepIdx}
+                                                            isCompleted={qnmIsApproved}
+                                                            isRejected={qnmIsRejected}
+                                                            rejectedAtStepIndex={
+                                                              qnmResponse.rejectedAtStepIndex
+                                                            }
+                                                            rejectionReason={
+                                                              qnmResponse.feedbackReason
+                                                            }
+                                                          />
+
+                                                          {canActOnQnmStep && qnmActiveStage && (
+                                                            <div className="inline-flex items-center gap-1">
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  const res =
+                                                                    advanceQuantitativeAnswerStep(
+                                                                      cycleId,
+                                                                      metric.code,
+                                                                      ansStages.length,
+                                                                      qnmStepIdx,
+                                                                      qnmActiveStage.roleLabel ||
+                                                                        'Reviewer',
+                                                                      qnmActingApprover,
+                                                                      ansWf.id
+                                                                    );
+                                                                  refreshQuantitativeResponses();
+                                                                  if (res.isNowFinalApproved) {
+                                                                    showToast(
+                                                                      `Approved by ${qnmActingApprover} — Metric ${metric.code} QnM Answer is now Approved!`
+                                                                    );
+                                                                  } else {
+                                                                    const nextStage =
+                                                                      ansStages[res.nextStepIndex];
+                                                                    const nextApp =
+                                                                      getStageApproversDisplay(
+                                                                        nextStage
+                                                                      );
+                                                                    showToast(
+                                                                      `Step ${qnmStepIdx + 1} approved by ${qnmActingApprover} → Pending Step ${
+                                                                        res.nextStepIndex + 1
+                                                                      }: ${nextStage?.roleLabel} (${nextApp.summary})`
+                                                                    );
+                                                                  }
+                                                                }}
+                                                                className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                                                                title={`Approve QnM Answer Step ${qnmStepIdx + 1}`}
+                                                              >
+                                                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                                <span>Approve</span>
+                                                              </button>
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  setRejectModalState({
+                                                                    docId: qnmResponse.id,
+                                                                    fileName: `Metric ${metric.code} — QnM Answer`,
+                                                                    metricCode: metric.code,
+                                                                    stepIndex: qnmStepIdx,
+                                                                    stepNumber: qnmStepIdx + 1,
+                                                                    roleLabel:
+                                                                      qnmActiveStage.roleLabel ||
+                                                                      'Reviewer',
+                                                                    approverName: qnmActingApprover,
+                                                                    workflowId: ansWf.id,
+                                                                    reason: '',
+                                                                    isQnmAnswer: true,
+                                                                  });
+                                                                }}
+                                                                className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                                                title={`Reject QnM Answer Step ${qnmStepIdx + 1}`}
+                                                              >
+                                                                <X className="w-2.5 h-2.5 stroke-[3]" />
+                                                                <span>Reject</span>
+                                                              </button>
+                                                            </div>
+                                                          )}
+
+                                                          {qnmIsRejected && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                openQnmDrawer();
+                                                              }}
+                                                              className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[10px] font-bold cursor-pointer transition-colors"
+                                                            >
+                                                              Revise
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      )}
+
+                                                      <span className="text-[11px] text-slate-400 hidden sm:inline whitespace-nowrap">
+                                                        {qnmResponse.lastEditedBy} &bull;{' '}
+                                                        {qnmResponse.lastEditedAt.split('T')[0]}
+                                                      </span>
+
+                                                      {(qnmIsDraft || qnmIsRejected) && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openQnmDrawer();
+                                                          }}
+                                                          className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                                          title="Edit Answer"
+                                                        >
+                                                          <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                      )}
+                                                    </div>
+                                                  </div>
+
+                                                  {/* Compact QnM Data Breakdown */}
+                                                  <div className="px-4 py-2.5 space-y-2 text-xs">
+                                                    {summary.perYearLabels.length > 0 && (
+                                                      <div className="flex flex-wrap items-center gap-2">
+                                                        {summary.perYearLabels.map((yr) => (
+                                                          <div
+                                                            key={yr.year}
+                                                            className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] flex items-center gap-1.5"
+                                                          >
+                                                            <span className="font-mono text-slate-500 font-semibold">
+                                                              {yr.year}:
+                                                            </span>
+                                                            <span className="font-bold text-slate-900">
+                                                              {yr.valueText}
+                                                            </span>
+                                                          </div>
+                                                        ))}
+                                                      </div>
+                                                    )}
+
+                                                    {qnmResponse.inputKind === 'option_checklist' &&
+                                                      qnmResponse.selectedChecklistItems?.length >
+                                                        0 && (
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                          {qnmResponse.selectedChecklistItems.map(
+                                                            (item) => (
+                                                              <span
+                                                                key={item}
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-medium"
+                                                              >
+                                                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                                                <span>{item}</span>
+                                                              </span>
+                                                            )
+                                                          )}
+                                                        </div>
+                                                      )}
+
+                                                    {qnmResponse.remarks && (
+                                                      <p className="text-[11px] text-slate-500">
+                                                        Notes: {qnmResponse.remarks}
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                              );
+                                            }
+
+                                            return null;
                                           };
-                                        };
+
+                                          const renderDocumentsSection = () => {
+                                            if (sortedMetricDocs.length === 0) return null;
+
+                                            const shouldGroupByCollege =
+                                              isUniversity3Tier &&
+                                              userScopeLevel === 'university' &&
+                                              collegeFilter === 'ALL';
+
+                                            const getCollegeTheme = (schoolId: string) => {
+                                              if (schoolId === 'school-biz') {
+                                                return {
+                                                  barBg:
+                                                    'bg-emerald-50/55 border-l-2 border-l-emerald-500',
+                                                  titleText: 'text-emerald-950',
+                                                  codePill:
+                                                    'bg-emerald-100/80 text-emerald-800 border-emerald-200',
+                                                  countPill:
+                                                    'bg-white text-emerald-700 border-emerald-200',
+                                                };
+                                              }
+                                              if (schoolId === 'school-design') {
+                                                return {
+                                                  barBg:
+                                                    'bg-purple-50/55 border-l-2 border-l-purple-500',
+                                                  titleText: 'text-purple-950',
+                                                  codePill:
+                                                    'bg-purple-100/80 text-purple-800 border-purple-200',
+                                                  countPill:
+                                                    'bg-white text-purple-700 border-purple-200',
+                                                };
+                                              }
+                                              return {
+                                                barBg:
+                                                  'bg-blue-50/55 border-l-2 border-l-blue-500',
+                                                titleText: 'text-blue-950',
+                                                codePill:
+                                                  'bg-blue-100/80 text-blue-800 border-blue-200',
+                                                countPill:
+                                                  'bg-white text-blue-700 border-blue-200',
+                                              };
+                                            };
 
                                         const renderDocumentRow = (
                                           doc: NaacEvidenceDocument,
@@ -2158,6 +2775,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions */}
                                                     {(() => {
                                                       const activeWf = getResolvedWorkflowForScope('naac', isUniversity3Tier ? doc.schoolId : undefined);
+                                                      if (activeWf.isEnabled === false || (activeWf.stages?.length || 0) === 0) {
+                                                        return null;
+                                                      }
                                                       const stepInfo = getWorkflowStepInfoForDocument(
                                                         doc.status,
                                                         doc.coordinatorReviewStatus,
@@ -2359,139 +2979,171 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               );
                                             };
 
-                                        if (!shouldGroupByCollege) {
+                                        const docsInner = !shouldGroupByCollege ? (
+                                          <div className="divide-y divide-gray-100 bg-white">
+                                            {sortedMetricDocs.map((doc) =>
+                                              renderDocumentRow(
+                                                doc,
+                                                isQualitativeCaptureEnabled ? 'pl-3.5' : 'pl-16'
+                                              )
+                                            )}
+                                          </div>
+                                        ) : (() => {
+                                          const collegeGroups: {
+                                            schoolId: string;
+                                            schoolName: string;
+                                            schoolCode: string;
+                                            docs: NaacEvidenceDocument[];
+                                          }[] = [];
+
+                                          const assignedIds = new Set<string>();
+                                          MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.forEach((school) => {
+                                            const matched = sortedMetricDocs.filter(
+                                              (d) =>
+                                                normalizeUniversitySchoolId(d.schoolId, d.schoolName) ===
+                                                school.id
+                                            );
+                                            if (matched.length > 0) {
+                                              matched.forEach((m) => assignedIds.add(m.id));
+                                              collegeGroups.push({
+                                                schoolId: school.id,
+                                                schoolName: school.name,
+                                                schoolCode: school.code,
+                                                docs: matched,
+                                              });
+                                            }
+                                          });
+
+                                          const remainingDocs = sortedMetricDocs.filter(
+                                            (d) => !assignedIds.has(d.id)
+                                          );
+                                          if (remainingDocs.length > 0) {
+                                            const existingEng = collegeGroups.find(
+                                              (g) => g.schoolId === 'school-eng'
+                                            );
+                                            if (existingEng) {
+                                              existingEng.docs = [...existingEng.docs, ...remainingDocs];
+                                            } else {
+                                              collegeGroups.push({
+                                                schoolId: 'school-eng',
+                                                schoolName: 'College of Engineering',
+                                                schoolCode: 'COE',
+                                                docs: remainingDocs,
+                                              });
+                                            }
+                                          }
+
                                           return (
-                                            <div className="relative divide-y divide-gray-100 bg-white">
-                                              <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-300 pointer-events-none" />
-                                              {sortedMetricDocs.map((doc) =>
-                                                renderDocumentRow(doc, 'pl-16')
-                                              )}
-                                            </div>
-                                          );
-                                        }
+                                            <div className="bg-white divide-y divide-slate-200/80">
+                                              {collegeGroups.map((group) => {
+                                                const theme = getCollegeTheme(group.schoolId);
+                                                const groupDocIds = group.docs.map((d) => d.id);
+                                                const isAllGroupSelected =
+                                                  groupDocIds.length > 0 &&
+                                                  groupDocIds.every((id) =>
+                                                    selectedDocIds.includes(id)
+                                                  );
 
-                                        // Club documents by Constituent College (canonical university order)
-                                        const collegeGroups: {
-                                          schoolId: string;
-                                          schoolName: string;
-                                          schoolCode: string;
-                                          docs: NaacEvidenceDocument[];
-                                        }[] = [];
-
-                                        const assignedIds = new Set<string>();
-                                        MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.forEach((school) => {
-                                          const matched = sortedMetricDocs.filter(
-                                            (d) =>
-                                              normalizeUniversitySchoolId(d.schoolId, d.schoolName) ===
-                                              school.id
-                                          );
-                                          if (matched.length > 0) {
-                                            matched.forEach((m) => assignedIds.add(m.id));
-                                            collegeGroups.push({
-                                              schoolId: school.id,
-                                              schoolName: school.name,
-                                              schoolCode: school.code,
-                                              docs: matched,
-                                            });
-                                          }
-                                        });
-
-                                        const remainingDocs = sortedMetricDocs.filter(
-                                          (d) => !assignedIds.has(d.id)
-                                        );
-                                        if (remainingDocs.length > 0) {
-                                          const existingEng = collegeGroups.find(
-                                            (g) => g.schoolId === 'school-eng'
-                                          );
-                                          if (existingEng) {
-                                            existingEng.docs = [...existingEng.docs, ...remainingDocs];
-                                          } else {
-                                            collegeGroups.push({
-                                              schoolId: 'school-eng',
-                                              schoolName: 'College of Engineering',
-                                              schoolCode: 'COE',
-                                              docs: remainingDocs,
-                                            });
-                                          }
-                                        }
-
-                                        return (
-                                          <div className="relative bg-white divide-y divide-slate-200/80">
-                                            <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-300 pointer-events-none" />
-                                            {collegeGroups.map((group) => {
-                                              const theme = getCollegeTheme(group.schoolId);
-                                              const groupDocIds = group.docs.map((d) => d.id);
-                                              const isAllGroupSelected =
-                                                groupDocIds.length > 0 &&
-                                                groupDocIds.every((id) =>
-                                                  selectedDocIds.includes(id)
-                                                );
-
-                                              return (
-                                                <div
-                                                  key={group.schoolId}
-                                                  className="divide-y divide-gray-100"
-                                                >
-                                                  {/* College Logo Sub-Header */}
+                                                return (
                                                   <div
-                                                    className={`pl-16 pr-4 py-1.5 flex items-center justify-between gap-2 ${theme.barBg}`}
+                                                    key={group.schoolId}
+                                                    className="divide-y divide-gray-100"
                                                   >
-                                                    <div className="flex items-center gap-2 min-w-0">
-                                                      <input
-                                                        type="checkbox"
-                                                        checked={isAllGroupSelected}
-                                                        onChange={() => {
-                                                          if (isAllGroupSelected) {
-                                                            setSelectedDocIds((prev) =>
-                                                              prev.filter(
-                                                                (id) => !groupDocIds.includes(id)
-                                                              )
-                                                            );
-                                                          } else {
-                                                            setSelectedDocIds((prev) =>
-                                                              Array.from(
-                                                                new Set([...prev, ...groupDocIds])
-                                                              )
-                                                            );
-                                                          }
-                                                        }}
-                                                        className="w-3.5 h-3.5 rounded border-gray-300 text-[#1d4ed8] focus:ring-blue-500 accent-[#1d4ed8] cursor-pointer shrink-0"
-                                                        title={`Select all ${group.docs.length} docs from ${group.schoolName}`}
-                                                      />
-                                                      <InstitutionLogoBadge
-                                                        unitId={group.schoolId}
-                                                        size={20}
-                                                      />
+                                                    {/* College Logo Sub-Header */}
+                                                    <div
+                                                      className={`${
+                                                        isQualitativeCaptureEnabled ? 'pl-3.5' : 'pl-16'
+                                                      } pr-4 py-1.5 flex items-center justify-between gap-2 ${theme.barBg}`}
+                                                    >
+                                                      <div className="flex items-center gap-2 min-w-0">
+                                                        <input
+                                                          type="checkbox"
+                                                          checked={isAllGroupSelected}
+                                                          onChange={() => {
+                                                            if (isAllGroupSelected) {
+                                                              setSelectedDocIds((prev) =>
+                                                                prev.filter(
+                                                                  (id) => !groupDocIds.includes(id)
+                                                                )
+                                                              );
+                                                            } else {
+                                                              setSelectedDocIds((prev) =>
+                                                                Array.from(
+                                                                  new Set([...prev, ...groupDocIds])
+                                                                )
+                                                              );
+                                                            }
+                                                          }}
+                                                          className="w-3.5 h-3.5 rounded border-gray-300 text-[#1d4ed8] focus:ring-blue-500 accent-[#1d4ed8] cursor-pointer shrink-0"
+                                                          title={`Select all ${group.docs.length} docs from ${group.schoolName}`}
+                                                        />
+                                                        <InstitutionLogoBadge
+                                                          unitId={group.schoolId}
+                                                          size={20}
+                                                        />
+                                                        <span
+                                                          className={`text-xs font-bold truncate ${theme.titleText}`}
+                                                        >
+                                                          {group.schoolName}
+                                                        </span>
+                                                        <span
+                                                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${theme.codePill}`}
+                                                        >
+                                                          {group.schoolCode}
+                                                        </span>
+                                                      </div>
+
                                                       <span
-                                                        className={`text-xs font-bold truncate ${theme.titleText}`}
+                                                        className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold shrink-0 ${theme.countPill}`}
                                                       >
-                                                        {group.schoolName}
-                                                      </span>
-                                                      <span
-                                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${theme.codePill}`}
-                                                      >
-                                                        {group.schoolCode}
+                                                        {group.docs.length}{' '}
+                                                        {group.docs.length === 1 ? 'Doc' : 'Docs'}
                                                       </span>
                                                     </div>
 
-                                                    <span
-                                                      className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold shrink-0 ${theme.countPill}`}
-                                                    >
-                                                      {group.docs.length}{' '}
-                                                      {group.docs.length === 1 ? 'Doc' : 'Docs'}
-                                                    </span>
+                                                    {/* Clubbed Documents of this College */}
+                                                    {group.docs.map((doc) =>
+                                                      renderDocumentRow(
+                                                        doc,
+                                                        isQualitativeCaptureEnabled
+                                                          ? 'pl-7'
+                                                          : 'pl-20'
+                                                      )
+                                                    )}
                                                   </div>
+                                                );
+                                              })}
+                                            </div>
+                                          );
+                                        })();
 
-                                                  {/* Clubbed Documents of this College */}
-                                                  {group.docs.map((doc) =>
-                                                    renderDocumentRow(doc, 'pl-20')
-                                                  )}
-                                                </div>
-                                              );
-                                            })}
+                                        if (!isQualitativeCaptureEnabled) {
+                                          return docsInner;
+                                        }
+
+                                        return (
+                                          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                                            <div className="px-3.5 py-1.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
+                                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                                                Supporting Documents ({sortedMetricDocs.length})
+                                              </span>
+                                            </div>
+                                            {docsInner}
                                           </div>
                                         );
-                                      })()}
+                                      };
+
+                                      if (!isQualitativeCaptureEnabled) {
+                                        return renderDocumentsSection();
+                                      }
+
+                                      return (
+                                        <div className="bg-slate-50/55 pl-14 pr-4 py-3 space-y-2.5 border-b border-slate-200">
+                                          {renderAnswerCard()}
+                                          {renderDocumentsSection()}
+                                        </div>
+                                      );
+                                    })()}
                                     </div>
                                   );
                                 })}
@@ -3265,7 +3917,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             <div className="px-5 py-4 bg-white border-b border-gray-200 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-gray-900">
-                  {rejectModalState.isQlmAnswer ? 'Reject QlM Answer' : 'Reject Document'}
+                  {rejectModalState.isQlmAnswer
+                    ? 'Reject QlM Answer'
+                    : rejectModalState.isQnmAnswer
+                    ? 'Reject QnM Answer'
+                    : 'Reject Document'}
                 </h3>
                 <p className="text-[11px] text-gray-500">
                   Step {rejectModalState.stepNumber}: {rejectModalState.roleLabel}
@@ -3341,6 +3997,17 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                       rejectModalState.reason.trim()
                     );
                     refreshQualitativeResponses();
+                  } else if (rejectModalState.isQnmAnswer) {
+                    rejectQuantitativeAnswerStep(
+                      cycleId,
+                      rejectModalState.metricCode,
+                      rejectModalState.stepIndex,
+                      rejectModalState.roleLabel,
+                      rejectModalState.approverName,
+                      rejectModalState.workflowId,
+                      rejectModalState.reason.trim()
+                    );
+                    refreshQuantitativeResponses();
                   } else {
                     rejectDocumentWorkflowStep(
                       rejectModalState.docId,
@@ -3565,61 +4232,121 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
           </div>
         </div>
       )}
-      {/* Qualitative Answer + Bundled Supporting Documents Drawer (RAF 7 Criteria QlM) */}
+      {/* Qualitative & Quantitative Answer Drawers (RAF 7 Criteria) */}
       {isQualitativeCaptureEnabled && (
-        <QualitativeResponseDrawer
-          isOpen={Boolean(activeQualitativeMetric)}
-          onClose={() => setActiveQualitativeMetric(null)}
-          cycleId={cycleId}
-          yearFrom={yearFrom}
-          metric={activeQualitativeMetric}
-          existingResponse={
-            activeQualitativeMetric
-              ? qualitativeByMetric.get(activeQualitativeMetric.code)
-              : undefined
-          }
-          metricDocuments={
-            activeQualitativeMetric
-              ? filteredDocuments.filter(
-                  (d) => toCanonicalMetric(d.metricCode || '1.1.1') === activeQualitativeMetric.code
-                )
-              : []
-          }
-          workflow={getResolvedWorkflowForScope(
-            'naac',
-            isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
-          )}
-          defaultSchoolId={
-            isUniversity3Tier
-              ? lockedCollegeObj?.id ||
-                (collegeFilter !== 'ALL' ? collegeFilter : MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.id)
-              : activeInstitutionProfile.id
-          }
-          defaultSchoolName={
-            isUniversity3Tier
-              ? lockedCollegeObj?.name ||
-                MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter)?.name ||
-                MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.name
-              : activeInstitutionProfile.name
-          }
-          defaultProgramId={
-            lockedDepartmentObj?.id ||
-            (departmentFilter !== 'ALL' ? departmentFilter : scopedDepartmentsList[0]?.id) ||
-            'prog-cse'
-          }
-          defaultProgramName={
-            lockedDepartmentObj?.name ||
-            scopedDepartmentsList.find((d) => d.id === departmentFilter)?.name ||
-            scopedDepartmentsList[0]?.name ||
-            'Academic Department'
-          }
-          onUpdated={(msg) => {
-            refreshDocuments();
-            refreshQualitativeResponses();
-            showToast(msg);
-          }}
-        />
+        <>
+          <QualitativeResponseDrawer
+            isOpen={Boolean(activeQualitativeMetric)}
+            onClose={() => setActiveQualitativeMetric(null)}
+            cycleId={cycleId}
+            yearFrom={yearFrom}
+            metric={activeQualitativeMetric}
+            existingResponse={
+              activeQualitativeMetric
+                ? qualitativeByMetric.get(activeQualitativeMetric.code)
+                : undefined
+            }
+            metricDocuments={
+              activeQualitativeMetric
+                ? filteredDocuments.filter(
+                    (d) =>
+                      toCanonicalMetric(d.metricCode || '1.1.1') === activeQualitativeMetric.code
+                  )
+                : []
+            }
+            workflow={getResolvedWorkflowForScope(
+              'naac',
+              isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
+            )}
+            defaultSchoolId={
+              isUniversity3Tier
+                ? lockedCollegeObj?.id ||
+                  (collegeFilter !== 'ALL'
+                    ? collegeFilter
+                    : MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.id)
+                : activeInstitutionProfile.id
+            }
+            defaultSchoolName={
+              isUniversity3Tier
+                ? lockedCollegeObj?.name ||
+                  MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter)
+                    ?.name ||
+                  MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.name
+                : activeInstitutionProfile.name
+            }
+            defaultProgramId={
+              lockedDepartmentObj?.id ||
+              (departmentFilter !== 'ALL' ? departmentFilter : scopedDepartmentsList[0]?.id) ||
+              'prog-cse'
+            }
+            defaultProgramName={
+              lockedDepartmentObj?.name ||
+              scopedDepartmentsList.find((d) => d.id === departmentFilter)?.name ||
+              scopedDepartmentsList[0]?.name ||
+              'Academic Department'
+            }
+            onUpdated={(msg) => {
+              refreshDocuments();
+              refreshQualitativeResponses();
+              showToast(msg);
+            }}
+          />
+
+          <QuantitativeResponseDrawer
+            isOpen={Boolean(activeQuantitativeMetric)}
+            onClose={() => setActiveQuantitativeMetric(null)}
+            cycleId={cycleId}
+            yearFrom={yearFrom}
+            yearTo={yearTo}
+            metric={activeQuantitativeMetric}
+            existingResponse={
+              activeQuantitativeMetric
+                ? quantitativeByMetric.get(activeQuantitativeMetric.code)
+                : undefined
+            }
+            workflow={getResolvedWorkflowForScope(
+              'naac',
+              isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
+            )}
+            onUpdated={(msg) => {
+              refreshQuantitativeResponses();
+              showToast(msg);
+            }}
+          />
+        </>
       )}
+
+      {/* Metric-specific Attach File (File Manager) Modal */}
+      <AttachFileModal
+        isOpen={Boolean(attachFileModalTarget)}
+        onClose={() => setAttachFileModalTarget(null)}
+        targetLabel={attachFileModalTarget ? `Metric ${attachFileModalTarget.metric}` : undefined}
+        targetDescription={attachFileModalTarget?.metricName}
+        existingNaacFiles={documents.map((doc) => {
+          const name = doc.fileName || `${doc.title}.pdf`;
+          const lower = name.toLowerCase();
+          const type: SelectedAttachFile['type'] = /\.(png|jpe?g|gif|webp|svg)$/i.test(lower)
+            ? 'image'
+            : lower.endsWith('.pdf')
+            ? 'pdf'
+            : /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lower)
+            ? 'document'
+            : 'other';
+          return {
+            id: `naac-existing-${doc.id}`,
+            name,
+            url: doc.fileUrl || SAMPLE_PDF_URL,
+            size: doc.fileSize || '1.0 MB',
+            type,
+            dateModified: doc.uploadedAt || 'Today',
+          };
+        })}
+        onSelectFiles={(files) => {
+          if (attachFileModalTarget) {
+            attachSelectedFilesToMetric(files, attachFileModalTarget);
+          }
+        }}
+      />
 
       {/* Floating Cursor Drop Tooltip (Follows mouse directly under the document being held) */}
       {dragOverMetric && dragCursorPos && (
