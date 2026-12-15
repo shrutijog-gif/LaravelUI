@@ -20,7 +20,11 @@ import {
   EyeOff,
   AlertCircle,
   Lock,
-  History
+  History,
+  PenLine,
+  Clock,
+  MessageSquareWarning,
+  Users
 } from 'lucide-react';
 import {
   NaacEvidenceDocument,
@@ -50,6 +54,22 @@ import {
   type InstitutionDemoMode,
 } from '../../../data/institutionHierarchyData';
 import { getStoredUsers } from '../../../data/userRoleData';
+import {
+  getStoredCriteriaAllocations,
+  resolveCriterionOwners,
+  resolveMetricOwners,
+  type StoredCriteriaAllocations,
+} from '../../../data/naacCriteriaAllocationData';
+import {
+  NaacQualitativeResponse,
+  getQualitativeResponsesForCycle,
+  advanceQualitativePackageStep,
+  rejectQualitativePackageStep,
+} from '../../../data/naacQualitativeData';
+import {
+  QualitativeResponseDrawer,
+  QualitativeMetricTarget,
+} from './QualitativeResponseDrawer';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -86,8 +106,30 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   const activeInstitutionProfile = getActiveInstitutionProfile();
   const [authUser, setAuthUser] = useState(() => getStoredAuthUser());
   const [documents, setDocuments] = useState<NaacEvidenceDocument[]>(() => getStoredNaacDocuments());
+  const [qualitativeResponses, setQualitativeResponses] = useState<NaacQualitativeResponse[]>(() =>
+    getQualitativeResponsesForCycle(cycleId)
+  );
+  const [activeQualitativeMetric, setActiveQualitativeMetric] =
+    useState<QualitativeMetricTarget | null>(null);
+  const [metricTypeFilter, setMetricTypeFilter] = useState<'ALL' | 'QlM' | 'QnM'>('ALL');
+  const [myAssignedOnly, setMyAssignedOnly] = useState(false);
+  const [allocations, setAllocations] = useState<StoredCriteriaAllocations>(() =>
+    getStoredCriteriaAllocations(getStoredInstitutionMode())
+  );
+  const [activeUsersList, setActiveUsersList] = useState(() =>
+    getStoredUsers(getStoredInstitutionMode()).filter((u) => u.status === 'active')
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [criterionFilter, setCriterionFilter] = useState<string>('ALL');
+  const isQualitativeCaptureEnabled = !isBinaryRegime;
+
+  const qualitativeByMetric = React.useMemo(() => {
+    const map = new Map<string, NaacQualitativeResponse>();
+    qualitativeResponses.forEach((r) => {
+      map.set(r.metricCode, r);
+    });
+    return map;
+  }, [qualitativeResponses]);
 
   const normalizeUniversitySchoolId = (sid?: string, sname?: string): string | undefined => {
     const id = (sid || '').toLowerCase();
@@ -283,7 +325,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     file: File | null;
   } | null>(null);
 
-  // Reject Document Reason Modal State
+  // Reject Document (or QlM Answer) Reason Modal State
   const [rejectModalState, setRejectModalState] = useState<{
     docId: string;
     fileName: string;
@@ -294,6 +336,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     approverName: string;
     workflowId?: string;
     reason: string;
+    isQlmAnswer?: boolean;
   } | null>(null);
 
   // Re-upload / Resubmit Rejected Document Modal State
@@ -359,17 +402,36 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   const [, setWorkflowSyncTick] = useState(0);
 
-  // Sync documents and active approval workflow with localStorage
+  // Sync documents, qualitative answers, and active approval workflow with localStorage
   const refreshDocuments = () => {
     setDocuments(getStoredNaacDocuments());
   };
 
+  const refreshQualitativeResponses = () => {
+    setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+  };
+
+  useEffect(() => {
+    setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+  }, [cycleId, demoMode]);
+
   useEffect(() => {
     const syncWorkflow = () => setWorkflowSyncTick((t) => t + 1);
+    const syncAllQualitative = () => setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+    const syncAllocations = () => {
+      const m = getStoredInstitutionMode();
+      setAllocations(getStoredCriteriaAllocations(m));
+      setActiveUsersList(getStoredUsers(m).filter((u) => u.status === 'active'));
+    };
     const syncModeAndDocs = () => {
       const nextMode = getStoredInstitutionMode();
       setDemoMode(nextMode);
+      setAuthUser(getStoredAuthUser());
       setDocuments(getStoredNaacDocuments());
+      setQualitativeResponses(getQualitativeResponsesForCycle(cycleId));
+      setAllocations(getStoredCriteriaAllocations(nextMode));
+      setActiveUsersList(getStoredUsers(nextMode).filter((u) => u.status === 'active'));
+      setMyAssignedOnly(false);
       setWorkflowSyncTick((t) => t + 1);
       if (nextMode !== 'multi_college_university') {
         setCollegeFilter('ALL');
@@ -383,22 +445,32 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
       }
     };
     window.addEventListener('naac-dms-updated', refreshDocuments);
+    window.addEventListener('naac-qualitative-updated', syncAllQualitative);
+    window.addEventListener('naac-allocation-updated', syncAllocations);
     window.addEventListener('approval-workflow-changed', syncWorkflow);
     window.addEventListener('institution-mode-changed', syncModeAndDocs);
     window.addEventListener('auth-changed', syncModeAndDocs);
     window.addEventListener('users-roles-updated', syncWorkflow);
+    window.addEventListener('users-roles-updated', syncAllocations);
     window.addEventListener('storage', refreshDocuments);
+    window.addEventListener('storage', syncAllQualitative);
+    window.addEventListener('storage', syncAllocations);
     window.addEventListener('storage', syncWorkflow);
     return () => {
       window.removeEventListener('naac-dms-updated', refreshDocuments);
+      window.removeEventListener('naac-qualitative-updated', syncAllQualitative);
+      window.removeEventListener('naac-allocation-updated', syncAllocations);
       window.removeEventListener('approval-workflow-changed', syncWorkflow);
       window.removeEventListener('institution-mode-changed', syncModeAndDocs);
       window.removeEventListener('auth-changed', syncModeAndDocs);
       window.removeEventListener('users-roles-updated', syncWorkflow);
+      window.removeEventListener('users-roles-updated', syncAllocations);
       window.removeEventListener('storage', refreshDocuments);
+      window.removeEventListener('storage', syncAllQualitative);
+      window.removeEventListener('storage', syncAllocations);
       window.removeEventListener('storage', syncWorkflow);
     };
-  }, []);
+  }, [cycleId]);
 
   // Expand target hierarchy if props change (keep criterionFilter as 'ALL' so all 7 criteria remain visible)
   useEffect(() => {
@@ -668,9 +740,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
       {/* Main Hierarchy Card matching Filed NAAC Evidence Directory (Flat continuous table) */}
       <div className="bg-white border border-gray-200/90 rounded-xl overflow-hidden shadow-2xs">
-        {/* Search, Expand/Collapse, Empty Metric Toggle & Criterion Filter Bar */}
-        <div className="p-3.5 border-b border-gray-200/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white">
-          <div className="relative flex-1 max-w-md">
+        {/* Row 1: Primary Search & Upload Action Bar */}
+        <div className="px-3.5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-white">
+          <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -685,131 +757,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Expand All / Collapse All */}
-            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const allCrits: Record<string, boolean> = {};
-                  const allKis: Record<string, boolean> = {};
-                  const allMets: Record<string, boolean> = {};
-                  NAAC_CRITERIA_SUMMARY.forEach((c) => {
-                    allCrits[c.code] = true;
-                  });
-                  KEY_INDICATORS.forEach((k) => {
-                    allKis[k.code] = true;
-                  });
-                  NAAC_METRICS_LIST.forEach((m) => {
-                    allMets[m.code] = true;
-                  });
-                  setExpandedCrits(allCrits);
-                  setExpandedKis(allKis);
-                  setExpandedMetrics(allMets);
-                }}
-                className="px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:text-blue-700 hover:bg-white rounded-md transition-colors cursor-pointer"
-              >
-                Expand All
-              </button>
-              <span className="text-gray-300">|</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setExpandedCrits({});
-                  setExpandedKis({});
-                  setExpandedMetrics({});
-                }}
-                className="px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:text-blue-700 hover:bg-white rounded-md transition-colors cursor-pointer"
-              >
-                Collapse All
-              </button>
-            </div>
-
-            {/* Role-Aware Scope Filter:
-                - University roles (Multi-College Univ): College dropdown (+ optional Department dropdown when a college is picked)
-                - College Head / College IQAC (or single-college Admin/IQAC): Department dropdown (locked to their college)
-                - Faculty / Dept HOD / Dept IQAC: Locked read-only Department pill (sees only their department docs) */}
-            {isUniversity3Tier && userScopeLevel === 'university' && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
-                  College:
-                </span>
-                <select
-                  value={collegeFilter}
-                  onChange={(e) => {
-                    setCollegeFilter(e.target.value);
-                    setDepartmentFilter('ALL');
-                  }}
-                  className="px-3 py-1.5 text-xs font-semibold bg-blue-50/70 border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[220px]"
-                >
-                  <option value="ALL">All Constituent Colleges</option>
-                  {MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {(userScopeLevel === 'college' ||
-              (!isUniversity3Tier && userScopeLevel === 'university') ||
-              (isUniversity3Tier && userScopeLevel === 'university' && collegeFilter !== 'ALL')) && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
-                  Department:
-                </span>
-                <select
-                  value={departmentFilter}
-                  onChange={(e) => setDepartmentFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-blue-50/70 border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[230px]"
-                >
-                  <option value="ALL">All Departments</option>
-                  {scopedDepartmentsList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name.replace(/^Department of\s+/i, '')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {userScopeLevel === 'department' && lockedDepartmentObj && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                <span className="text-slate-400">Dept:</span>
-                <span>{lockedDepartmentObj.name.replace(/^Department of\s+/i, '')}</span>
-              </span>
-            )}
-
-            {/* Criterion / Attribute Filter Dropdown */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-gray-600 whitespace-nowrap">
-                {isBinaryRegime ? 'Filter Attribute:' : 'Filter Criterion:'}
-              </span>
-              <select
-                value={criterionFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCriterionFilter(val);
-                  if (val !== 'ALL') {
-                    setExpandedCrits((prev) => ({ ...prev, [val]: true }));
-                  }
-                }}
-                className="px-3 py-1.5 text-xs font-semibold bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900"
-              >
-                <option value="ALL">
-                  {isBinaryRegime ? 'All Attributes (1–10)' : 'All Criteria (1–7)'}
-                </option>
-                {NAAC_CRITERIA_SUMMARY.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code}: {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span
-              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                 isBinaryRegime
                   ? 'bg-purple-50 text-purple-700 border-purple-200/80'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
@@ -839,6 +789,222 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Upload Document</span>
             </button>
+          </div>
+        </div>
+
+        {/* Row 2: Clean Filter & View Controls Strip */}
+        <div className="px-3.5 py-2 border-b border-gray-200/80 flex flex-wrap items-center justify-between gap-2.5 bg-slate-50/70">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Expand All / Collapse All */}
+            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const allCrits: Record<string, boolean> = {};
+                  const allKis: Record<string, boolean> = {};
+                  const allMets: Record<string, boolean> = {};
+                  NAAC_CRITERIA_SUMMARY.forEach((c) => {
+                    allCrits[c.code] = true;
+                  });
+                  KEY_INDICATORS.forEach((k) => {
+                    allKis[k.code] = true;
+                  });
+                  NAAC_METRICS_LIST.forEach((m) => {
+                    allMets[m.code] = true;
+                  });
+                  setExpandedCrits(allCrits);
+                  setExpandedKis(allKis);
+                  setExpandedMetrics(allMets);
+                }}
+                className="px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:text-blue-700 hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
+              >
+                Expand All
+              </button>
+              <span className="text-gray-300">|</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setExpandedCrits({});
+                  setExpandedKis({});
+                  setExpandedMetrics({});
+                }}
+                className="px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:text-blue-700 hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
+              >
+                Collapse All
+              </button>
+            </div>
+
+            {/* Metric Type Filter (All | QlM Qualitative | QnM Quantitative) for RAF 7 Criteria */}
+            {isQualitativeCaptureEnabled && (
+              <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white p-0.5">
+                {(['ALL', 'QlM', 'QnM'] as const).map((typeOpt) => {
+                  const active = metricTypeFilter === typeOpt;
+                  const count =
+                    typeOpt === 'ALL'
+                      ? NAAC_METRICS_LIST.length
+                      : NAAC_METRICS_LIST.filter((m) => m.metricType === typeOpt).length;
+                  return (
+                    <button
+                      key={typeOpt}
+                      type="button"
+                      onClick={() => {
+                        setMetricTypeFilter(typeOpt);
+                        if (typeOpt !== 'ALL') {
+                          const openCrits: Record<string, boolean> = {};
+                          const openKis: Record<string, boolean> = {};
+                          NAAC_CRITERIA_SUMMARY.forEach((c) => {
+                            openCrits[c.code] = true;
+                          });
+                          KEY_INDICATORS.forEach((k) => {
+                            openKis[k.code] = true;
+                          });
+                          setExpandedCrits(openCrits);
+                          setExpandedKis(openKis);
+                        }
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                        active
+                          ? typeOpt === 'QlM'
+                            ? 'bg-violet-600 text-white shadow-2xs'
+                            : 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-gray-600 hover:text-gray-900 hover:bg-slate-50'
+                      }`}
+                    >
+                      {typeOpt === 'ALL' ? 'All' : typeOpt}{' '}
+                      <span className={active ? 'opacity-85' : 'text-gray-400'}>({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* My Assigned Filter Toggle (shown whenever logged-in user has assigned criteria/metrics) */}
+            {authUser?.id && (() => {
+              const myAssignedMetricCount = NAAC_METRICS_LIST.filter((m) =>
+                resolveMetricOwners(
+                  cycleId,
+                  regime,
+                  m.criterionCode,
+                  m.code,
+                  allocations,
+                  activeUsersList,
+                  demoMode
+                ).userIds.includes(authUser.id!)
+              ).length;
+              if (myAssignedMetricCount === 0 && !myAssignedOnly) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !myAssignedOnly;
+                    setMyAssignedOnly(next);
+                    if (next) {
+                      const openCrits: Record<string, boolean> = {};
+                      const openKis: Record<string, boolean> = {};
+                      NAAC_CRITERIA_SUMMARY.forEach((c) => {
+                        openCrits[c.code] = true;
+                      });
+                      KEY_INDICATORS.forEach((k) => {
+                        openKis[k.code] = true;
+                      });
+                      setExpandedCrits(openCrits);
+                      setExpandedKis(openKis);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    myAssignedOnly
+                      ? 'bg-[#0f2748] text-white border-[#0f2748] shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200'
+                  }`}
+                  title="Show only Criteria, Attributes, and Metrics assigned to you in Framework Allocation"
+                >
+                  <Users className="w-3 h-3" />
+                  <span>My Assigned ({myAssignedMetricCount})</span>
+                </button>
+              );
+            })()}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Role-Aware Scope Filter */}
+            {isUniversity3Tier && userScopeLevel === 'university' && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                  College:
+                </span>
+                <select
+                  value={collegeFilter}
+                  onChange={(e) => {
+                    setCollegeFilter(e.target.value);
+                    setDepartmentFilter('ALL');
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[200px]"
+                >
+                  <option value="ALL">All Constituent Colleges</option>
+                  {MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {(userScopeLevel === 'college' ||
+              (!isUniversity3Tier && userScopeLevel === 'university') ||
+              (isUniversity3Tier && userScopeLevel === 'university' && collegeFilter !== 'ALL')) && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                  Department:
+                </span>
+                <select
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-800 max-w-[210px]"
+                >
+                  <option value="ALL">All Departments</option>
+                  {scopedDepartmentsList.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name.replace(/^Department of\s+/i, '')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {userScopeLevel === 'department' && lockedDepartmentObj && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <span className="text-slate-400">Dept:</span>
+                <span>{lockedDepartmentObj.name.replace(/^Department of\s+/i, '')}</span>
+              </span>
+            )}
+
+            {/* Criterion / Attribute Filter Dropdown */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+                {isBinaryRegime ? 'Attribute:' : 'Criterion:'}
+              </span>
+              <select
+                value={criterionFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCriterionFilter(val);
+                  if (val !== 'ALL') {
+                    setExpandedCrits((prev) => ({ ...prev, [val]: true }));
+                  }
+                }}
+                className="px-2.5 py-1 text-xs font-semibold bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-gray-900 max-w-[220px]"
+              >
+                <option value="ALL">
+                  {isBinaryRegime ? 'All Attributes (1–10)' : 'All Criteria (1–7)'}
+                </option>
+                {NAAC_CRITERIA_SUMMARY.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}: {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -907,6 +1073,35 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
               return null;
             }
 
+            const critOwnership = resolveCriterionOwners(
+              cycleId,
+              regime,
+              crit.code,
+              allocations,
+              activeUsersList,
+              demoMode
+            );
+
+            // If "My Assigned" filter is active, hide criteria with zero assigned metrics for this user
+            if (myAssignedOnly && authUser?.id) {
+              const hasAssignedInCrit = NAAC_METRICS_LIST.some(
+                (m) =>
+                  m.criterionCode.toLowerCase() === crit.code.toLowerCase() &&
+                  resolveMetricOwners(
+                    cycleId,
+                    regime,
+                    crit.code,
+                    m.code,
+                    allocations,
+                    activeUsersList,
+                    demoMode
+                  ).userIds.includes(authUser.id!)
+              );
+              if (!hasAssignedInCrit) {
+                return null;
+              }
+            }
+
             const isCritExpanded =
               Boolean(searchQuery.trim()) ||
               Boolean(expandedCrits[crit.code]);
@@ -965,6 +1160,34 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {critOwnership.users.length > 0 && (
+                      <span
+                        title={[
+                          critOwnership.head ? `Head: ${critOwnership.head.name}` : null,
+                          critOwnership.team.length > 0
+                            ? `Team: ${critOwnership.team.map((u) => u.name).join(', ')}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                        className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10.5px] font-semibold text-slate-700 max-w-[220px]"
+                      >
+                        <Users className="w-3 h-3 text-blue-600 shrink-0" />
+                        <span className="truncate">
+                          {critOwnership.head
+                            ? `${critOwnership.head.name}${
+                                critOwnership.team.length > 0
+                                  ? ` +${critOwnership.team.length}`
+                                  : ''
+                              }`
+                            : `${critOwnership.users[0].name}${
+                                critOwnership.users.length > 1
+                                  ? ` +${critOwnership.users.length - 1}`
+                                  : ''
+                              }`}
+                        </span>
+                      </span>
+                    )}
                     <span className="hidden md:inline-block px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[10.5px] font-bold">
                       {crit.weightage} pts
                     </span>
@@ -1047,7 +1270,34 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                             weightage: 0,
                             description: 'Uploaded Supporting Evidence',
                           })),
-                        ].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+                        ]
+                          .filter(
+                            (m) =>
+                              !isQualitativeCaptureEnabled ||
+                              metricTypeFilter === 'ALL' ||
+                              m.metricType === metricTypeFilter
+                          )
+                          .filter((m) => {
+                            if (!myAssignedOnly || !authUser?.id) return true;
+                            return resolveMetricOwners(
+                              cycleId,
+                              regime,
+                              crit.code,
+                              m.code,
+                              allocations,
+                              activeUsersList,
+                              demoMode
+                            ).userIds.includes(authUser.id!);
+                          })
+                          .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+
+                        if (
+                          ((isQualitativeCaptureEnabled && metricTypeFilter !== 'ALL') ||
+                            myAssignedOnly) &&
+                          allMetricsForKi.length === 0
+                        ) {
+                          return null;
+                        }
 
                         return (
                           <div key={kiCode} className="bg-white">
@@ -1135,6 +1385,21 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                             {isKiExpanded && (
                               <div className="border-t border-gray-100 divide-y divide-gray-100 bg-white">
                                 {allMetricsForKi.map((metric) => {
+                                  if (
+                                    isQualitativeCaptureEnabled &&
+                                    metricTypeFilter !== 'ALL' &&
+                                    metric.metricType !== metricTypeFilter
+                                  ) {
+                                    return null;
+                                  }
+
+                                  const isQlmMetric =
+                                    isQualitativeCaptureEnabled && metric.metricType === 'QlM';
+                                  const qlmResponse = isQlmMetric
+                                    ? qualitativeByMetric.get(metric.code)
+                                    : undefined;
+                                  const hasQlmAnswer = Boolean(qlmResponse && qlmResponse.wordCount > 0);
+
                                   const metricDocs = kiDocs.filter(
                                     (d) => toCanonicalMetric(d.metricCode || '1.1.1') === metric.code
                                   );
@@ -1144,16 +1409,30 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                     const q = searchQuery.toLowerCase();
                                     const metricMatches =
                                       metric.code.toLowerCase().includes(q) ||
-                                      metric.name.toLowerCase().includes(q);
+                                      metric.name.toLowerCase().includes(q) ||
+                                      (qlmResponse?.answerPlainText || '').toLowerCase().includes(q);
                                     if (metricDocs.length === 0 && !metricMatches) {
                                       return null;
                                     }
                                   }
 
-                                  // If hiding empty metrics and 0 docs, hide
-                                  if (!showEmptyMetrics && metricDocs.length === 0) {
+                                  // If hiding empty metrics and 0 docs (and no QlM answer), hide
+                                  if (!showEmptyMetrics && metricDocs.length === 0 && !hasQlmAnswer) {
                                     return null;
                                   }
+
+                                  const openQlmDrawer = () => {
+                                    setActiveQualitativeMetric({
+                                      code: metric.code,
+                                      name: metric.name,
+                                      criterionId: metric.criterionId || crit.id,
+                                      criterionCode: metric.criterionCode || crit.code,
+                                      keyIndicatorCode: kiCode,
+                                      weightage: metric.weightage,
+                                      description: metric.description,
+                                      isLegacy: metric.isLegacy,
+                                    });
+                                  };
 
                                   const isMetricExpanded =
                                     Boolean(searchQuery.trim()) ||
@@ -1251,7 +1530,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                       {/* TIER 3: METRIC SUB-HEADER (Distinct Slate/Gray Bar at pl-12) */}
                                       <div
                                         onClick={() => {
-                                          if (metricDocs.length > 0) {
+                                          if (metricDocs.length > 0 || hasQlmAnswer) {
                                             setExpandedMetrics((prev) => ({
                                               ...prev,
                                               [metric.code]: !isMetricExpanded,
@@ -1263,7 +1542,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             ? 'bg-slate-100/80 hover:bg-slate-100 border-slate-200'
                                             : isThisMetricDragOver
                                             ? 'bg-blue-100/90 ring-2 ring-blue-500'
-                                            : metricDocs.length > 0
+                                            : metricDocs.length > 0 || hasQlmAnswer
                                             ? 'bg-slate-50/70 hover:bg-slate-100/70 border-slate-200'
                                             : 'bg-amber-50/70 hover:bg-amber-100/60 border-amber-200/80'
                                         }`}
@@ -1298,7 +1577,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             }
                                           />
 
-                                          {metricDocs.length > 0 ? (
+                                          {metricDocs.length > 0 || hasQlmAnswer ? (
                                             isMetricExpanded ? (
                                               <ChevronDown className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                                             ) : (
@@ -1314,7 +1593,13 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             Metric {metric.code}
                                           </span>
 
-                                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 shrink-0">
+                                          <span
+                                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${
+                                              metric.metricType === 'QlM'
+                                                ? 'bg-violet-50 border-violet-200 text-violet-800 font-bold'
+                                                : 'bg-white border-slate-200 text-slate-700'
+                                            }`}
+                                          >
                                             {metric.metricType}
                                           </span>
 
@@ -1333,6 +1618,33 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           >
                                             {metric.name}
                                           </span>
+
+                                          {(() => {
+                                            const mOwner = resolveMetricOwners(
+                                              cycleId,
+                                              regime,
+                                              crit.code,
+                                              metric.code,
+                                              allocations,
+                                              activeUsersList,
+                                              demoMode
+                                            );
+                                            if (!mOwner.isMetricOverride || mOwner.users.length === 0) {
+                                              return null;
+                                            }
+                                            return (
+                                              <span
+                                                title={`Metric assigned to: ${mOwner.users.map((u) => u.name).join(', ')}`}
+                                                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-[10px] font-semibold text-violet-800 shrink-0"
+                                              >
+                                                <Users className="w-2.5 h-2.5 shrink-0" />
+                                                <span>
+                                                  {mOwner.users[0].name}
+                                                  {mOwner.users.length > 1 ? ` +${mOwner.users.length - 1}` : ''}
+                                                </span>
+                                              </span>
+                                            );
+                                          })()}
 
                                           {metric.isLegacy && (
                                             <span
@@ -1373,15 +1685,31 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                             </span>
                                           )}
 
-                                          {!metric.isLegacy && metricDocs.length === 0 && (
+                                          {!metric.isLegacy && metricDocs.length === 0 && !hasQlmAnswer && (
                                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold shrink-0 shadow-2xs">
                                               <AlertCircle className="w-3 h-3 text-amber-700" />
-                                              <span>No Evidence Attached</span>
+                                              <span>{isQlmMetric ? 'No Answer or Evidence' : 'No Evidence Attached'}</span>
                                             </span>
                                           )}
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
+                                          {/* Write Answer button (only when no answer exists yet) */}
+                                          {isQlmMetric && !metric.isLegacy && !hasQlmAnswer && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openQlmDrawer();
+                                              }}
+                                              className="px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-all shrink-0 border bg-white hover:bg-violet-50 text-violet-700 border-violet-300"
+                                              title={`Write QlM Answer for Metric ${metric.code}`}
+                                            >
+                                              <PenLine className="w-3 h-3" />
+                                              <span>Write Answer</span>
+                                            </button>
+                                          )}
+
                                           {/* Direct Add button (hidden for Closed Legacy metrics) */}
                                           {metric.isLegacy ? (
                                             <span
@@ -1442,6 +1770,174 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           </span>
                                         </div>
                                       </div>
+
+                                      {/* TIER 3.5: SINGLE-LINE QLM ANSWER ROW (Matches Document Row Layout) */}
+                                      {isMetricExpanded && isQlmMetric && hasQlmAnswer && (() => {
+                                        const qlmWf = getResolvedWorkflowForScope(
+                                          'naac',
+                                          isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
+                                        );
+                                        const qlmStages = qlmWf.stages || [];
+                                        const qlmStepIdx = qlmResponse?.currentStepIndex ?? 0;
+                                        const qlmActiveStage = qlmStages[qlmStepIdx] || qlmStages[0];
+                                        const qlmStageApprovers = getStageApproversDisplay(qlmActiveStage);
+                                        const qlmStatus = qlmResponse?.status || 'in_review';
+                                        const qlmIsApproved = qlmStatus === 'approved';
+                                        const qlmIsRejected = qlmStatus === 'changes_requested';
+                                        const qlmIsPending = !qlmIsApproved && !qlmIsRejected;
+
+                                        const loggedIn = getStoredAuthUser();
+                                        const qlmAssignedIds =
+                                          qlmActiveStage?.userIds && qlmActiveStage.userIds.length > 0
+                                            ? qlmActiveStage.userIds
+                                            : qlmActiveStage?.userId
+                                            ? [qlmActiveStage.userId]
+                                            : [];
+                                        const canActOnQlmStep =
+                                          qlmIsPending &&
+                                          Boolean(qlmActiveStage) &&
+                                          (!loggedIn ||
+                                            loggedIn.isSuperAdmin ||
+                                            (Boolean(loggedIn.id) && qlmAssignedIds.includes(loggedIn.id!)) ||
+                                            (loggedIn.roleId === qlmActiveStage?.roleId &&
+                                              (loggedIn.permission === 'Approver' ||
+                                                loggedIn.permission === 'Admin' ||
+                                                !loggedIn.permission)));
+                                        const qlmActingApprover =
+                                          loggedIn && !loggedIn.isSuperAdmin
+                                            ? loggedIn.name
+                                            : qlmStageApprovers.summary || 'Approver';
+
+                                        return (
+                                          <div
+                                            onClick={openQlmDrawer}
+                                            className="pl-16 pr-4 py-3 bg-white hover:bg-slate-50/40 border-b border-gray-200 cursor-pointer transition-colors space-y-2"
+                                          >
+                                            {/* Top bar: aligned with document rows below */}
+                                            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                                              <div className="flex items-center gap-2 min-w-0">
+                                                <span className="px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-bold shrink-0">
+                                                  QlM Answer
+                                                </span>
+                                                <span className="text-[10.5px] text-slate-400 shrink-0">
+                                                  {qlmResponse!.wordCount} / {qlmResponse!.wordLimit} words
+                                                </span>
+                                              </div>
+
+                                              {/* Right: Exact same Approval Dots, Approve/Reject, Author, Date & Edit Icon */}
+                                              <div className="flex items-center gap-3 shrink-0">
+                                                <div className="inline-flex items-center gap-1.5">
+                                                  <ApprovalProgressDots
+                                                    workflow={qlmWf}
+                                                    currentStepIndex={qlmStepIdx}
+                                                    isCompleted={qlmIsApproved}
+                                                    isRejected={qlmIsRejected}
+                                                    rejectedAtStepIndex={qlmResponse?.rejectedAtStepIndex}
+                                                    rejectionReason={qlmResponse?.feedbackReason}
+                                                  />
+
+                                                  {canActOnQlmStep && qlmActiveStage && (
+                                                    <div className="inline-flex items-center gap-1">
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          const res = advanceQualitativePackageStep(
+                                                            cycleId,
+                                                            metric.code,
+                                                            qlmStages.length,
+                                                            qlmStepIdx,
+                                                            qlmActiveStage.roleLabel || 'Reviewer',
+                                                            qlmActingApprover,
+                                                            qlmWf.id
+                                                          );
+                                                          refreshQualitativeResponses();
+                                                          if (res.isNowFinalApproved) {
+                                                            showToast(
+                                                              `Approved by ${qlmActingApprover} — Metric ${metric.code} QlM Answer is now Approved!`
+                                                            );
+                                                          } else {
+                                                            const nextStage = qlmStages[res.nextStepIndex];
+                                                            const nextApp = getStageApproversDisplay(nextStage);
+                                                            showToast(
+                                                              `Step ${qlmStepIdx + 1} approved by ${qlmActingApprover} → Pending Step ${
+                                                                res.nextStepIndex + 1
+                                                              }: ${nextStage?.roleLabel} (${nextApp.summary})`
+                                                            );
+                                                          }
+                                                        }}
+                                                        className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                                                        title={`Approve QlM Answer Step ${qlmStepIdx + 1}`}
+                                                      >
+                                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                                        <span>Approve</span>
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          setRejectModalState({
+                                                            docId: qlmResponse!.id,
+                                                            fileName: `Metric ${metric.code} — QlM Answer`,
+                                                            metricCode: metric.code,
+                                                            stepIndex: qlmStepIdx,
+                                                            stepNumber: qlmStepIdx + 1,
+                                                            roleLabel: qlmActiveStage.roleLabel || 'Reviewer',
+                                                            approverName: qlmActingApprover,
+                                                            workflowId: qlmWf.id,
+                                                            reason: '',
+                                                            isQlmAnswer: true,
+                                                          });
+                                                        }}
+                                                        className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                                        title={`Reject QlM Answer Step ${qlmStepIdx + 1}`}
+                                                      >
+                                                        <X className="w-2.5 h-2.5 stroke-[3]" />
+                                                        <span>Reject</span>
+                                                      </button>
+                                                    </div>
+                                                  )}
+
+                                                  {qlmIsRejected && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        openQlmDrawer();
+                                                      }}
+                                                      className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[10px] font-bold cursor-pointer transition-colors"
+                                                    >
+                                                      Revise
+                                                    </button>
+                                                  )}
+                                                </div>
+
+                                                <span className="text-[11px] text-slate-400 hidden sm:inline whitespace-nowrap">
+                                                  {qlmResponse!.lastEditedBy} &bull; {qlmResponse!.lastEditedAt.split('T')[0]}
+                                                </span>
+
+                                                <button
+                                                  type="button"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    openQlmDrawer();
+                                                  }}
+                                                  className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                                  title={qlmIsApproved ? 'View QlM Answer' : 'Edit QlM Answer'}
+                                                >
+                                                  <Pencil className="w-3.5 h-3.5" />
+                                                </button>
+                                              </div>
+                                            </div>
+
+                                            {/* Complete formatted QlM Answer inside a subtle inset box */}
+                                            <div
+                                              className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed whitespace-normal break-words [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-2 [&_h3]:mb-1 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                                              dangerouslySetInnerHTML={{ __html: qlmResponse!.answerHtml }}
+                                            />
+                                          </div>
+                                        );
+                                      })()}
 
                                       {/* TIER 4: DOCUMENTS (Grouped by College with Logo in University All-Colleges view, flat otherwise) */}
                                       {isMetricExpanded && sortedMetricDocs.length > 0 && (() => {
@@ -2768,7 +3264,9 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             {/* Header */}
             <div className="px-5 py-4 bg-white border-b border-gray-200 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Reject Document</h3>
+                <h3 className="text-sm font-bold text-gray-900">
+                  {rejectModalState.isQlmAnswer ? 'Reject QlM Answer' : 'Reject Document'}
+                </h3>
                 <p className="text-[11px] text-gray-500">
                   Step {rejectModalState.stepNumber}: {rejectModalState.roleLabel}
                 </p>
@@ -2832,15 +3330,28 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                 disabled={!rejectModalState.reason.trim()}
                 onClick={() => {
                   if (!rejectModalState.reason.trim()) return;
-                  rejectDocumentWorkflowStep(
-                    rejectModalState.docId,
-                    rejectModalState.stepIndex,
-                    rejectModalState.roleLabel,
-                    rejectModalState.approverName,
-                    rejectModalState.workflowId,
-                    rejectModalState.reason.trim()
-                  );
-                  refreshDocuments();
+                  if (rejectModalState.isQlmAnswer) {
+                    rejectQualitativePackageStep(
+                      cycleId,
+                      rejectModalState.metricCode,
+                      rejectModalState.stepIndex,
+                      rejectModalState.roleLabel,
+                      rejectModalState.approverName,
+                      rejectModalState.workflowId,
+                      rejectModalState.reason.trim()
+                    );
+                    refreshQualitativeResponses();
+                  } else {
+                    rejectDocumentWorkflowStep(
+                      rejectModalState.docId,
+                      rejectModalState.stepIndex,
+                      rejectModalState.roleLabel,
+                      rejectModalState.approverName,
+                      rejectModalState.workflowId,
+                      rejectModalState.reason.trim()
+                    );
+                    refreshDocuments();
+                  }
                   showToast(
                     `Rejected "${rejectModalState.fileName}" at Step ${rejectModalState.stepNumber}`
                   );
@@ -3054,6 +3565,62 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
           </div>
         </div>
       )}
+      {/* Qualitative Answer + Bundled Supporting Documents Drawer (RAF 7 Criteria QlM) */}
+      {isQualitativeCaptureEnabled && (
+        <QualitativeResponseDrawer
+          isOpen={Boolean(activeQualitativeMetric)}
+          onClose={() => setActiveQualitativeMetric(null)}
+          cycleId={cycleId}
+          yearFrom={yearFrom}
+          metric={activeQualitativeMetric}
+          existingResponse={
+            activeQualitativeMetric
+              ? qualitativeByMetric.get(activeQualitativeMetric.code)
+              : undefined
+          }
+          metricDocuments={
+            activeQualitativeMetric
+              ? filteredDocuments.filter(
+                  (d) => toCanonicalMetric(d.metricCode || '1.1.1') === activeQualitativeMetric.code
+                )
+              : []
+          }
+          workflow={getResolvedWorkflowForScope(
+            'naac',
+            isUniversity3Tier && collegeFilter !== 'ALL' ? collegeFilter : undefined
+          )}
+          defaultSchoolId={
+            isUniversity3Tier
+              ? lockedCollegeObj?.id ||
+                (collegeFilter !== 'ALL' ? collegeFilter : MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.id)
+              : activeInstitutionProfile.id
+          }
+          defaultSchoolName={
+            isUniversity3Tier
+              ? lockedCollegeObj?.name ||
+                MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter)?.name ||
+                MULTI_COLLEGE_UNIVERSITY_PROFILE.schools[0]?.name
+              : activeInstitutionProfile.name
+          }
+          defaultProgramId={
+            lockedDepartmentObj?.id ||
+            (departmentFilter !== 'ALL' ? departmentFilter : scopedDepartmentsList[0]?.id) ||
+            'prog-cse'
+          }
+          defaultProgramName={
+            lockedDepartmentObj?.name ||
+            scopedDepartmentsList.find((d) => d.id === departmentFilter)?.name ||
+            scopedDepartmentsList[0]?.name ||
+            'Academic Department'
+          }
+          onUpdated={(msg) => {
+            refreshDocuments();
+            refreshQualitativeResponses();
+            showToast(msg);
+          }}
+        />
+      )}
+
       {/* Floating Cursor Drop Tooltip (Follows mouse directly under the document being held) */}
       {dragOverMetric && dragCursorPos && (
         <div

@@ -3,6 +3,7 @@ import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal,
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
 import { logout, getStoredAuthUser, impersonateManagedUser } from '../../services/authService';
 import { resetNaacDemoData } from '../../data/naacDmsData';
+import { resetQualitativeDemoData } from '../../data/naacQualitativeData';
 import { getStoredUsers, getStoredRoles, type ManagedUser } from '../../data/userRoleData';
 import { DemoSettingsDrawer } from './DemoSettingsDrawer';
 import {
@@ -188,7 +189,8 @@ export const Header: React.FC<HeaderProps> = ({
   const handleResetDemo = () => {
     setIsResettingDemo(true);
     resetNaacDemoData();
-    setResetToast('Demo reset: All NAAC documents restored to Draft status.');
+    resetQualitativeDemoData();
+    setResetToast('Demo reset: All NAAC documents & qualitative answers restored to Draft.');
     setTimeout(() => {
       setIsResettingDemo(false);
     }, 600);

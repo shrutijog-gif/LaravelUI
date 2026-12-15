@@ -160,9 +160,9 @@ export const superadminMenuItems: MenuItem[] = [
     children: [
       { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
       { id: 'naac-framework-master', label: 'Framework Master' },
+      { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
       { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
       { id: 'naac-aqar', label: 'AQAR' },
-      { id: 'naac-criteria-allocation', label: 'Criteria Allocation' },
     ],
   },
   {
@@ -247,9 +247,9 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       children: [
         { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
         { id: 'naac-framework-master', label: 'Framework Master' },
+        { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
-        { id: 'naac-criteria-allocation', label: 'Criteria Allocation' },
       ],
     },
     {
@@ -411,6 +411,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
     { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
     { id: 'naac-framework-master', label: 'Framework Master' },
+    { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
     { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
     ...cyclesList.map((c) => {
       const cleanNum = c.cycleNumber.replace('NAAC ', '');
@@ -424,7 +425,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       };
     }),
     { id: 'naac-aqar', label: 'AQAR' },
-    { id: 'naac-criteria-allocation', label: 'Criteria Allocation' },
   ];
 
   const rawMenuList = isNaacFaculty

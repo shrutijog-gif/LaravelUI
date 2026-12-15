@@ -60,6 +60,10 @@ import {
   getActiveNaacFrameworkLists,
   cloneMasterFrameworkToCycle,
 } from '../../../data/naacFrameworkData';
+import {
+  getQualitativeResponsesForCycle,
+  getQualitativeStatsForCycle,
+} from '../../../data/naacQualitativeData';
 import { getStoredInstitutionMode, type InstitutionDemoMode } from '../../../data/institutionHierarchyData';
 
 interface NaacSsrCycleModuleProps {
@@ -1188,6 +1192,122 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Qualitative (QlM) Responses Readiness Summary (RAF 7 Criteria) */}
+              {!isBinaryCycle && (() => {
+                const cycleFw = getActiveNaacFrameworkLists(
+                  demoMode,
+                  selectedCycleRegime,
+                  selectedCycle.id
+                );
+                const qlmMetrics = cycleFw.metrics.filter(
+                  (m) => m.metricType === 'QlM' && !m.isLegacy
+                );
+                const qlmStats = getQualitativeStatsForCycle(
+                  selectedCycle.id,
+                  qlmMetrics.map((m) => m.code)
+                );
+                const responses = getQualitativeResponsesForCycle(selectedCycle.id).filter(
+                  (r) => r.wordCount > 0
+                );
+
+                return (
+                  <div className="pt-5 border-t border-gray-100 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">
+                          Qualitative Metrics (QlM) Narrative Readiness
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Qualitative narratives drafted and approved independently alongside supporting evidence documents.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCycleActiveTab('qif')}
+                        className="px-3 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold cursor-pointer transition-colors"
+                      >
+                        Open QlM Metrics in QIF →
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                        <div className="text-[11px] font-semibold text-emerald-800">Approved</div>
+                        <div className="text-xl font-extrabold text-emerald-900 mt-0.5">
+                          {qlmStats.approved}{' '}
+                          <span className="text-xs font-semibold text-emerald-700">/ {qlmStats.total}</span>
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                        <div className="text-[11px] font-semibold text-amber-800">In Review</div>
+                        <div className="text-xl font-extrabold text-amber-900 mt-0.5">
+                          {qlmStats.inReview}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+                        <div className="text-[11px] font-semibold text-blue-800">Draft / Revision</div>
+                        <div className="text-xl font-extrabold text-blue-900 mt-0.5">
+                          {qlmStats.draft + qlmStats.changesRequested}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[11px] font-semibold text-slate-600">Not Started</div>
+                        <div className="text-xl font-extrabold text-slate-800 mt-0.5">
+                          {qlmStats.notStarted}
+                        </div>
+                      </div>
+                    </div>
+
+                    {responses.length > 0 && (
+                      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                        {responses.map((r) => (
+                          <div
+                            key={r.id}
+                            onClick={() => {
+                              setQifTargetCriterion(r.criterionCode);
+                              setQifTargetMetric(r.metricCode);
+                              setCycleActiveTab('qif');
+                            }}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
+                                  Metric {r.metricCode}
+                                </span>
+                                <span className="text-[11px] text-slate-500 font-medium">
+                                  {r.wordCount} / {r.wordLimit} words • Updated by {r.lastEditedBy}
+                                </span>
+                              </div>
+                              <p className="text-slate-600 truncate mt-1">{r.answerPlainText}</p>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                                r.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : r.status === 'in_review'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : r.status === 'changes_requested'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }`}
+                            >
+                              {r.status === 'approved'
+                                ? 'Approved'
+                                : r.status === 'in_review'
+                                ? 'In Review'
+                                : r.status === 'changes_requested'
+                                ? 'Changes Requested'
+                                : 'Draft'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

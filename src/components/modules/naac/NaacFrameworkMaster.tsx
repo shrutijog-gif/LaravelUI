@@ -1447,7 +1447,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                 <h3 className="text-sm font-bold text-gray-900">
                   1. {activeRegime === 'binary_10' ? 'Attributes' : 'Criteria'}
                 </h3>
-                <span className="px-1.5 py-0.2 rounded font-extrabold text-[10px] bg-blue-50 text-blue-800 border border-blue-200">
+                <span className="px-1.5 py-0.2 rounded font-bold text-[10px] bg-slate-100 text-slate-700 border border-slate-200">
                   {totalWeightage} Pts
                 </span>
               </div>
@@ -1489,29 +1489,29 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                   onClick={() => handleSelectCriterion(criterion)}
                   className={`relative rounded-xl border transition-all cursor-pointer select-none p-3 ${
                     isCritSelected
-                      ? 'bg-blue-50/90 border-blue-500 shadow-xs ring-1 ring-blue-400/50 text-blue-950 z-10'
-                      : 'bg-white hover:bg-slate-50 border-gray-200/90 hover:border-gray-300 text-gray-800'
+                      ? 'bg-white border-slate-200 border-l-4 border-l-blue-600 shadow-xs text-slate-900 z-10'
+                      : 'bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-slate-300 text-slate-800'
                   }`}
                 >
                   {/* Connecting Pointer Triangle pointing to Column 2 */}
                   {isCritSelected && (
-                    <div className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[10px] border-l-blue-500 z-20 drop-shadow-xs" />
+                    <div className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[10px] border-l-blue-600 z-20" />
                   )}
 
                   {/* Header Row: Code badge + Points + Actions */}
                   <div className="flex items-center justify-between gap-1.5">
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 border ${
                         isCritSelected
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-blue-50 text-blue-700 border border-blue-200/70'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
                       }`}
                     >
                       {criterion.code}
                     </span>
 
                     <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <span className="px-1.5 py-0.2 rounded bg-blue-100/70 text-blue-900 border border-blue-200 font-extrabold text-[10px]">
+                      <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold text-[10px]">
                         {criterion.weightage} Pts
                       </span>
 
@@ -1579,7 +1579,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                   2. {isBinaryRegime ? 'Indicators' : 'Key Indicators'}
                 </h3>
                 {activeCriterion && (
-                  <span className="px-1.5 py-0.2 rounded font-extrabold text-[10px] bg-blue-50 text-blue-800 border border-blue-200">
+                  <span className="px-1.5 py-0.2 rounded font-bold text-[10px] bg-slate-100 text-slate-700 border border-slate-200">
                     {activeCriterion.indicators.reduce((sum, k) => sum + (k.weightage || 0), 0)} / {activeCriterion.weightage} Pts
                   </span>
                 )}
@@ -1654,29 +1654,29 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                     onClick={() => setSelectedKiId(ki.id)}
                     className={`relative rounded-xl border transition-all cursor-pointer select-none p-3 ${
                       isKiSelected
-                        ? 'bg-blue-50/90 border-blue-500 shadow-xs ring-1 ring-blue-400/50 text-blue-950 z-10'
-                        : 'bg-white hover:bg-slate-50 border-gray-200/90 hover:border-gray-300 text-gray-800'
+                        ? 'bg-white border-slate-200 border-l-4 border-l-blue-600 shadow-xs text-slate-900 z-10'
+                        : 'bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-slate-300 text-slate-800'
                     }`}
                   >
                     {/* Connecting Pointer Triangle pointing to Column 3 */}
                     {isKiSelected && (
-                      <div className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[10px] border-l-blue-500 z-20 drop-shadow-xs" />
+                      <div className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[10px] border-l-blue-600 z-20" />
                     )}
 
                     {/* Top line: KI Code + Weightage + Actions */}
                     <div className="flex items-center justify-between gap-1.5">
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 border ${
                           isKiSelected
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
                         }`}
                       >
                         {isBinaryRegime ? 'IND' : 'KI'} {ki.code}
                       </span>
 
                       <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-blue-100/70 text-blue-900 border border-blue-200">
+                        <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                           {ki.weightage} Pts
                         </span>
 
@@ -1729,19 +1729,16 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
         {/* ========================================================================= */}
         <div className="lg:col-span-6">
           {activeKi ? (
-            <div className="bg-white rounded-2xl border border-blue-500 shadow-xs overflow-hidden flex flex-col">
+            <div className="bg-white rounded-2xl border border-slate-200 border-l-4 border-l-blue-600 shadow-2xs overflow-hidden flex flex-col">
               {/* Header: Key Indicator Title & Actions Banner */}
-              <div className="bg-white border-b border-blue-100/80 p-4 sm:p-5 space-y-3">
+              <div className="bg-white border-b border-slate-100 p-4 sm:p-5 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-700">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                       <span>{activeCriterion?.code}</span>
                       <span>&rsaquo;</span>
-                      <span className="font-bold">
+                      <span className="font-semibold text-slate-800">
                         {isBinaryRegime ? 'Indicator' : 'Key Indicator'} {activeKi.code}
-                      </span>
-                      <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-blue-600 text-white ml-1">
-                        Active Selection
                       </span>
                     </div>
                     <h2 className="text-base sm:text-lg font-bold text-gray-900 break-words leading-snug mt-1">
@@ -1779,7 +1776,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
 
                 {/* KI Metadata Chips */}
                 <div className="flex items-center gap-2 pt-2 border-t border-gray-100 flex-wrap text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md font-bold bg-slate-50 text-blue-900 border border-slate-200 shadow-2xs">
+                  <span className="px-2.5 py-0.5 rounded-md font-semibold bg-slate-50 text-slate-800 border border-slate-200 shadow-2xs">
                     Weightage: {activeKi.weightage} Pts
                   </span>
                   <span className="px-2.5 py-0.5 rounded-md font-medium bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs">

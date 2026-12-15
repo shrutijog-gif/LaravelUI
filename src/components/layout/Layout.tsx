@@ -253,14 +253,14 @@ export const Layout: React.FC<LayoutProps> = ({
                   }
                 }}
                 onNavigateToAllocation={() =>
-                  handleSelectMenuItem('naac-criteria-allocation', 'Criteria Allocation')
+                  handleSelectMenuItem('naac-criteria-allocation', 'Framework Allocation')
                 }
               />
             ) : activeModuleId === 'naac-aqar' ? (
               <NaacSsrCycleModule
                 mode="aqar"
                 onNavigateToAllocation={() =>
-                  handleSelectMenuItem('naac-criteria-allocation', 'Criteria Allocation')
+                  handleSelectMenuItem('naac-criteria-allocation', 'Framework Allocation')
                 }
               />
             ) : activeModuleId === 'naac-framework-master' ? (
