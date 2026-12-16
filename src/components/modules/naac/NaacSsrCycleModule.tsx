@@ -27,7 +27,6 @@ import {
   Check,
   RotateCcw,
   Users,
-  SlidersHorizontal,
   Lock
 } from 'lucide-react';
 import {
@@ -61,6 +60,11 @@ import { hasCustomCycleTeam } from '../../../data/naacCriteriaAllocationData';
 import {
   getActiveNaacFrameworkLists,
   cloneMasterFrameworkToCycle,
+  institutionModeToTrack,
+  getMasterSnapshotHistoryKey,
+  getFrameworkSnapshots,
+  getCyclePinnedSnapshotId,
+  setCyclePinnedSnapshot,
 } from '../../../data/naacFrameworkData';
 import {
   getQualitativeResponsesForCycle,
@@ -281,6 +285,13 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   const [yearFromInput, setYearFromInput] = useState<string>('2024-25');
   const [yearToInput, setYearToInput] = useState<string>('2028-29');
   const [regimeInput, setRegimeInput] = useState<'raf_7' | 'binary_10'>('raf_7');
+  const [snapshotIdInput, setSnapshotIdInput] = useState<string>('latest');
+
+  const availableMasterSnapshots = useMemo(() => {
+    if (!isCycleDrawerOpen) return [];
+    const track = institutionModeToTrack(demoMode);
+    return getFrameworkSnapshots(getMasterSnapshotHistoryKey(track, regimeInput));
+  }, [isCycleDrawerOpen, demoMode, regimeInput]);
 
   // Academic Year options (2000-01 to 2035-36) ensuring current values are always present
   const ACADEMIC_YEAR_OPTIONS = useMemo(() => {
@@ -396,10 +407,16 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
       setYearFromInput(cycleToEdit.yearFrom);
       setYearToInput(cycleToEdit.yearTo);
       setRegimeInput(cycleToEdit.regime || 'raf_7');
+      const storedPin =
+        cycleToEdit.frameworkSnapshotId ||
+        getCyclePinnedSnapshotId(cycleToEdit.id, demoMode) ||
+        'latest';
+      setSnapshotIdInput(storedPin);
     } else {
       setEditingCycleId(null);
       setCycleNumberInput(`NAAC Cycle ${cycles.length + 1}`);
       setRegimeInput('raf_7');
+      setSnapshotIdInput('latest');
       const latestCycle = cycles[0];
       let nextFrom = '2026-27';
       if (latestCycle && latestCycle.yearTo) {
@@ -420,6 +437,13 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
     e.preventDefault();
     if (!cycleNumberInput || !yearFromInput || !yearToInput) return;
 
+    const chosenSnapshot =
+      snapshotIdInput && snapshotIdInput !== 'latest'
+        ? availableMasterSnapshots.find((s) => s.id === snapshotIdInput)
+        : undefined;
+    const resolvedSnapshotId = chosenSnapshot ? chosenSnapshot.id : 'latest';
+    const resolvedSnapshotLabel = chosenSnapshot ? `v${chosenSnapshot.versionNumber}` : undefined;
+
     if (editingCycleId) {
       const prevCycle = cycles.find((c) => c.id === editingCycleId);
       const regimeChanged = prevCycle && (prevCycle.regime || 'raf_7') !== regimeInput;
@@ -431,15 +455,27 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               yearFrom: yearFromInput,
               yearTo: yearToInput,
               regime: regimeInput,
+              frameworkSnapshotId: resolvedSnapshotId,
+              frameworkSnapshotLabel: resolvedSnapshotLabel,
             }
           : c
       );
       setCycles(updated);
       saveNaacCycles(updated);
-      if (regimeChanged) {
+      if (regimeChanged && !chosenSnapshot) {
         cloneMasterFrameworkToCycle(editingCycleId, demoMode, regimeInput);
       }
-      showToast(`Updated ${cycleNumberInput} (${yearFromInput} to ${yearToInput})`);
+      setCyclePinnedSnapshot(
+        editingCycleId,
+        demoMode,
+        chosenSnapshot ? chosenSnapshot.id : null,
+        chosenSnapshot?.profile
+      );
+      showToast(
+        chosenSnapshot
+          ? `Updated ${cycleNumberInput} · pinned to Framework Snapshot v${chosenSnapshot.versionNumber}`
+          : `Updated ${cycleNumberInput} (${yearFromInput} to ${yearToInput})`
+      );
     } else {
       const newCycle: NaacSsrCycle = {
         id: `cycle-${Date.now()}`,
@@ -449,13 +485,24 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
         status: 'Active',
         createdAt: new Date().toISOString().split('T')[0],
         regime: regimeInput,
+        frameworkSnapshotId: resolvedSnapshotId,
+        frameworkSnapshotLabel: resolvedSnapshotLabel,
       };
-      // Clone and freeze a cycle-specific framework snapshot from the current Master Template
       cloneMasterFrameworkToCycle(newCycle.id, demoMode, regimeInput);
+      setCyclePinnedSnapshot(
+        newCycle.id,
+        demoMode,
+        chosenSnapshot ? chosenSnapshot.id : null,
+        chosenSnapshot?.profile
+      );
       const updated = [...cycles, newCycle];
       setCycles(updated);
       saveNaacCycles(updated);
-      showToast(`Initiated ${cycleNumberInput} : ${yearFromInput} to ${yearToInput} (framework snapshot frozen)`);
+      showToast(
+        chosenSnapshot
+          ? `Initiated ${cycleNumberInput} · pinned to Snapshot v${chosenSnapshot.versionNumber}`
+          : `Initiated ${cycleNumberInput} : ${yearFromInput} to ${yearToInput}`
+      );
     }
     setIsCycleDrawerOpen(false);
   };
@@ -805,6 +852,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                     <div className="flex items-center gap-2 text-xs flex-wrap">
                       <span className="px-2 py-0.5 rounded-md bg-[#0f2748] text-white font-black text-[11px] tracking-wide">
                         {cycle.regime === 'binary_10' ? '10 Attributes (Binary)' : '7 Criteria (RAF)'}
+                        {cycle.frameworkSnapshotLabel ? ` · ${cycle.frameworkSnapshotLabel}` : ''}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">
                         {totalCycleDocs} Total Docs
@@ -897,8 +945,14 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                     ? 'bg-purple-50 text-purple-700 border-purple-200'
                     : 'bg-blue-50 text-blue-700 border-blue-200'
                 }`}
+                title={
+                  selectedCycle.frameworkSnapshotLabel
+                    ? `Pinned to Framework Master Snapshot ${selectedCycle.frameworkSnapshotLabel}`
+                    : 'Using Latest Framework Master (Auto-sync)'
+                }
               >
                 {isBinaryCycle ? '10 Attributes (Binary / MBGA)' : '7 Criteria (RAF)'}
+                {selectedCycle.frameworkSnapshotLabel ? ` · ${selectedCycle.frameworkSnapshotLabel}` : ''}
               </span>
             </div>
 
@@ -1853,7 +1907,10 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                   </label>
                   <select
                     value={regimeInput}
-                    onChange={(e) => setRegimeInput(e.target.value as 'raf_7' | 'binary_10')}
+                    onChange={(e) => {
+                      setRegimeInput(e.target.value as 'raf_7' | 'binary_10');
+                      setSnapshotIdInput('latest');
+                    }}
                     className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-800 outline-none bg-white focus:border-blue-600 cursor-pointer font-semibold"
                   >
                     <option value="raf_7">
@@ -1870,62 +1927,37 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                   </p>
                 </div>
 
-                {/* Cycle-Specific Framework Snapshot Card (shown when editing an existing cycle) */}
-                {editingCycleId && (() => {
-                  const editingCycleObj = cycles.find((c) => c.id === editingCycleId);
-                  if (!editingCycleObj) return null;
-                  return (
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <SlidersHorizontal className="w-4 h-4 text-blue-600" />
-                          <span className="text-xs font-bold text-slate-900">
-                            Cycle-Specific Framework Snapshot
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                        Edit indicators or metrics specifically for {editingCycleObj.cycleNumber} without affecting Master Templates or other cycles. Existing documents are protected with before/after audit guardrails.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // Persist any pending regime/year edits in this drawer so Framework Master opens the exact selected regime (Binary vs RAF)
-                          const regimeChanged = (editingCycleObj.regime || 'raf_7') !== regimeInput;
-                          const fieldsChanged =
-                            regimeChanged ||
-                            editingCycleObj.cycleNumber !== cycleNumberInput ||
-                            editingCycleObj.yearFrom !== yearFromInput ||
-                            editingCycleObj.yearTo !== yearToInput;
-                          if (fieldsChanged) {
-                            const updated = cycles.map((c) =>
-                              c.id === editingCycleObj.id
-                                ? {
-                                    ...c,
-                                    cycleNumber: cycleNumberInput || c.cycleNumber,
-                                    yearFrom: yearFromInput || c.yearFrom,
-                                    yearTo: yearToInput || c.yearTo,
-                                    regime: regimeInput,
-                                  }
-                                : c
-                            );
-                            setCycles(updated);
-                            saveNaacCycles(updated);
-                            if (regimeChanged) {
-                              cloneMasterFrameworkToCycle(editingCycleObj.id, demoMode, regimeInput);
-                            }
-                          }
-                          setIsCycleDrawerOpen(false);
-                          setCustomizeFrameworkCycleId(editingCycleObj.id);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 hover:border-blue-300 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                        <span>Customize Cycle Framework</span>
-                      </button>
-                    </div>
-                  );
-                })()}
+                {/* Framework Master Snapshot Selector (Option A: Latest auto-sync by default, or pin any saved snapshot) */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-800 mb-1.5">
+                    Framework Master Snapshot
+                  </label>
+                  <select
+                    value={snapshotIdInput}
+                    onChange={(e) => setSnapshotIdInput(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-800 outline-none bg-white focus:border-blue-600 cursor-pointer font-medium"
+                  >
+                    <option value="latest">
+                      Latest (Auto-sync with Framework Master
+                      {availableMasterSnapshots.length > 0
+                        ? ` · currently v${availableMasterSnapshots[0].versionNumber}`
+                        : ''}
+                      )
+                    </option>
+                    {availableMasterSnapshots.map((snap) => (
+                      <option key={snap.id} value={snap.id}>
+                        v{snap.versionNumber}
+                        {snap.effectiveFromYear ? ` · ${snap.effectiveFromYear}` : ''} —{' '}
+                        {snap.changeSummary} ({snap.displayTime})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    {snapshotIdInput === 'latest'
+                      ? 'Automatically stays in sync with updates and answer fields saved in Framework Master.'
+                      : 'Pinned to this specific Framework Master snapshot. Future edits in Framework Master will not alter this cycle.'}
+                  </p>
+                </div>
               </form>
             </div>
 

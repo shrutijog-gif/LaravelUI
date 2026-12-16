@@ -1,11 +1,18 @@
 import { getStoredInstitutionMode } from './institutionHierarchyData';
+import type {
+  NaacMetricAnswerConfig,
+  MetricFormField,
+  MetricFormFieldValue,
+} from './naacFrameworkData';
+import { getWordLimitForMetric } from './naacQualitativeData';
 
 export type QnmInputKind =
   | 'five_year_percentage'
   | 'five_year_count'
   | 'latest_year_percentage'
   | 'latest_year_ratio'
-  | 'option_checklist';
+  | 'option_checklist'
+  | 'single_value';
 
 export type QuantitativeApprovalStatus =
   | 'draft'
@@ -57,6 +64,8 @@ export interface NaacQuantitativeResponse {
   selectedOption?: 'A' | 'B' | 'C' | 'D' | 'E';
   /** Computed headline display value (e.g. "84.2%", "32", "18.4 : 1", "Option A · All 4") */
   computedDisplay: string;
+  /** Dynamic values keyed by MetricFormField.id (for Form Builder fields) */
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   /** Optional short explanatory note */
   remarks?: string;
   // Independent multi-stage approval state
@@ -93,11 +102,10 @@ export const getAcademicYearsForCycle = (yearFrom?: string, yearTo?: string): st
   const startYear = startMatch ? parseInt(startMatch[1], 10) : 2026;
   const endMatch = (yearTo || '').match(/(\d{4})/);
   const endYear = endMatch ? parseInt(endMatch[1], 10) : startYear + 4;
-  const count = Math.max(1, Math.min(5, endYear - startYear + 1));
+  const span = endYear - startYear + 1;
+  const total = span >= 1 && span <= 6 ? span : 5;
 
-  // Always provide 5 consecutive academic years for NAAC 5-year QnM tables
   const years: string[] = [];
-  const total = count === 5 ? 5 : 5;
   for (let i = 0; i < total; i++) {
     const y1 = startYear + i;
     const y2Short = String((y1 + 1) % 100).padStart(2, '0');
@@ -374,10 +382,60 @@ const EXPLICIT_QNM_SCHEMAS: Record<string, QnmMetricSchema> = {
   },
 };
 
+const KIND_LABELS: Record<QnmInputKind, string> = {
+  five_year_percentage: '5-Year Percentage',
+  five_year_count: '5-Year Count / Amount',
+  latest_year_percentage: 'Latest Year Percentage',
+  latest_year_ratio: 'Latest Year Ratio',
+  option_checklist: 'Option Checklist (A–E)',
+  single_value: 'Single Value (Number / Text)',
+};
+
 /**
- * Resolve the exact NAAC input schema for any QnM metric (explicit + smart fallback for custom metrics)
+ * Resolve the exact NAAC input schema for any QnM metric (Framework Master config > explicit NAAC preset > smart fallback)
  */
-export const getQnmSchemaForMetric = (metricCode: string, metricName: string): QnmMetricSchema => {
+export const getQnmSchemaForMetric = (
+  metricCode: string,
+  metricName: string,
+  customConfig?: NaacMetricAnswerConfig
+): QnmMetricSchema => {
+  if (customConfig?.kind) {
+    const kind = customConfig.kind;
+    const baseDefault = EXPLICIT_QNM_SCHEMAS[metricCode];
+    const items = (customConfig.checklistItems || []).map((s) => s.trim()).filter(Boolean);
+    return {
+      kind,
+      kindLabel: KIND_LABELS[kind],
+      numeratorLabel:
+        customConfig.numeratorLabel?.trim() ||
+        (kind === 'single_value'
+          ? 'Answer Value'
+          : kind === 'option_checklist'
+          ? 'Applicable Options'
+          : baseDefault?.numeratorLabel || 'Numerator Value'),
+      denominatorLabel:
+        kind === 'five_year_percentage' ||
+        kind === 'latest_year_percentage' ||
+        kind === 'latest_year_ratio'
+          ? customConfig.denominatorLabel?.trim() ||
+            baseDefault?.denominatorLabel ||
+            'Total / Denominator'
+          : undefined,
+      unit: customConfig.unit?.trim() || undefined,
+      checklistMode:
+        kind === 'option_checklist'
+          ? customConfig.checklistMode || 'checkboxes_auto_grade'
+          : undefined,
+      checklistItems:
+        kind === 'option_checklist' && (customConfig.checklistMode || 'checkboxes_auto_grade') === 'checkboxes_auto_grade'
+          ? items.length > 0
+            ? items
+            : baseDefault?.checklistItems || ['Item 1', 'Item 2', 'Item 3', 'Item 4']
+          : undefined,
+      optionLabels: kind === 'option_checklist' ? DEFAULT_NAAC_4_OPTIONS : undefined,
+    };
+  }
+
   if (EXPLICIT_QNM_SCHEMAS[metricCode]) {
     return EXPLICIT_QNM_SCHEMAS[metricCode];
   }
@@ -461,6 +519,18 @@ export const computeQnmSummary = (
   hasValue: boolean;
   perYearLabels: { year: string; valueText: string }[];
 } => {
+  if (schema.kind === 'single_value') {
+    const val = (yearEntries[0]?.numerator || '').trim();
+    if (!val) {
+      return { display: '—', hasValue: false, perYearLabels: [] };
+    }
+    return {
+      display: `${val}${schema.unit ? ` ${schema.unit}` : ''}`,
+      hasValue: true,
+      perYearLabels: [],
+    };
+  }
+
   if (schema.kind === 'option_checklist') {
     const opt =
       schema.checklistMode === 'checkboxes_auto_grade'
@@ -585,6 +655,208 @@ export const getQuantitativeResponsesForCycle = (cycleId: string): NaacQuantitat
 };
 
 /**
+ * Build the default Form Builder fields for any metric (uses Framework Master custom fields if configured,
+ * otherwise generates clean NAAC-accurate starter fields from the official preset).
+ */
+export const getFormFieldsForMetric = (
+  metricType: 'QnM' | 'QlM',
+  metricCode: string,
+  metricName: string,
+  answerConfig?: NaacMetricAnswerConfig
+): MetricFormField[] => {
+  if (Array.isArray(answerConfig?.fields)) {
+    return answerConfig.fields;
+  }
+
+  if (metricType === 'QlM') {
+    return [
+      {
+        id: 'fld-qlm-main',
+        type: 'rich_text',
+        label: 'Qualitative Response',
+        required: true,
+        wordLimit: answerConfig?.wordLimit ?? getWordLimitForMetric(metricCode),
+      },
+    ];
+  }
+
+  const schema = getQnmSchemaForMetric(metricCode, metricName, answerConfig);
+
+  if (schema.kind === 'five_year_percentage') {
+    return [
+      {
+        id: 'fld-year-pct',
+        type: 'year_table',
+        label: 'Year-wise Data',
+        required: true,
+        columns: [
+          { id: 'col-num', label: schema.numeratorLabel, valueType: 'number' },
+          {
+            id: 'col-den',
+            label: schema.denominatorLabel || 'Total',
+            valueType: 'number',
+          },
+        ],
+      },
+    ];
+  }
+
+  if (schema.kind === 'five_year_count') {
+    return [
+      {
+        id: 'fld-year-cnt',
+        type: 'year_table',
+        label: 'Year-wise Data',
+        required: true,
+        columns: [
+          {
+            id: 'col-val',
+            label: schema.numeratorLabel,
+            valueType: 'number',
+            unit: schema.unit,
+          },
+        ],
+      },
+    ];
+  }
+
+  if (schema.kind === 'latest_year_percentage' || schema.kind === 'latest_year_ratio') {
+    return [
+      {
+        id: 'fld-num',
+        type: 'number',
+        label: schema.numeratorLabel,
+        required: true,
+      },
+      {
+        id: 'fld-den',
+        type: 'number',
+        label: schema.denominatorLabel || 'Total',
+        required: true,
+      },
+    ];
+  }
+
+  if (schema.kind === 'option_checklist') {
+    if (schema.checklistMode === 'checkboxes_auto_grade' && schema.checklistItems?.length) {
+      return [
+        {
+          id: 'fld-multi',
+          type: 'multiple_choice',
+          label: schema.numeratorLabel || 'Select all applicable',
+          required: true,
+          options: [...schema.checklistItems],
+        },
+      ];
+    }
+    return [
+      {
+        id: 'fld-single',
+        type: 'single_choice',
+        label: schema.numeratorLabel || 'Select applicable option',
+        required: true,
+        options: (schema.optionLabels || DEFAULT_NAAC_4_OPTIONS).map(
+          (o) => `${o.code}. ${o.text}`
+        ),
+      },
+    ];
+  }
+
+  // single_value
+  return [
+    {
+      id: 'fld-val',
+      type: 'short_text',
+      label: schema.numeratorLabel || 'Answer Value',
+      required: true,
+      placeholder: schema.unit ? `Enter value (${schema.unit})` : 'Enter value...',
+    },
+  ];
+};
+
+/**
+ * Evaluate whether dynamic Form Builder values have any filled data and produce a concise headline summary
+ */
+export const summarizeCustomFieldValues = (
+  fields: MetricFormField[],
+  values: Record<string, MetricFormFieldValue>
+): { hasAnyInput: boolean; canSubmit: boolean; display: string } => {
+  let hasAnyInput = false;
+  let allRequiredFilled = true;
+  const snippets: string[] = [];
+
+  for (const field of fields) {
+    const val = values[field.id];
+    let filled = false;
+
+    if (field.type === 'multiple_choice') {
+      const arr = Array.isArray(val) ? val : [];
+      filled = arr.length > 0;
+      if (filled) {
+        snippets.push(`${arr.length} selected`);
+      }
+    } else if (field.type === 'year_table') {
+      const table = (val && typeof val === 'object' && !Array.isArray(val)
+        ? val
+        : {}) as Record<string, Record<string, string>>;
+      const cols = field.columns || [];
+      let nonEmptyCells = 0;
+      let firstColSum = 0;
+      let firstColNums = 0;
+      Object.values(table).forEach((row) => {
+        cols.forEach((c, idx) => {
+          const cell = (row?.[c.id] || '').trim();
+          if (cell) {
+            nonEmptyCells++;
+            if (idx === 0 && c.valueType === 'number') {
+              const parsed = parseFloat(cell);
+              if (!isNaN(parsed)) {
+                firstColSum += parsed;
+                firstColNums++;
+              }
+            }
+          }
+        });
+      });
+      filled = nonEmptyCells > 0;
+      if (filled && firstColNums > 0 && cols.length === 1) {
+        const sumStr = Number.isInteger(firstColSum)
+          ? `${firstColSum}`
+          : firstColSum.toFixed(2).replace(/\.00$/, '');
+        snippets.push(`${sumStr}${cols[0].unit ? ` ${cols[0].unit}` : ''} Total`);
+      } else if (filled) {
+        snippets.push(`${field.label} filled`);
+      }
+    } else if (field.type === 'rich_text') {
+      const html = typeof val === 'string' ? val : '';
+      const plain = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      filled = plain.length > 0;
+      if (filled) {
+        const wc = plain.split(/\s+/).filter(Boolean).length;
+        snippets.push(`${wc} words`);
+      }
+    } else {
+      const str = typeof val === 'string' ? val.trim() : '';
+      filled = str.length > 0;
+      if (filled) {
+        snippets.push(
+          field.type === 'number' && field.unit ? `${str} ${field.unit}` : str
+        );
+      }
+    }
+
+    if (filled) hasAnyInput = true;
+    if (field.required && !filled) allRequiredFilled = false;
+  }
+
+  return {
+    hasAnyInput,
+    canSubmit: hasAnyInput && allRequiredFilled,
+    display: snippets[0] || (hasAnyInput ? 'Answered' : '—'),
+  };
+};
+
+/**
  * Save a QnM Answer as Draft (does not enter Approval Flow until submitted)
  */
 export const saveQuantitativeDraft = (payload: {
@@ -597,6 +869,7 @@ export const saveQuantitativeDraft = (payload: {
   selectedChecklistItems: string[];
   selectedOption?: 'A' | 'B' | 'C' | 'D' | 'E';
   computedDisplay: string;
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   remarks?: string;
   editorName: string;
   editorRole: string;
@@ -618,6 +891,7 @@ export const saveQuantitativeDraft = (payload: {
     selectedChecklistItems: payload.selectedChecklistItems,
     selectedOption: payload.selectedOption,
     computedDisplay: payload.computedDisplay,
+    customFieldValues: payload.customFieldValues,
     remarks: payload.remarks?.trim() || undefined,
     status: 'draft',
     workflowId: prev?.workflowId,
@@ -658,6 +932,7 @@ export const submitQuantitativeAnswerForApproval = (payload: {
   selectedChecklistItems: string[];
   selectedOption?: 'A' | 'B' | 'C' | 'D' | 'E';
   computedDisplay: string;
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   remarks?: string;
   submittedBy: string;
   submittedRole: string;
@@ -692,6 +967,7 @@ export const submitQuantitativeAnswerForApproval = (payload: {
     selectedChecklistItems: payload.selectedChecklistItems,
     selectedOption: payload.selectedOption,
     computedDisplay: payload.computedDisplay,
+    customFieldValues: payload.customFieldValues,
     remarks: payload.remarks?.trim() || undefined,
     status: payload.autoApprove ? 'approved' : 'in_review',
     workflowId: payload.workflowId,

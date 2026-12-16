@@ -57,6 +57,8 @@ import {
   getFrameworkSnapshots,
   recordFrameworkSnapshot,
 } from '../../../data/naacFrameworkData';
+import { getFormFieldsForMetric } from '../../../data/naacQuantitativeData';
+import { AnswerFieldsBuilderSection, createNewFormField } from './AnswerFieldsDrawer';
 import {
   getStoredNaacCycles,
   getStoredNaacDocuments,
@@ -653,6 +655,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                   metricType: data.metricType,
                   weightage: Number(data.weightage) || 0,
                   description: data.description || '',
+                  answerConfig: data.answerConfig,
                   isLegacy: false,
                   closedAt: undefined,
                   closedBy: undefined,
@@ -1755,6 +1758,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                             weightage: 10,
                             name: '',
                             description: '',
+                            answerConfig: { fields: [] },
                             subMetrics: [],
                           },
                         });
@@ -1812,6 +1816,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                               weightage: 10,
                               name: '',
                               description: '',
+                              answerConfig: { fields: [] },
                               subMetrics: [],
                             },
                           });
@@ -1842,98 +1847,90 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                         {/* Metric Header Bar - Clickable to expand/collapse */}
                         <div
                           onClick={() => toggleMetricExpanded(metric.id)}
-                          className={`p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors ${
+                          className={`p-3.5 space-y-2 cursor-pointer select-none transition-colors ${
                             metric.isLegacy
                               ? 'bg-slate-100/70 hover:bg-slate-100'
                               : 'bg-slate-50/50 hover:bg-slate-100/60'
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                            <span className="p-0.5 text-gray-400 hover:text-gray-600 shrink-0">
-                              <ChevronRight
-                                className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${
-                                  isExpanded ? 'rotate-90 text-blue-600' : ''
-                                }`}
-                              />
-                            </span>
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                              <span className="p-0.5 text-gray-400 hover:text-gray-600 shrink-0">
+                                <ChevronRight
+                                  className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${
+                                    isExpanded ? 'rotate-90 text-blue-600' : ''
+                                  }`}
+                                />
+                              </span>
 
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold border shrink-0 ${
-                                metric.isLegacy
-                                  ? 'bg-slate-200 text-slate-600 border-slate-300 line-through'
-                                  : 'bg-blue-50 text-blue-800 border-blue-200'
-                              }`}
-                            >
-                              Metric {metric.code}
-                            </span>
-
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase shrink-0 ${
-                                metric.metricType === 'QnM'
-                                  ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                                  : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                              }`}
-                            >
-                              {metric.metricType === 'QnM' ? 'QnM' : 'QlM'}
-                            </span>
-
-                            <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-slate-100 text-slate-800 border border-slate-200 shrink-0">
-                              {metric.weightage} Pts
-                            </span>
-
-                            {cycleMetricStats && (
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border shrink-0 ${
-                                  cycleMetricStats.total > 0
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-white text-slate-500 border-slate-200'
+                                className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold border shrink-0 ${
+                                  metric.isLegacy
+                                    ? 'bg-slate-200 text-slate-600 border-slate-300 line-through'
+                                    : 'bg-blue-50 text-blue-800 border-blue-200'
                                 }`}
                               >
-                                <FileText className="w-3 h-3" />
-                                {cycleMetricStats.total} doc{cycleMetricStats.total !== 1 ? 's' : ''}
-                                {cycleMetricStats.verified > 0
-                                  ? ` (${cycleMetricStats.verified} verified)`
-                                  : ''}
+                                Metric {metric.code}
                               </span>
-                            )}
 
-                            {metric.isLegacy && (
                               <span
-                                title={`Closed on ${metric.closedAt || ''}${
-                                  metric.supersededByCode
-                                    ? ` — replaced by Metric ${metric.supersededByCode} for new uploads`
-                                    : ''
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase shrink-0 ${
+                                  metric.metricType === 'QnM'
+                                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                                 }`}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0"
                               >
-                                <Lock className="w-2.5 h-2.5" />
-                                Legacy · Closed {metric.closedAt || ''}
-                                {metric.supersededByCode ? ` → ${metric.supersededByCode}` : ''}
+                                {metric.metricType === 'QnM' ? 'QnM' : 'QlM'}
                               </span>
-                            )}
 
-                            {!metric.isLegacy && metric.auditNote && (
-                              <span
-                                title={metric.auditNote}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0"
-                              >
-                                <History className="w-2.5 h-2.5" />
-                                Updated
+                              <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-slate-100 text-slate-800 border border-slate-200 shrink-0">
+                                {metric.weightage} Pts
                               </span>
-                            )}
 
-                            {/* One-line preview of question when collapsed */}
-                            <span
-                              className={`text-xs font-semibold truncate ml-1 flex-1 min-w-[140px] ${
-                                metric.isLegacy ? 'text-slate-500 line-through' : 'text-gray-800'
-                              }`}
-                            >
-                              {metric.name || <span className="italic text-gray-400 font-normal">No question text configured</span>}
-                            </span>
-                          </div>
+                              {cycleMetricStats && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border shrink-0 ${
+                                    cycleMetricStats.total > 0
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-white text-slate-500 border-slate-200'
+                                  }`}
+                                >
+                                  <FileText className="w-3 h-3" />
+                                  {cycleMetricStats.total} doc{cycleMetricStats.total !== 1 ? 's' : ''}
+                                  {cycleMetricStats.verified > 0
+                                    ? ` (${cycleMetricStats.verified} verified)`
+                                    : ''}
+                                </span>
+                              )}
 
-                          {/* Metric Actions (Clean in View Mode; Edit Controls shown only in Edit Mode) */}
-                          <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                              {metric.isLegacy && (
+                                <span
+                                  title={`Closed on ${metric.closedAt || ''}${
+                                    metric.supersededByCode
+                                      ? ` — replaced by Metric ${metric.supersededByCode} for new uploads`
+                                      : ''
+                                  }`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Legacy · Closed {metric.closedAt || ''}
+                                  {metric.supersededByCode ? ` → ${metric.supersededByCode}` : ''}
+                                </span>
+                              )}
+
+                              {!metric.isLegacy && metric.auditNote && (
+                                <span
+                                  title={metric.auditNote}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0"
+                                >
+                                  <History className="w-2.5 h-2.5" />
+                                  Updated
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Metric Actions */}
+                            <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {metric.isLegacy ? (
                               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-200/80 text-slate-600 text-[10.5px] font-bold">
                                 <Lock className="w-3 h-3" />
@@ -1983,7 +1980,21 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                                 />
                               </>
                             ) : null}
+                            </div>
                           </div>
+
+                          {/* Complete Question Text (always fully visible, no truncation) */}
+                          <p
+                            className={`pl-7 text-xs sm:text-[13px] font-semibold leading-relaxed break-words ${
+                              metric.isLegacy ? 'text-slate-500 line-through' : 'text-gray-800'
+                            }`}
+                          >
+                            {metric.name || (
+                              <span className="italic text-gray-400 font-normal">
+                                No question text configured yet. Click edit to set official NAAC description.
+                              </span>
+                            )}
+                          </p>
                         </div>
 
                         {/* Legacy Closed Notice Strip (kept only on retired legacy metrics) */}
@@ -1998,23 +2009,10 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                           </div>
                         )}
 
-                        {/* Expanded Section: Full Question Statement & Sub-Metrics */}
-                        {isExpanded && (
-                          <div className="p-4 pt-3.5 border-t border-gray-100 space-y-3 bg-white animate-in fade-in duration-150">
-                            {/* Metric Name / Question Text */}
-                            <div>
-                              <h4 className="text-xs sm:text-sm font-bold text-gray-900 leading-relaxed break-words">
-                                {metric.name || (
-                                  <span className="italic text-gray-400 font-normal">
-                                    No question text configured yet. Click edit to set official NAAC description.
-                                  </span>
-                                )}
-                              </h4>
-                            </div>
-
-                            {/* Sub-Metrics Section - Only displayed if sub-metrics exist */}
-                            {metric.subMetrics && metric.subMetrics.length > 0 && (
-                              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                        {/* Expanded Section: Sub-Metrics */}
+                        {isExpanded && metric.subMetrics && metric.subMetrics.length > 0 && (
+                          <div className="p-4 pt-3 border-t border-gray-100 bg-white animate-in fade-in duration-150">
+                            <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
                                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                                     Sub-Metrics ({metric.subMetrics.length})
@@ -2067,8 +2065,7 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
                                   ))}
                                 </div>
                               </div>
-                            )}
-                          </div>
+                            </div>
                         )}
                       </div>
                     );
@@ -2271,230 +2268,359 @@ export const NaacFrameworkMaster: React.FC<NaacFrameworkMasterProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: EDIT / ADD METRIC (With Before/After Audit Guardrail in Cycle Mode) */}
+      {/* DRAWER 3: UNIFIED ADD / EDIT METRIC (QUESTION + ANSWER FIELDS BUILDER)    */}
       {/* ========================================================================= */}
       {editingMetric && (() => {
         const hasCycleDocs = isCycleMode && !editingMetric.isNew && (editingMetric.docCount || 0) > 0;
         const origCode = editingMetric.originalCode || editingMetric.data.code;
+        const currentFields = getFormFieldsForMetric(
+          editingMetric.data.metricType,
+          editingMetric.data.code || '',
+          editingMetric.data.name || '',
+          editingMetric.data.answerConfig
+        );
+
+        const setMetricFields = (nextFields: typeof currentFields) => {
+          setEditingMetric((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  data: {
+                    ...prev.data,
+                    answerConfig: {
+                      ...(prev.data.answerConfig || {}),
+                      fields: nextFields,
+                    },
+                  },
+                }
+              : null
+          );
+        };
+
+        const showFieldsPane = !isBinaryRegime && currentFields.length > 0;
+
+        const handleAddInitialAnswerField = () => {
+          const starter = createNewFormField(
+            editingMetric.data.metricType === 'QlM' ? 'rich_text' : 'year_table'
+          );
+          setMetricFields([starter]);
+        };
+
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 text-left border border-slate-200 max-h-[90vh] overflow-y-auto">
-              <h3 className="text-base font-black text-gray-900 mb-1">
-                {editingMetric.isNew
-                  ? `Add Metric${isCycleMode && activeCycle ? ` to ${activeCycle.cycleNumber}` : ''}`
-                  : `Edit Metric ${origCode}${isCycleMode && activeCycle ? ` (${activeCycle.cycleNumber})` : ''}`}
-              </h3>
-              <p className="text-xs text-slate-500 mb-4">
-                Level 3 Compliance Metric (QnM Quantitative vs QlM Qualitative).
-              </p>
-
-              {/* Cycle Snapshot Audit Guardrail */}
-              {isCycleMode && !editingMetric.isNew && (
-                <div className="mb-4 space-y-2.5">
-                  {hasCycleDocs ? (
-                    <>
-                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                        <div className="text-xs text-amber-950 space-y-0.5">
-                          <p className="font-bold">
-                            {editingMetric.docCount} document{editingMetric.docCount !== 1 ? 's' : ''} already filed under Metric {origCode}
-                            {(editingMetric.verifiedCount || 0) > 0
-                              ? ` (${editingMetric.verifiedCount} verified & published)`
-                              : ''}
-                          </p>
-                          <p className="text-amber-800/90">
-                            Choose how pre-edit documents (uploaded before {todayStr}) should be handled:
-                          </p>
-                        </div>
-                      </div>
-
-                      <label
-                        className={`block p-3 rounded-xl border-2 cursor-pointer transition-all ${
-                          metricEditStrategy === 'close_and_create'
-                            ? 'border-blue-600 bg-blue-50/40'
-                            : 'border-gray-200 hover:border-gray-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <input
-                            type="radio"
-                            name="masterMetricStrategy"
-                            checked={metricEditStrategy === 'close_and_create'}
-                            onChange={() => {
-                              setMetricEditStrategy('close_and_create');
-                              setMetricEditError(null);
-                              setEditingMetric({
-                                ...editingMetric,
-                                data: { ...editingMetric.data, code: suggestRevisionCode(origCode) },
-                              });
-                            }}
-                            className="mt-0.5 accent-blue-600"
-                          />
-                          <div className="space-y-0.5 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <GitBranch className="w-3.5 h-3.5 text-blue-600" />
-                              <span className="text-xs font-bold text-gray-900">
-                                Close Legacy &amp; Create New (Effective Today)
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">
-                                Audit-Safe Split
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-gray-600 leading-relaxed">
-                              Locks <strong>{origCode}</strong> as{' '}
-                              <span className="font-semibold text-rose-700">Legacy · Closed (till {todayStr})</span> so all {editingMetric.docCount} pre-edit document(s) stay untouched under the old label. Creates a new active metric right beside it for uploads going forward.
-                            </p>
-                          </div>
-                        </div>
-                      </label>
-
-                      <label
-                        className={`block p-3 rounded-xl border-2 cursor-pointer transition-all ${
-                          metricEditStrategy === 'update_in_place'
-                            ? 'border-blue-600 bg-blue-50/40'
-                            : 'border-gray-200 hover:border-gray-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <input
-                            type="radio"
-                            name="masterMetricStrategy"
-                            checked={metricEditStrategy === 'update_in_place'}
-                            onChange={() => {
-                              setMetricEditStrategy('update_in_place');
-                              setMetricEditError(null);
-                              setEditingMetric({
-                                ...editingMetric,
-                                data: { ...editingMetric.data, code: origCode },
-                              });
-                            }}
-                            className="mt-0.5 accent-blue-600"
-                          />
-                          <div className="space-y-0.5 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <History className="w-3.5 h-3.5 text-slate-600" />
-                              <span className="text-xs font-bold text-gray-900">
-                                Update in Place (Rename / Clarify)
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-gray-600 leading-relaxed">
-                              Updates <strong>{origCode}</strong> in this cycle, keeps all {editingMetric.docCount} existing document(s) linked, and logs an audit note recording the previous title &amp; edit date.
-                            </p>
-                          </div>
-                        </div>
-                      </label>
-                    </>
-                  ) : (
-                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>
-                        <strong>0 documents</strong> filed under Metric {origCode} in {activeCycle?.cycleNumber} — safe to edit directly.
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      {hasCycleDocs && metricEditStrategy === 'close_and_create'
-                        ? 'New Active Metric Code'
-                        : 'Metric Code'}
-                    </label>
-                    <input
-                      type="text"
-                      disabled={hasCycleDocs && metricEditStrategy === 'update_in_place'}
-                      value={editingMetric.data.code}
-                      onChange={(e) => {
-                        setMetricEditError(null);
-                        setEditingMetric({
-                          ...editingMetric,
-                          data: { ...editingMetric.data, code: e.target.value },
-                        });
-                      }}
-                      placeholder="e.g. 1.1.1"
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden font-mono disabled:bg-slate-100 disabled:text-slate-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Metric Nature</label>
-                    <select
-                      value={editingMetric.data.metricType}
-                      onChange={(e) =>
-                        setEditingMetric({
-                          ...editingMetric,
-                          data: { ...editingMetric.data, metricType: e.target.value as 'QnM' | 'QlM' },
-                        })
-                      }
-                      className="w-full text-xs font-bold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden cursor-pointer"
-                    >
-                      <option value="QnM">QnM (Quantitative • Numbers)</option>
-                      <option value="QlM">QlM (Qualitative • Narrative)</option>
-                    </select>
-                  </div>
-                </div>
-
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[2px] animate-in fade-in"
+            onClick={() => {
+              setEditingMetric(null);
+              setMetricEditError(null);
+            }}
+          >
+            <div
+              className={`relative w-full ${
+                showFieldsPane ? 'max-w-5xl' : 'max-w-xl'
+              } bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden animate-in slide-in-from-right duration-200 transition-[max-width] text-left`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Drawer Header */}
+              <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-start justify-between gap-4 shrink-0">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {hasCycleDocs && metricEditStrategy === 'close_and_create'
-                      ? 'New Active Metric Official Question Text'
-                      : 'Metric Official Question Text'}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={editingMetric.data.name}
-                    onChange={(e) => {
-                      setMetricEditError(null);
-                      setEditingMetric({
-                        ...editingMetric,
-                        data: { ...editingMetric.data, name: e.target.value },
-                      });
-                    }}
-                    placeholder="Official question text as given in the NAAC manual..."
-                    className="w-full text-xs font-medium px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden resize-none"
-                  />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingMetric.isNew
+                      ? `Add Metric${isCycleMode && activeCycle ? ` to ${activeCycle.cycleNumber}` : ''}`
+                      : `Edit Metric ${origCode}${isCycleMode && activeCycle ? ` (${activeCycle.cycleNumber})` : ''}`}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {showFieldsPane
+                      ? 'Configure the metric question on the left and answer fields on the right.'
+                      : 'Configure the metric question, or add answer fields if respondents need to fill a form.'}
+                  </p>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Weightage (Points)</label>
-                  <input
-                    type="number"
-                    value={editingMetric.data.weightage}
-                    onChange={(e) =>
-                      setEditingMetric({
-                        ...editingMetric,
-                        data: { ...editingMetric.data, weightage: Number(e.target.value) || 0 },
-                      })
-                    }
-                    className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden"
-                  />
-                </div>
-
-                {metricEditError && (
-                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                    {metricEditError}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 mt-5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => {
                     setEditingMetric(null);
                     setMetricEditError(null);
                   }}
-                  className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                  title="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Drawer Body: Expands to 2-Column Layout once Answer Fields are added */}
+              <div
+                className={`flex-1 min-h-0 overflow-y-auto lg:overflow-hidden ${
+                  showFieldsPane ? 'grid grid-cols-1 lg:grid-cols-12' : 'flex flex-col'
+                }`}
+              >
+                {/* LEFT PANE: QUESTION DETAILS */}
+                <div
+                  className={`${
+                    showFieldsPane
+                      ? 'lg:col-span-5 lg:border-r border-slate-200 lg:overflow-y-auto'
+                      : 'flex-1 overflow-y-auto'
+                  } px-6 py-5 space-y-4 bg-white`}
+                >
+                  {/* Cycle Snapshot Audit Guardrail */}
+                  {isCycleMode && !editingMetric.isNew && (
+                    <div className="space-y-2.5">
+                      {hasCycleDocs ? (
+                        <>
+                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5">
+                            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <div className="text-xs text-amber-950 space-y-0.5">
+                              <p className="font-bold">
+                                {editingMetric.docCount} document{editingMetric.docCount !== 1 ? 's' : ''} already filed under Metric {origCode}
+                                {(editingMetric.verifiedCount || 0) > 0
+                                  ? ` (${editingMetric.verifiedCount} verified & published)`
+                                  : ''}
+                              </p>
+                              <p className="text-amber-800/90">
+                                Choose how pre-edit documents (uploaded before {todayStr}) should be handled:
+                              </p>
+                            </div>
+                          </div>
+
+                          <label
+                            className={`block p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                              metricEditStrategy === 'close_and_create'
+                                ? 'border-blue-600 bg-blue-50/40'
+                                : 'border-gray-200 hover:border-gray-300 bg-white'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <input
+                                type="radio"
+                                name="masterMetricStrategy"
+                                checked={metricEditStrategy === 'close_and_create'}
+                                onChange={() => {
+                                  setMetricEditStrategy('close_and_create');
+                                  setMetricEditError(null);
+                                  setEditingMetric({
+                                    ...editingMetric,
+                                    data: { ...editingMetric.data, code: suggestRevisionCode(origCode) },
+                                  });
+                                }}
+                                className="mt-0.5 accent-blue-600"
+                              />
+                              <div className="space-y-0.5 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <GitBranch className="w-3.5 h-3.5 text-blue-600" />
+                                  <span className="text-xs font-bold text-gray-900">
+                                    Close Legacy &amp; Create New (Effective Today)
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">
+                                    Audit-Safe Split
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-600 leading-relaxed">
+                                  Locks <strong>{origCode}</strong> as{' '}
+                                  <span className="font-semibold text-rose-700">Legacy · Closed (till {todayStr})</span> so all {editingMetric.docCount} pre-edit document(s) stay untouched under the old label. Creates a new active metric right beside it for uploads going forward.
+                                </p>
+                              </div>
+                            </div>
+                          </label>
+
+                          <label
+                            className={`block p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                              metricEditStrategy === 'update_in_place'
+                                ? 'border-blue-600 bg-blue-50/40'
+                                : 'border-gray-200 hover:border-gray-300 bg-white'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <input
+                                type="radio"
+                                name="masterMetricStrategy"
+                                checked={metricEditStrategy === 'update_in_place'}
+                                onChange={() => {
+                                  setMetricEditStrategy('update_in_place');
+                                  setMetricEditError(null);
+                                  setEditingMetric({
+                                    ...editingMetric,
+                                    data: { ...editingMetric.data, code: origCode },
+                                  });
+                                }}
+                                className="mt-0.5 accent-blue-600"
+                              />
+                              <div className="space-y-0.5 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <History className="w-3.5 h-3.5 text-slate-600" />
+                                  <span className="text-xs font-bold text-gray-900">
+                                    Update in Place (Rename / Clarify)
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-600 leading-relaxed">
+                                  Updates <strong>{origCode}</strong> in this cycle, keeps all {editingMetric.docCount} existing document(s) linked, and logs an audit note recording the previous title &amp; edit date.
+                                </p>
+                              </div>
+                            </div>
+                          </label>
+                        </>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>
+                            <strong>0 documents</strong> filed under Metric {origCode} in {activeCycle?.cycleNumber} — safe to edit directly.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Question Details Fields */}
+                  <div className="space-y-3.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Question Details
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          {hasCycleDocs && metricEditStrategy === 'close_and_create'
+                            ? 'New Code'
+                            : 'Metric Code'}
+                        </label>
+                        <input
+                          type="text"
+                          disabled={hasCycleDocs && metricEditStrategy === 'update_in_place'}
+                          value={editingMetric.data.code}
+                          onChange={(e) => {
+                            setMetricEditError(null);
+                            setEditingMetric({
+                              ...editingMetric,
+                              data: { ...editingMetric.data, code: e.target.value },
+                            });
+                          }}
+                          placeholder="e.g. 1.1.1"
+                          className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-mono disabled:bg-slate-100 disabled:text-slate-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Weightage (Points)
+                        </label>
+                        <input
+                          type="number"
+                          value={editingMetric.data.weightage}
+                          onChange={(e) =>
+                            setEditingMetric({
+                              ...editingMetric,
+                              data: { ...editingMetric.data, weightage: Number(e.target.value) || 0 },
+                            })
+                          }
+                          placeholder="Pts"
+                          className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Metric Nature
+                      </label>
+                      <select
+                        value={editingMetric.data.metricType}
+                        onChange={(e) => {
+                          const nextType = e.target.value as 'QnM' | 'QlM';
+                          const hasCustomFields = Boolean(editingMetric.data.answerConfig?.fields);
+                          setEditingMetric({
+                            ...editingMetric,
+                            data: {
+                              ...editingMetric.data,
+                              metricType: nextType,
+                              answerConfig: hasCustomFields
+                                ? editingMetric.data.answerConfig
+                                : undefined,
+                            },
+                          });
+                        }}
+                        className="w-full text-xs font-bold px-3 py-2 border border-slate-300 rounded-xl bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none cursor-pointer"
+                      >
+                        <option value="QnM">QnM (Quantitative • Numbers)</option>
+                        <option value="QlM">QlM (Qualitative • Narrative)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        {hasCycleDocs && metricEditStrategy === 'close_and_create'
+                          ? 'New Active Metric Official Question Text'
+                          : 'Official Question Text'}
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={editingMetric.data.name}
+                        onChange={(e) => {
+                          setMetricEditError(null);
+                          setEditingMetric({
+                            ...editingMetric,
+                            data: { ...editingMetric.data, name: e.target.value },
+                          });
+                        }}
+                        placeholder="Official question text as given in the NAAC manual..."
+                        className="w-full text-xs font-medium px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-y leading-relaxed"
+                      />
+                    </div>
+                    {/* Add Answer Fields trigger (shown in Left Pane when metric currently has 0 fields) */}
+                    {!isBinaryRegime && !showFieldsPane && (
+                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Answer Fields
+                          </span>
+                          <span className="text-[11px] text-slate-400">0 fields (Document-only)</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddInitialAnswerField}
+                          className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 text-xs font-bold text-slate-700 hover:text-blue-700 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Add Answer Fields</span>
+                        </button>
+                        <p className="text-[11px] text-slate-400">
+                          Leave empty if this metric only requires supporting documents.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {metricEditError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                      {metricEditError}
+                    </div>
+                  )}
+                </div>
+
+                {/* RIGHT PANE: ANSWER FIELDS FORM BUILDER (Expands automatically when fields exist) */}
+                {showFieldsPane && (
+                  <div className="lg:col-span-7 px-6 py-5 bg-slate-50/50 border-t lg:border-t-0 border-slate-200 lg:overflow-y-auto">
+                    <AnswerFieldsBuilderSection
+                      fields={currentFields}
+                      onChange={setMetricFields}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Drawer Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingMetric(null);
+                    setMetricEditError(null);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveMetric}
-                  className="px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition-colors cursor-pointer"
                 >
                   {hasCycleDocs && metricEditStrategy === 'close_and_create'
                     ? `Close ${origCode} & Create ${editingMetric.data.code.trim() || 'New'}`

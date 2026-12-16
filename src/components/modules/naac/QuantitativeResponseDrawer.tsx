@@ -15,11 +15,14 @@ import {
   getQnmSchemaForMetric,
   computeOptionFromChecklistCount,
   computeQnmSummary,
+  summarizeCustomFieldValues,
   saveQuantitativeDraft,
   submitQuantitativeAnswerForApproval,
   advanceQuantitativeAnswerStep,
   rejectQuantitativeAnswerStep,
 } from '../../../data/naacQuantitativeData';
+import type { MetricFormFieldValue } from '../../../data/naacFrameworkData';
+import { DynamicFormFieldsRenderer } from './DynamicFormFieldsRenderer';
 import {
   ApprovalWorkflowConfig,
   getStageApproversDisplay,
@@ -61,7 +64,7 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
   );
 
   const schema = useMemo(
-    () => (metric ? getQnmSchemaForMetric(metric.code, metric.name) : null),
+    () => (metric ? getQnmSchemaForMetric(metric.code, metric.name, metric.answerConfig) : null),
     [metric]
   );
 
@@ -70,9 +73,15 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
   const [selectedOption, setSelectedOption] = useState<'A' | 'B' | 'C' | 'D' | 'E' | undefined>(
     undefined
   );
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, MetricFormFieldValue>>({});
   const [remarks, setRemarks] = useState('');
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+
+  const customFields = useMemo(
+    () => (metric?.answerConfig?.fields && metric.answerConfig.fields.length > 0 ? metric.answerConfig.fields : null),
+    [metric]
+  );
 
   // Sync form state whenever opened for a metric
   useEffect(() => {
@@ -84,6 +93,8 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
       existingResponse.yearEntries?.length > 0
     ) {
       setYearEntries(existingResponse.yearEntries.map((e) => ({ ...e })));
+    } else if (schema.kind === 'single_value') {
+      setYearEntries([{ year: 'value', numerator: '', denominator: '' }]);
     } else if (schema.kind === 'latest_year_percentage' || schema.kind === 'latest_year_ratio') {
       const latestYear = cycleYears[cycleYears.length - 1] || yearFrom || '2026-27';
       setYearEntries([{ year: latestYear, numerator: '', denominator: '' }]);
@@ -93,11 +104,17 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
 
     setSelectedChecklist(existingResponse?.selectedChecklistItems || []);
     setSelectedOption(existingResponse?.selectedOption);
+    setCustomFieldValues(existingResponse?.customFieldValues || {});
     setRemarks(existingResponse?.remarks || '');
     setShowRejectBox(false);
     setRejectReason('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, metric?.code, existingResponse?.id, existingResponse?.status, existingResponse?.version]);
+
+  const customSummary = useMemo(() => {
+    if (!customFields) return null;
+    return summarizeCustomFieldValues(customFields, customFieldValues);
+  }, [customFields, customFieldValues]);
 
   const computed = useMemo(() => {
     if (!schema) return { display: '—', hasValue: false, perYearLabels: [] };
@@ -116,10 +133,13 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
   const isDraft = Boolean(existingResponse) && status === 'draft';
   const isReadOnly = isLegacyMetric || isApproved || status === 'in_review';
 
-  const hasAnyInput =
-    computed.hasValue ||
-    Boolean(remarks.trim()) ||
-    yearEntries.some((row) => row.numerator.trim() !== '' || row.denominator.trim() !== '');
+  const hasAnyInput = customSummary
+    ? customSummary.hasAnyInput || Boolean(remarks.trim())
+    : computed.hasValue ||
+      Boolean(remarks.trim()) ||
+      yearEntries.some((row) => row.numerator.trim() !== '' || row.denominator.trim() !== '');
+  const canSubmitAnswer = customSummary ? customSummary.canSubmit : computed.hasValue;
+  const effectiveDisplay = customSummary ? customSummary.display : computed.display;
 
   const currentStepIndex = existingResponse?.currentStepIndex ?? 0;
   const activeStage = stages[currentStepIndex] || stages[0];
@@ -147,8 +167,8 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
       : activeStageApprovers.summary || currentUserName;
 
   const updateYearField = (idx: number, field: 'numerator' | 'denominator', value: string) => {
-    // Allow empty, digits, and single decimal point
-    if (value !== '' && !/^\d*\.?\d*$/.test(value)) return;
+    // Numeric inputs allow digits & decimal; single_value allows numbers or short text
+    if (schema?.kind !== 'single_value' && value !== '' && !/^\d*\.?\d*$/.test(value)) return;
     setYearEntries((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
     );
@@ -181,7 +201,8 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
       yearEntries,
       selectedChecklistItems: selectedChecklist,
       selectedOption: effectiveOption,
-      computedDisplay: computed.display,
+      computedDisplay: effectiveDisplay,
+      customFieldValues: customFields ? customFieldValues : undefined,
       remarks,
       editorName: currentUserName,
       editorRole: currentUserRole,
@@ -192,7 +213,7 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
   };
 
   const handleSaveAndSubmit = () => {
-    if (!computed.hasValue) return;
+    if (!canSubmitAnswer) return;
     const effectiveOption =
       schema.kind === 'option_checklist'
         ? schema.checklistMode === 'checkboxes_auto_grade'
@@ -209,7 +230,8 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
       yearEntries,
       selectedChecklistItems: selectedChecklist,
       selectedOption: effectiveOption,
-      computedDisplay: computed.display,
+      computedDisplay: effectiveDisplay,
+      customFieldValues: customFields ? customFieldValues : undefined,
       remarks,
       submittedBy: currentUserName,
       submittedRole: currentUserRole,
@@ -218,12 +240,12 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
     });
 
     if (!hasActiveApprovalFlow) {
-      onUpdated(`Submitted Metric ${metric.code} QnM Answer (${computed.display})`);
+      onUpdated(`Submitted Metric ${metric.code} QnM Answer (${effectiveDisplay})`);
     } else {
       const firstStage = stages[0];
       const firstApprover = getStageApproversDisplay(firstStage);
       onUpdated(
-        `Submitted Metric ${metric.code} QnM Answer (${computed.display}) → Pending Step 1 (${
+        `Submitted Metric ${metric.code} QnM Answer (${effectiveDisplay}) → Pending Step 1 (${
           firstStage?.roleLabel || 'Reviewer'
         }: ${firstApprover.summary})`
       );
@@ -294,7 +316,7 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
                 Metric {metric.code}
               </span>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
-                QnM · {schema.kindLabel}
+                {customFields ? 'QnM' : `QnM · ${schema.kindLabel}`}
               </span>
               {typeof metric.weightage === 'number' && metric.weightage > 0 && (
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
@@ -460,6 +482,19 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
             </div>
           )}
 
+          {/* ─── DYNAMIC FORM BUILDER FIELDS (when customized in Framework Master) ─── */}
+          {customFields ? (
+            <DynamicFormFieldsRenderer
+              fields={customFields}
+              values={customFieldValues}
+              onChange={(fieldId, val) =>
+                setCustomFieldValues((prev) => ({ ...prev, [fieldId]: val }))
+              }
+              cycleYears={cycleYears}
+              isReadOnly={isReadOnly}
+            />
+          ) : (
+            <>
           {/* ─── INPUT TYPE 1: 5-YEAR PERCENTAGE TABLE ─── */}
           {schema.kind === 'five_year_percentage' && (
             <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
@@ -674,6 +709,26 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
             </div>
           )}
 
+          {/* ─── INPUT TYPE 5: SINGLE VALUE (NUMBER OR SHORT TEXT) ─── */}
+          {schema.kind === 'single_value' && yearEntries[0] && (
+            <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
+              <label className="block text-xs font-bold text-slate-700">
+                {schema.numeratorLabel}
+                {schema.unit ? ` (${schema.unit})` : ''}
+              </label>
+              <input
+                type="text"
+                disabled={isReadOnly}
+                value={yearEntries[0].numerator}
+                onChange={(e) => updateYearField(0, 'numerator', e.target.value)}
+                placeholder="Enter value..."
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
+              />
+            </div>
+          )}
+            </>
+          )}
+
           {/* Optional Short Note */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -699,7 +754,7 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
               onClick={onClose}
               className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
             >
-              Cancel
+              {isReadOnly ? 'Close' : 'Cancel'}
             </button>
             {!isReadOnly && (
               <>
@@ -713,7 +768,7 @@ export const QuantitativeResponseDrawer: React.FC<QuantitativeResponseDrawerProp
                 </button>
                 <button
                   type="button"
-                  disabled={!computed.hasValue}
+                  disabled={!canSubmitAnswer}
                   onClick={handleSaveAndSubmit}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                 >

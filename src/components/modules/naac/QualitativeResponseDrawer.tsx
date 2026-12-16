@@ -24,6 +24,15 @@ import {
   Save,
 } from 'lucide-react';
 import { NaacEvidenceDocument } from '../../../data/naacDmsData';
+import type {
+  NaacMetricAnswerConfig,
+  MetricFormFieldValue,
+} from '../../../data/naacFrameworkData';
+import {
+  getAcademicYearsForCycle,
+  summarizeCustomFieldValues,
+} from '../../../data/naacQuantitativeData';
+import { DynamicFormFieldsRenderer } from './DynamicFormFieldsRenderer';
 import {
   NaacQualitativeResponse,
   extractPlainTextAndWordCount,
@@ -48,6 +57,7 @@ export interface QualitativeMetricTarget {
   keyIndicatorCode: string;
   weightage?: number;
   description?: string;
+  answerConfig?: NaacMetricAnswerConfig;
   isLegacy?: boolean;
 }
 
@@ -56,6 +66,7 @@ interface QualitativeResponseDrawerProps {
   onClose: () => void;
   cycleId: string;
   yearFrom: string;
+  yearTo?: string;
   metric: QualitativeMetricTarget | null;
   existingResponse?: NaacQualitativeResponse;
   metricDocuments?: NaacEvidenceDocument[];
@@ -96,6 +107,8 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
   isOpen,
   onClose,
   cycleId,
+  yearFrom,
+  yearTo,
   metric,
   existingResponse,
   workflow,
@@ -106,17 +119,61 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
   const currentUserRole = authUser?.role || 'Coordinator';
 
   const [answerHtml, setAnswerHtml] = useState<string>('');
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, MetricFormFieldValue>>({});
   const [isManualEditUnlocked, setIsManualEditUnlocked] = useState(false);
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
+  const configuredFields = useMemo(
+    () => (metric?.answerConfig?.fields && metric.answerConfig.fields.length > 0 ? metric.answerConfig.fields : null),
+    [metric]
+  );
+  const primaryRichTextField = useMemo(
+    () => configuredFields?.find((f) => f.type === 'rich_text') || null,
+    [configuredFields]
+  );
+  const extraFields = useMemo(
+    () =>
+      configuredFields
+        ? configuredFields.filter((f) => f.id !== primaryRichTextField?.id)
+        : [],
+    [configuredFields, primaryRichTextField]
+  );
+  const cycleYears = useMemo(
+    () => getAcademicYearsForCycle(yearFrom, yearTo || ''),
+    [yearFrom, yearTo]
+  );
+
   const status = existingResponse?.status || 'draft';
-  const hasSavedAnswer = Boolean(existingResponse && existingResponse.wordCount > 0);
+  const hasRichTextEditor = !configuredFields || Boolean(primaryRichTextField);
+  const existingExtraHasInput = Boolean(
+    existingResponse &&
+      extraFields.length > 0 &&
+      summarizeCustomFieldValues(extraFields, existingResponse.customFieldValues || {}).hasAnyInput
+  );
+  const hasSavedAnswer = Boolean(
+    existingResponse &&
+      ((hasRichTextEditor && existingResponse.wordCount > 0) || existingExtraHasInput)
+  );
   const isLegacyMetric = Boolean(metric?.isLegacy);
   const isReadOnlyByStatus = isLegacyMetric || status === 'approved' || status === 'in_review';
 
-  const wordLimit = metric ? getWordLimitForMetric(metric.code) : 500;
+  const wordLimit = metric
+    ? primaryRichTextField?.wordLimit ||
+      metric.answerConfig?.wordLimit ||
+      getWordLimitForMetric(metric.code)
+    : 500;
   const { wordCount } = useMemo(() => extractPlainTextAndWordCount(answerHtml), [answerHtml]);
+  const extraSummary = useMemo(
+    () => (extraFields.length > 0 ? summarizeCustomFieldValues(extraFields, customFieldValues) : null),
+    [extraFields, customFieldValues]
+  );
+  const hasAnyAnswerInput =
+    (hasRichTextEditor && wordCount > 0) || Boolean(extraSummary?.hasAnyInput);
+  const canSubmitQlm =
+    hasAnyAnswerInput &&
+    (!primaryRichTextField?.required || wordCount > 0) &&
+    (!extraSummary || extraSummary.canSubmit || extraFields.every((f) => !f.required));
   const isOverWordLimit = wordCount > wordLimit;
   const isNearWordLimit = !isOverWordLimit && wordCount >= Math.round(wordLimit * 0.9);
 
@@ -142,6 +199,7 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
     if (!isOpen || !metric) return;
     const initialHtml = existingResponse?.answerHtml || '';
     setAnswerHtml(initialHtml);
+    setCustomFieldValues(existingResponse?.customFieldValues || {});
     setIsManualEditUnlocked(false);
     setShowRejectBox(false);
     setRejectReason('');
@@ -169,7 +227,7 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
   const isApproved = status === 'approved';
   const isRejected = status === 'changes_requested';
   const isSubmittedForReview = status === 'in_review' && hasActiveApprovalFlow;
-  const isDraft = Boolean(existingResponse) && status === 'draft';
+  const isDraft = hasSavedAnswer && status === 'draft';
 
   const assignedIds =
     activeStage?.userIds && activeStage.userIds.length > 0
@@ -199,6 +257,8 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
       criterionCode: metric.criterionCode,
       keyIndicatorCode: metric.keyIndicatorCode,
       answerHtml,
+      wordLimitOverride: wordLimit,
+      customFieldValues: extraFields.length > 0 ? customFieldValues : undefined,
       additionalWebLinks: existingResponse?.additionalWebLinks || [],
       bundledDocumentIds: [],
       editorName: currentUserName,
@@ -210,13 +270,15 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
   };
 
   const handleSubmitAnswerForApproval = () => {
-    if (wordCount === 0) return;
+    if (!canSubmitQlm) return;
     submitQualitativePackageForApproval({
       cycleId,
       metricCode: metric.code,
       criterionCode: metric.criterionCode,
       keyIndicatorCode: metric.keyIndicatorCode,
       answerHtml,
+      wordLimitOverride: wordLimit,
+      customFieldValues: extraFields.length > 0 ? customFieldValues : undefined,
       additionalWebLinks: existingResponse?.additionalWebLinks || [],
       submittedBy: currentUserName,
       submittedRole: currentUserRole,
@@ -467,8 +529,16 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
           )}
 
           {/* Distraction-Free Rich Text Editor */}
+          {hasRichTextEditor && (
+          <div className="flex-1 flex flex-col gap-1.5 min-h-[260px]">
+            {primaryRichTextField?.label && (
+              <label className="block text-xs font-bold text-slate-700">
+                {primaryRichTextField.label}
+                {primaryRichTextField.required && <span className="text-rose-500 ml-0.5">*</span>}
+              </label>
+            )}
           <div
-            className={`flex-1 flex flex-col min-h-[340px] rounded-xl border overflow-hidden transition-colors ${
+            className={`flex-1 flex flex-col min-h-[240px] rounded-xl border overflow-hidden transition-colors ${
               isReadOnlyByStatus
                 ? 'border-slate-200 bg-slate-50/70'
                 : 'border-slate-300 bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100'
@@ -551,12 +621,14 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               </div>
             )}
 
-            <div className="flex-1 p-5 overflow-y-auto prose prose-sm max-w-none text-slate-800 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[280px] [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-slate-400 [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none [&_.ProseMirror_p.is-editor-empty:first-child::before]:h-0 [&_.ProseMirror_h3]:text-sm [&_.ProseMirror_h3]:font-bold [&_.ProseMirror_h3]:text-slate-900 [&_.ProseMirror_h3]:mt-3 [&_.ProseMirror_h3]:mb-1 [&_.ProseMirror_p]:text-[13.5px] [&_.ProseMirror_p]:leading-relaxed [&_.ProseMirror_p]:my-1.5 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5">
+            <div className="flex-1 p-5 overflow-y-auto prose prose-sm max-w-none text-slate-800 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[220px] [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-slate-400 [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none [&_.ProseMirror_p.is-editor-empty:first-child::before]:h-0 [&_.ProseMirror_h3]:text-sm [&_.ProseMirror_h3]:font-bold [&_.ProseMirror_h3]:text-slate-900 [&_.ProseMirror_h3]:mt-3 [&_.ProseMirror_h3]:mb-1 [&_.ProseMirror_p]:text-[13.5px] [&_.ProseMirror_p]:leading-relaxed [&_.ProseMirror_p]:my-1.5 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5">
               <EditorContent editor={editor} />
             </div>
           </div>
+          </div>
+          )}
 
-          {isOverWordLimit && (
+          {hasRichTextEditor && isOverWordLimit && (
             <p className="text-[11px] font-semibold text-rose-700 flex items-center gap-1 shrink-0">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -564,14 +636,31 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               </span>
             </p>
           )}
+
+          {/* Additional Custom Form Builder Fields (if configured in Framework Master) */}
+          {extraFields.length > 0 && (
+            <div className="pt-2">
+              <DynamicFormFieldsRenderer
+                fields={extraFields}
+                values={customFieldValues}
+                onChange={(fieldId, val) =>
+                  setCustomFieldValues((prev) => ({ ...prev, [fieldId]: val }))
+                }
+                cycleYears={cycleYears}
+                isReadOnly={isReadOnlyByStatus}
+              />
+            </div>
+          )}
         </div>
 
         {/* ─── MINIMAL FOOTER ─── */}
         <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
-            <span className="font-semibold text-slate-700">
-              {wordCount} / {wordLimit} words
-            </span>
+            {hasRichTextEditor && (
+              <span className="font-semibold text-slate-700">
+                {wordCount} / {wordLimit} words
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -580,14 +669,14 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
               onClick={onClose}
               className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
             >
-              Cancel
+              {isReadOnlyByStatus ? 'Close' : 'Cancel'}
             </button>
 
             {!isReadOnlyByStatus && (
               <>
                 <button
                   type="button"
-                  disabled={wordCount === 0}
+                  disabled={!hasAnyAnswerInput}
                   onClick={handleSaveDraft}
                   className="px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
                 >
@@ -595,7 +684,7 @@ export const QualitativeResponseDrawer: React.FC<QualitativeResponseDrawerProps>
                 </button>
                 <button
                   type="button"
-                  disabled={wordCount === 0}
+                  disabled={!canSubmitQlm}
                   onClick={handleSubmitAnswerForApproval}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#1d4ed8] hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                 >

@@ -1,4 +1,5 @@
 import { getStoredInstitutionMode } from './institutionHierarchyData';
+import type { MetricFormFieldValue } from './naacFrameworkData';
 
 export type QualitativeApprovalStatus =
   | 'draft'
@@ -32,6 +33,8 @@ export interface NaacQualitativeResponse {
   answerPlainText: string;
   wordCount: number;
   wordLimit: number;
+  /** Additional Form Builder field values configured in Framework Master */
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   additionalWebLinks: QualitativeWebLink[];
   bundledDocumentIds: string[];
   status: QualitativeApprovalStatus;
@@ -185,6 +188,8 @@ export const saveQualitativeDraft = (payload: {
   criterionCode: string;
   keyIndicatorCode: string;
   answerHtml: string;
+  wordLimitOverride?: number;
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   additionalWebLinks: QualitativeWebLink[];
   bundledDocumentIds: string[];
   editorName: string;
@@ -195,7 +200,7 @@ export const saveQualitativeDraft = (payload: {
   const existingIdx = all.findIndex((r) => r.id === id);
   const now = new Date().toISOString();
   const { plainText, wordCount } = extractPlainTextAndWordCount(payload.answerHtml);
-  const wordLimit = getWordLimitForMetric(payload.metricCode);
+  const wordLimit = payload.wordLimitOverride || getWordLimitForMetric(payload.metricCode);
 
   const cleanLinks = (payload.additionalWebLinks || []).filter(
     (l) => l.url.trim().length > 0 || l.label.trim().length > 0
@@ -211,6 +216,7 @@ export const saveQualitativeDraft = (payload: {
       answerPlainText: plainText,
       wordCount,
       wordLimit,
+      customFieldValues: payload.customFieldValues,
       additionalWebLinks: cleanLinks,
       bundledDocumentIds: Array.from(new Set(payload.bundledDocumentIds)),
       lastEditedBy: payload.editorName,
@@ -231,6 +237,7 @@ export const saveQualitativeDraft = (payload: {
     answerPlainText: plainText,
     wordCount,
     wordLimit,
+    customFieldValues: payload.customFieldValues,
     additionalWebLinks: cleanLinks,
     bundledDocumentIds: Array.from(new Set(payload.bundledDocumentIds)),
     status: 'draft',
@@ -258,6 +265,8 @@ export const submitQualitativePackageForApproval = (payload: {
   criterionCode: string;
   keyIndicatorCode: string;
   answerHtml: string;
+  wordLimitOverride?: number;
+  customFieldValues?: Record<string, MetricFormFieldValue>;
   additionalWebLinks: QualitativeWebLink[];
   bundledDocumentIds?: string[];
   submittedBy: string;
@@ -271,7 +280,7 @@ export const submitQualitativePackageForApproval = (payload: {
   const existingIdx = all.findIndex((r) => r.id === id);
   const now = new Date().toISOString();
   const { plainText, wordCount } = extractPlainTextAndWordCount(payload.answerHtml);
-  const wordLimit = getWordLimitForMetric(payload.metricCode);
+  const wordLimit = payload.wordLimitOverride || getWordLimitForMetric(payload.metricCode);
   const cleanLinks = (payload.additionalWebLinks || []).filter(
     (l) => l.url.trim().length > 0 || l.label.trim().length > 0
   );
@@ -303,6 +312,7 @@ export const submitQualitativePackageForApproval = (payload: {
     answerPlainText: plainText,
     wordCount,
     wordLimit,
+    customFieldValues: payload.customFieldValues,
     additionalWebLinks: cleanLinks,
     bundledDocumentIds: [],
     status: payload.autoApprove ? 'approved' : 'in_review',

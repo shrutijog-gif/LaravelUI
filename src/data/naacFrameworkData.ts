@@ -22,6 +22,68 @@ export interface NaacSubMetricMaster {
   previousName?: string;
 }
 
+export type NaacAnswerFormatKind =
+  | 'five_year_percentage'
+  | 'five_year_count'
+  | 'latest_year_percentage'
+  | 'latest_year_ratio'
+  | 'option_checklist'
+  | 'single_value';
+
+export type MetricFormFieldType =
+  | 'rich_text'
+  | 'number'
+  | 'short_text'
+  | 'single_choice'
+  | 'multiple_choice'
+  | 'year_table'
+  | 'date';
+
+export interface YearTableColumnDef {
+  id: string;
+  label: string;
+  valueType: 'number' | 'text';
+  unit?: string;
+}
+
+export interface MetricFormField {
+  id: string;
+  type: MetricFormFieldType;
+  label: string;
+  required?: boolean;
+  /** For rich_text */
+  wordLimit?: number;
+  /** For short_text */
+  placeholder?: string;
+  /** For number */
+  unit?: string;
+  /** For single_choice / multiple_choice */
+  options?: string[];
+  /** For year_table */
+  years?: string[];
+  yearCount?: number;
+  columns?: YearTableColumnDef[];
+}
+
+export type MetricFormFieldValue =
+  | string
+  | string[]
+  | Record<string, Record<string, string>>;
+
+export interface NaacMetricAnswerConfig {
+  /** Ordered list of form builder fields configured in Framework Master */
+  fields?: MetricFormField[];
+  /** Legacy/fallback QlM word limit */
+  wordLimit?: number;
+  /** Legacy/fallback QnM preset kind */
+  kind?: NaacAnswerFormatKind;
+  numeratorLabel?: string;
+  denominatorLabel?: string;
+  unit?: string;
+  checklistMode?: 'checkboxes_auto_grade' | 'direct_option';
+  checklistItems?: string[];
+}
+
 export interface NaacMetricMaster {
   id: string;
   code: string;               // e.g. "1.1.1"
@@ -31,6 +93,7 @@ export interface NaacMetricMaster {
   description?: string;
   benchmark?: string;
   dataTemplateUrl?: string;
+  answerConfig?: NaacMetricAnswerConfig;
   subMetrics: NaacSubMetricMaster[];
   /** Per-cycle & Master audit/versioning fields */
   isLegacy?: boolean;
@@ -3181,6 +3244,7 @@ export interface ActiveNaacFrameworkLists {
     metricType: 'QnM' | 'QlM';
     weightage: number;
     description: string;
+    answerConfig?: NaacMetricAnswerConfig;
     isLegacy?: boolean;
     closedAt?: string;
     closedBy?: string;
@@ -3319,10 +3383,65 @@ export function saveCycleFrameworkSnapshot(
   }
 }
 
+function getCyclePinnedSnapshotStorageKey(
+  institutionMode: string | undefined,
+  cycleId: string
+): string {
+  return `naac_cycle_pinned_snapshot_v1_${institutionMode || 'default'}_${cycleId}`;
+}
+
+export function getCyclePinnedSnapshotId(
+  cycleId: string,
+  institutionMode: string | undefined
+): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = localStorage.getItem(getCyclePinnedSnapshotStorageKey(institutionMode, cycleId));
+    return val && val !== 'latest' ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pin a cycle to a specific Framework Master snapshot, or pass null / 'latest'
+ * to keep the cycle auto-synced with the latest Framework Master (Option A default).
+ */
+export function setCyclePinnedSnapshot(
+  cycleId: string,
+  institutionMode: string | undefined,
+  snapshotId: string | null,
+  snapshotProfile?: NaacFrameworkProfile
+): void {
+  if (typeof window === 'undefined') return;
+  const pinKey = getCyclePinnedSnapshotStorageKey(institutionMode, cycleId);
+  try {
+    if (!snapshotId || snapshotId === 'latest') {
+      localStorage.removeItem(pinKey);
+    } else {
+      localStorage.setItem(pinKey, snapshotId);
+      if (snapshotProfile) {
+        const frozen: NaacFrameworkProfile = JSON.parse(JSON.stringify(snapshotProfile));
+        localStorage.setItem(
+          getCycleSnapshotStorageKey(institutionMode, cycleId),
+          JSON.stringify(frozen)
+        );
+      }
+    }
+    window.dispatchEvent(
+      new CustomEvent('naac-cycle-framework-updated', {
+        detail: { cycleId, institutionMode, snapshotId: snapshotId || 'latest' },
+      })
+    );
+  } catch (err) {
+    console.error(`[NAAC Framework] Failed to update pinned snapshot for ${cycleId}:`, err);
+  }
+}
+
 /**
  * Derive flattened Criteria, Key Indicators, and Metrics lists directly from either:
- * - The cycle's own frozen snapshot (when `cycleId` is provided), OR
- * - The Master Template for the active institutional track & regime (when `cycleId` is omitted).
+ * - A pinned Master Snapshot (when `cycleId` is pinned to a specific Framework Master snapshot), OR
+ * - The live Master Template (when `cycleId` uses 'Latest (Auto-sync)' or is omitted).
  */
 export function getActiveNaacFrameworkLists(
   institutionMode?: 'affiliated_college' | 'autonomous_college' | 'multi_college_university' | 'educational_institute' | string,
@@ -3330,9 +3449,24 @@ export function getActiveNaacFrameworkLists(
   cycleId?: string
 ): ActiveNaacFrameworkLists {
   const track = institutionModeToTrack(institutionMode);
-  const profile = cycleId
-    ? getCycleFrameworkSnapshot(cycleId, institutionMode, regime)
-    : getTrackRegimeFramework(track, regime);
+  const masterProfile = getTrackRegimeFramework(track, regime);
+
+  let profile: NaacFrameworkProfile = masterProfile;
+  let isPinned = false;
+
+  if (cycleId) {
+    const pinnedSnapshotId = getCyclePinnedSnapshotId(cycleId, institutionMode);
+    if (pinnedSnapshotId) {
+      isPinned = true;
+      const masterSnapshots = getFrameworkSnapshots(getMasterSnapshotHistoryKey(track, regime));
+      const matchedSnapshot = masterSnapshots.find((s) => s.id === pinnedSnapshotId);
+      if (matchedSnapshot?.profile) {
+        profile = matchedSnapshot.profile;
+      } else {
+        profile = getCycleFrameworkSnapshot(cycleId, institutionMode, regime);
+      }
+    }
+  }
 
   const criteria = profile.criteria.map((c) => ({
     id: c.id,
@@ -3365,6 +3499,7 @@ export function getActiveNaacFrameworkLists(
           metricType: m.metricType,
           weightage: m.weightage,
           description: m.description || '',
+          answerConfig: m.answerConfig,
           isLegacy: m.isLegacy,
           closedAt: m.closedAt,
           closedBy: m.closedBy,
@@ -3380,7 +3515,7 @@ export function getActiveNaacFrameworkLists(
   return {
     manualName: profile.name,
     editionYear: profile.editionYear,
-    isCycleCustomized: Boolean(profile.customizedAt),
+    isCycleCustomized: isPinned || Boolean(profile.customizedAt),
     criteria,
     keyIndicators,
     metrics,

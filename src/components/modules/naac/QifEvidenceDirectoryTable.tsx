@@ -72,6 +72,7 @@ import {
   getQuantitativeResponsesForCycle,
   getQnmSchemaForMetric,
   computeQnmSummary,
+  summarizeCustomFieldValues,
   submitQuantitativeAnswerForApproval,
   advanceQuantitativeAnswerStep,
   rejectQuantitativeAnswerStep,
@@ -81,6 +82,7 @@ import {
   QualitativeMetricTarget,
 } from './QualitativeResponseDrawer';
 import { QuantitativeResponseDrawer } from './QuantitativeResponseDrawer';
+import { DynamicFieldsSummaryView } from './DynamicFormFieldsRenderer';
 
 interface QifEvidenceDirectoryTableProps {
   cycleId: string;
@@ -1481,27 +1483,72 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                     return null;
                                   }
 
+                                  const configuredFields =
+                                    Array.isArray(metric.answerConfig?.fields) &&
+                                    metric.answerConfig.fields.length > 0
+                                      ? metric.answerConfig.fields
+                                      : null;
+                                  const metricHasRichTextField =
+                                    !configuredFields ||
+                                    configuredFields.some((f) => f.type === 'rich_text');
+                                  const qlmNonRichFields = configuredFields
+                                    ? configuredFields.filter((f) => f.type !== 'rich_text')
+                                    : [];
+
+                                  const hasConfiguredAnswerFields =
+                                    !Array.isArray(metric.answerConfig?.fields) ||
+                                    metric.answerConfig.fields.length > 0;
                                   const isQlmMetric =
-                                    isQualitativeCaptureEnabled && metric.metricType === 'QlM';
+                                    isQualitativeCaptureEnabled &&
+                                    hasConfiguredAnswerFields &&
+                                    metric.metricType === 'QlM';
                                   const isQnmMetric =
-                                    isQualitativeCaptureEnabled && metric.metricType === 'QnM';
+                                    isQualitativeCaptureEnabled &&
+                                    hasConfiguredAnswerFields &&
+                                    metric.metricType === 'QnM';
                                   const qlmResponse = isQlmMetric
                                     ? qualitativeByMetric.get(metric.code)
                                     : undefined;
                                   const qnmResponse = isQnmMetric
                                     ? quantitativeByMetric.get(metric.code)
                                     : undefined;
-                                  const hasQlmAnswer = Boolean(qlmResponse && qlmResponse.wordCount > 0);
+                                  const qlmCustomSummary =
+                                    qlmResponse && qlmNonRichFields.length > 0
+                                      ? summarizeCustomFieldValues(
+                                          qlmNonRichFields,
+                                          qlmResponse.customFieldValues || {}
+                                        )
+                                      : null;
+                                  const hasQlmRichAnswer = Boolean(
+                                    qlmResponse &&
+                                      metricHasRichTextField &&
+                                      qlmResponse.wordCount > 0
+                                  );
+                                  const hasQlmAnswer = Boolean(
+                                    hasQlmRichAnswer || qlmCustomSummary?.hasAnyInput
+                                  );
+                                  const qnmCustomSummary =
+                                    qnmResponse && configuredFields
+                                      ? summarizeCustomFieldValues(
+                                          configuredFields,
+                                          qnmResponse.customFieldValues || {}
+                                        )
+                                      : null;
                                   const hasQnmAnswer = Boolean(
                                     qnmResponse &&
-                                      ((qnmResponse.computedDisplay &&
-                                        qnmResponse.computedDisplay !== '—') ||
-                                        Boolean(qnmResponse.remarks?.trim()) ||
-                                        qnmResponse.yearEntries?.some(
-                                          (y) => y.numerator.trim() !== '' || y.denominator.trim() !== ''
-                                        ) ||
-                                        (qnmResponse.selectedChecklistItems?.length || 0) > 0 ||
-                                        Boolean(qnmResponse.selectedOption))
+                                      (configuredFields
+                                        ? Boolean(qnmCustomSummary?.hasAnyInput) ||
+                                          Boolean(qnmResponse.remarks?.trim())
+                                        : (qnmResponse.computedDisplay &&
+                                            qnmResponse.computedDisplay !== '—') ||
+                                          Boolean(qnmResponse.remarks?.trim()) ||
+                                          qnmResponse.yearEntries?.some(
+                                            (y) =>
+                                              y.numerator.trim() !== '' ||
+                                              y.denominator.trim() !== ''
+                                          ) ||
+                                          (qnmResponse.selectedChecklistItems?.length || 0) > 0 ||
+                                          Boolean(qnmResponse.selectedOption))
                                   );
                                   const hasAnyAnswer = hasQlmAnswer || hasQnmAnswer;
 
@@ -1535,6 +1582,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                     keyIndicatorCode: kiCode,
                                     weightage: metric.weightage,
                                     description: metric.description,
+                                    answerConfig: metric.answerConfig,
                                     isLegacy: metric.isLegacy,
                                   };
 
@@ -1752,71 +1800,57 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                           {!metric.isLegacy && metricDocs.length === 0 && !hasAnyAnswer && (
                                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold shrink-0 shadow-2xs">
                                               <AlertCircle className="w-3 h-3 text-amber-700" />
-                                              <span>{isQualitativeCaptureEnabled ? 'No Answer or Evidence' : 'No Evidence Attached'}</span>
+                                              <span>
+                                                {isQualitativeCaptureEnabled && hasConfiguredAnswerFields
+                                                  ? 'No Answer or Evidence'
+                                                  : 'No Evidence Attached'}
+                                              </span>
                                             </span>
                                           )}
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                          {/* Write Answer button (always visible on RAF 7 Criteria; disabled once submitted/approved) */}
-                                          {isQlmMetric && !metric.isLegacy && (() => {
-                                            const isWriteLocked = Boolean(
-                                              hasQlmAnswer &&
-                                                (qlmResponse?.status === 'in_review' ||
-                                                  qlmResponse?.status === 'approved')
-                                            );
-                                            return (
-                                              <button
-                                                type="button"
-                                                disabled={isWriteLocked}
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  if (isWriteLocked) return;
-                                                  openQlmDrawer();
-                                                }}
-                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-700 disabled:hover:border-slate-300 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
-                                                title={
-                                                  qlmResponse?.status === 'approved'
-                                                    ? 'Answer approved'
-                                                    : qlmResponse?.status === 'in_review'
-                                                    ? 'Answer submitted for approval'
-                                                    : `${hasQlmAnswer ? 'Edit' : 'Write'} QlM Answer for Metric ${metric.code}`
-                                                }
-                                              >
-                                                <PenLine className="w-3 h-3 text-slate-500" />
-                                                <span>Write Answer</span>
-                                              </button>
-                                            );
-                                          })()}
-                                          {isQnmMetric && !metric.isLegacy && (() => {
-                                            const isWriteLocked = Boolean(
-                                              hasQnmAnswer &&
-                                                (qnmResponse?.status === 'in_review' ||
-                                                  qnmResponse?.status === 'approved')
-                                            );
-                                            return (
-                                              <button
-                                                type="button"
-                                                disabled={isWriteLocked}
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  if (isWriteLocked) return;
-                                                  openQnmDrawer();
-                                                }}
-                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-700 disabled:hover:border-slate-300 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
-                                                title={
-                                                  qnmResponse?.status === 'approved'
-                                                    ? 'Answer approved'
-                                                    : qnmResponse?.status === 'in_review'
-                                                    ? 'Answer submitted for approval'
-                                                    : `${hasQnmAnswer ? 'Edit' : 'Write'} QnM Answer for Metric ${metric.code}`
-                                                }
-                                              >
-                                                <PenLine className="w-3 h-3 text-slate-500" />
-                                                <span>Write Answer</span>
-                                              </button>
-                                            );
-                                          })()}
+                                          {/* Answer button (always visible & clickable on RAF 7 Criteria; drawer opens read-only when submitted/approved) */}
+                                          {isQlmMetric && !metric.isLegacy && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openQlmDrawer();
+                                              }}
+                                              className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                              title={
+                                                qlmResponse?.status === 'approved'
+                                                  ? 'View approved answer'
+                                                  : qlmResponse?.status === 'in_review'
+                                                  ? 'View submitted answer'
+                                                  : `${hasQlmAnswer ? 'Edit' : 'Write'} Answer for Metric ${metric.code}`
+                                              }
+                                            >
+                                              <PenLine className="w-3 h-3 text-slate-500" />
+                                              <span>Answer</span>
+                                            </button>
+                                          )}
+                                          {isQnmMetric && !metric.isLegacy && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openQnmDrawer();
+                                              }}
+                                              className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-400 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                              title={
+                                                qnmResponse?.status === 'approved'
+                                                  ? 'View approved answer'
+                                                  : qnmResponse?.status === 'in_review'
+                                                  ? 'View submitted answer'
+                                                  : `${hasQnmAnswer ? 'Edit' : 'Write'} Answer for Metric ${metric.code}`
+                                              }
+                                            >
+                                              <PenLine className="w-3 h-3 text-slate-500" />
+                                              <span>Answer</span>
+                                            </button>
+                                          )}
 
                                           {/* Direct Upload Document button (hidden for Closed Legacy metrics) */}
                                           {metric.isLegacy ? (
@@ -1938,21 +1972,22 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                   : qlmStageApprovers.summary || 'Approver';
 
                                               return (
-                                                <div
-                                                  onClick={openQlmDrawer}
-                                                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden shadow-2xs cursor-pointer transition-colors"
-                                                >
+                                                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
                                                   {/* Card Header */}
                                                   <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="flex items-center gap-2 min-w-0">
                                                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
                                                         Answer
                                                       </span>
-                                                      <span className="text-slate-300">·</span>
-                                                      <span className="text-[10.5px] text-slate-500 font-medium shrink-0">
-                                                        {qlmResponse.wordCount} / {qlmResponse.wordLimit}{' '}
-                                                        words
-                                                      </span>
+                                                      {hasQlmRichAnswer && (
+                                                        <>
+                                                          <span className="text-slate-300">·</span>
+                                                          <span className="text-[10.5px] text-slate-500 font-medium shrink-0">
+                                                            {qlmResponse.wordCount} /{' '}
+                                                            {qlmResponse.wordLimit} words
+                                                          </span>
+                                                        </>
+                                                      )}
                                                     </div>
 
                                                     <div className="flex items-center gap-3 shrink-0">
@@ -1973,6 +2008,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                                     metric.criterionCode || crit.code,
                                                                   keyIndicatorCode: kiCode,
                                                                   answerHtml: qlmResponse.answerHtml,
+                                                                  wordLimitOverride: qlmResponse.wordLimit,
+                                                                  customFieldValues: qlmResponse.customFieldValues,
                                                                   additionalWebLinks:
                                                                     qlmResponse.additionalWebLinks || [],
                                                                   submittedBy:
@@ -2117,13 +2154,31 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     </div>
                                                   </div>
 
-                                                  {/* Complete Formatted QlM Answer */}
-                                                  <div
-                                                    className="px-4 py-3 text-xs text-slate-700 leading-relaxed whitespace-normal break-words [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-2 [&_h3]:mb-1 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
-                                                    dangerouslySetInnerHTML={{
-                                                      __html: qlmResponse.answerHtml,
-                                                    }}
-                                                  />
+                                                  {/* Complete Formatted QlM Answer (only when metric includes a Rich Text field) */}
+                                                  {hasQlmRichAnswer && (
+                                                    <div
+                                                      className="px-4 py-3 text-xs text-slate-700 leading-relaxed whitespace-normal break-words [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-2 [&_h3]:mb-1 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                                                      dangerouslySetInnerHTML={{
+                                                        __html: qlmResponse.answerHtml,
+                                                      }}
+                                                    />
+                                                  )}
+                                                  {qlmResponse.customFieldValues &&
+                                                    qlmNonRichFields.length > 0 &&
+                                                    qlmCustomSummary?.hasAnyInput && (
+                                                      <div
+                                                        className={
+                                                          hasQlmRichAnswer
+                                                            ? 'px-4 pb-3 pt-2 border-t border-slate-100'
+                                                            : 'px-4 py-3'
+                                                        }
+                                                      >
+                                                        <DynamicFieldsSummaryView
+                                                          fields={qlmNonRichFields}
+                                                          values={qlmResponse.customFieldValues}
+                                                        />
+                                                      </div>
+                                                    )}
                                                 </div>
                                               );
                                             }
@@ -2166,7 +2221,8 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                               const schema = getQnmSchemaForMetric(
                                                 metric.code,
-                                                metric.name
+                                                metric.name,
+                                                metric.answerConfig
                                               );
                                               const summary = computeQnmSummary(
                                                 schema,
@@ -2176,25 +2232,26 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               );
 
                                               return (
-                                                <div
-                                                  onClick={openQnmDrawer}
-                                                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden shadow-2xs cursor-pointer transition-colors"
-                                                >
+                                                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
                                                   {/* Card Header */}
                                                   <div className="px-3.5 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="flex items-center gap-2 min-w-0">
                                                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
                                                         Answer
                                                       </span>
-                                                      {qnmResponse.computedDisplay &&
-                                                        qnmResponse.computedDisplay !== '—' && (
+                                                      {(() => {
+                                                        const badgeText = configuredFields
+                                                          ? qnmCustomSummary?.display
+                                                          : qnmResponse.computedDisplay;
+                                                        return badgeText && badgeText !== '—' ? (
                                                           <>
                                                             <span className="text-slate-300">·</span>
                                                             <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-extrabold">
-                                                              {qnmResponse.computedDisplay}
+                                                              {badgeText}
                                                             </span>
                                                           </>
-                                                        )}
+                                                        ) : null;
+                                                      })()}
                                                     </div>
 
                                                     <div className="flex items-center gap-3 shrink-0">
@@ -2203,7 +2260,14 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold">
                                                             Draft
                                                           </span>
-                                                          {!metric.isLegacy && summary.hasValue && (
+                                                          {!metric.isLegacy &&
+                                                            (summary.hasValue ||
+                                                              Boolean(
+                                                                qnmResponse.customFieldValues &&
+                                                                  Object.keys(
+                                                                    qnmResponse.customFieldValues
+                                                                  ).length > 0
+                                                              )) && (
                                                             <button
                                                               type="button"
                                                               onClick={(e) => {
@@ -2222,7 +2286,12 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                                     [],
                                                                   selectedOption:
                                                                     qnmResponse.selectedOption,
-                                                                  computedDisplay: summary.display,
+                                                                  computedDisplay:
+                                                                    qnmResponse.customFieldValues
+                                                                      ? qnmResponse.computedDisplay
+                                                                      : summary.display,
+                                                                  customFieldValues:
+                                                                    qnmResponse.customFieldValues,
                                                                   remarks: qnmResponse.remarks,
                                                                   submittedBy:
                                                                     loggedIn?.name || 'IQAC Coordinator',
@@ -2368,41 +2437,52 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                                   {/* Compact QnM Data Breakdown */}
                                                   <div className="px-4 py-2.5 space-y-2 text-xs">
-                                                    {summary.perYearLabels.length > 0 && (
-                                                      <div className="flex flex-wrap items-center gap-2">
-                                                        {summary.perYearLabels.map((yr) => (
-                                                          <div
-                                                            key={yr.year}
-                                                            className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] flex items-center gap-1.5"
-                                                          >
-                                                            <span className="font-mono text-slate-500 font-semibold">
-                                                              {yr.year}:
-                                                            </span>
-                                                            <span className="font-bold text-slate-900">
-                                                              {yr.valueText}
-                                                            </span>
-                                                          </div>
-                                                        ))}
-                                                      </div>
-                                                    )}
-
-                                                    {qnmResponse.inputKind === 'option_checklist' &&
-                                                      qnmResponse.selectedChecklistItems?.length >
-                                                        0 && (
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                          {qnmResponse.selectedChecklistItems.map(
-                                                            (item) => (
-                                                              <span
-                                                                key={item}
-                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-medium"
+                                                    {configuredFields ? (
+                                                      qnmResponse.customFieldValues && (
+                                                        <DynamicFieldsSummaryView
+                                                          fields={configuredFields}
+                                                          values={qnmResponse.customFieldValues}
+                                                        />
+                                                      )
+                                                    ) : (
+                                                      <>
+                                                        {summary.perYearLabels.length > 0 && (
+                                                          <div className="flex flex-wrap items-center gap-2">
+                                                            {summary.perYearLabels.map((yr) => (
+                                                              <div
+                                                                key={yr.year}
+                                                                className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] flex items-center gap-1.5"
                                                               >
-                                                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
-                                                                <span>{item}</span>
-                                                              </span>
-                                                            )
+                                                                <span className="font-mono text-slate-500 font-semibold">
+                                                                  {yr.year}:
+                                                                </span>
+                                                                <span className="font-bold text-slate-900">
+                                                                  {yr.valueText}
+                                                                </span>
+                                                              </div>
+                                                            ))}
+                                                          </div>
+                                                        )}
+
+                                                        {qnmResponse.inputKind === 'option_checklist' &&
+                                                          qnmResponse.selectedChecklistItems?.length >
+                                                            0 && (
+                                                            <div className="flex flex-wrap gap-1.5">
+                                                              {qnmResponse.selectedChecklistItems.map(
+                                                                (item) => (
+                                                                  <span
+                                                                    key={item}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-medium"
+                                                                  >
+                                                                    <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                                                    <span>{item}</span>
+                                                                  </span>
+                                                                )
+                                                              )}
+                                                            </div>
                                                           )}
-                                                        </div>
-                                                      )}
+                                                      </>
+                                                    )}
 
                                                     {qnmResponse.remarks && (
                                                       <p className="text-[11px] text-slate-500">
@@ -4111,6 +4191,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             onClose={() => setActiveQualitativeMetric(null)}
             cycleId={cycleId}
             yearFrom={yearFrom}
+            yearTo={yearTo}
             metric={activeQualitativeMetric}
             existingResponse={
               activeQualitativeMetric

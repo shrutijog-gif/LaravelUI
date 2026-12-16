@@ -2269,6 +2269,10 @@ export interface NaacSsrCycle {
   createdAt: string;
   collegeTrack?: 'affiliated' | 'autonomous' | 'medical' | 'university';
   regime?: 'raf_7' | 'binary_10';
+  /** 'latest' (or omitted) = auto-sync with Framework Master; otherwise pinned Master snapshot id */
+  frameworkSnapshotId?: string;
+  /** Short badge label for a pinned snapshot (e.g. 'v5') */
+  frameworkSnapshotLabel?: string;
 }
 
 const NAAC_CYCLES_STORAGE_KEY = 'cms_naac_ssr_cycles_v2';
