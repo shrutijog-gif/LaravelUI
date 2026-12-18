@@ -1670,30 +1670,70 @@ export const getStoredNaacDocuments = (): NaacEvidenceDocument[] => {
 // In-memory session cache to preserve genuine uploaded base64 data URLs / Blob URLs during active session
 const sessionFileUrlCache = new Map<string, string>();
 
+const DUMMY_PDF_FALLBACK = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
+
+const stripLargeUrlsForStorage = (docs: NaacEvidenceDocument[]): NaacEvidenceDocument[] =>
+  docs.map((d) => {
+    if (!d) return d;
+    const isLargeOrTransient =
+      !d.fileUrl ||
+      d.fileUrl.startsWith('blob:') ||
+      (d.fileUrl.startsWith('data:') && d.fileUrl.length > 15000) ||
+      d.fileUrl.length > 50000;
+    return isLargeOrTransient ? { ...d, fileUrl: DUMMY_PDF_FALLBACK } : d;
+  });
+
+const freeBloatedNaacStorage = (): void => {
+  try {
+    const keysToCompact: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(NAAC_STORAGE_KEY)) {
+        keysToCompact.push(k);
+      }
+    }
+    keysToCompact.forEach((k) => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw || raw.length < 20000) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          localStorage.setItem(k, JSON.stringify(stripLargeUrlsForStorage(parsed)));
+        }
+      } catch {
+        // ignore individual key failures
+      }
+    });
+  } catch {
+    // ignore
+  }
+};
+
 export const saveAllNaacDocuments = (docs: NaacEvidenceDocument[]): void => {
   const mode = getActiveDemoModeKey();
   const scopedKey = getScopedDocsKey();
-  docs.forEach(d => {
+  docs.forEach((d) => {
     if (d && d.id && d.fileUrl && (d.fileUrl.startsWith('data:') || d.fileUrl.startsWith('blob:'))) {
       sessionFileUrlCache.set(`${mode}:${d.id}`, d.fileUrl);
     }
   });
+  const lightweightDocs = stripLargeUrlsForStorage(docs);
   try {
-    localStorage.setItem(scopedKey, JSON.stringify(docs));
+    // Persist lightweight metadata in localStorage while keeping full base64/blob URLs in sessionFileUrlCache
+    localStorage.setItem(scopedKey, JSON.stringify(lightweightDocs));
     window.dispatchEvent(new Event('naac-dms-updated'));
   } catch (err) {
-    console.warn('Direct localStorage save failed (likely quota limit), stripping large base64 URLs:', err);
+    console.warn('localStorage quota reached, compacting NAAC storage keys:', err);
     try {
-      const lightweightDocs = docs.map(d => ({
-        ...d,
-        fileUrl: (d.fileUrl && d.fileUrl.length > 50000)
-          ? 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'
-          : (d.fileUrl || 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf')
-      }));
-      localStorage.setItem(scopedKey, JSON.stringify(lightweightDocs));
+      freeBloatedNaacStorage();
+      const minimalDocs = docs.map((d) =>
+        d ? { ...d, fileUrl: d.fileUrl && !d.fileUrl.startsWith('data:') && !d.fileUrl.startsWith('blob:') ? d.fileUrl : DUMMY_PDF_FALLBACK } : d
+      );
+      localStorage.setItem(scopedKey, JSON.stringify(minimalDocs));
       window.dispatchEvent(new Event('naac-dms-updated'));
     } catch (innerErr) {
-      console.error('Critical quota error saving NAAC documents', innerErr);
+      console.warn('Could not persist NAAC documents to localStorage (kept in memory for session):', innerErr);
+      window.dispatchEvent(new Event('naac-dms-updated'));
     }
   }
 };

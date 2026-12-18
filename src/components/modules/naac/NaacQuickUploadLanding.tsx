@@ -38,7 +38,8 @@ import {
   Settings,
   Globe,
   Link2,
-  RotateCcw
+  RotateCcw,
+  Zap
 } from 'lucide-react';
 import { 
   type NaacEvidenceDocument, 
@@ -308,10 +309,17 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
       metric: string;
       reason?: string;
       source?: 'openai' | 'rule-engine';
+      aiStatus?: 'analyzing' | 'classified' | 'irrelevant' | 'unclassified' | 'error';
+      isRelevantToNaac?: boolean;
+      detectedContentSummary?: string;
+      aiErrorType?: 'quota_exceeded' | 'invalid_key' | 'network' | 'api_error';
+      aiErrorMessage?: string;
       isManualEdit?: boolean;
       docNature?: 'supporting_doc' | 'ground_proof';
       extractedText?: string;
       extractedImage?: string;
+      pageImages?: string[];
+      pageCount?: number;
       auditChecks?: {
         signature?: boolean;
         stamp?: boolean;
@@ -749,9 +757,120 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     });
     setIsManageCyclesModalOpen(true);
   };
-  const [openaiKey, setOpenaiKey] = useState<string>(() => localStorage.getItem('openai_api_key') || (import.meta.env?.VITE_OPENAI_API_KEY as string) || '');
+  const envOpenaiKey = ((import.meta.env?.VITE_OPENAI_API_KEY as string) || '').trim();
+  const isEnvOpenaiKey = Boolean(envOpenaiKey);
+  const [openaiKey, setOpenaiKey] = useState<string>(() => envOpenaiKey || localStorage.getItem('openai_api_key') || '');
   const [showOpenaiKey, setShowOpenaiKey] = useState<boolean>(false);
   const [isAiProcessing, setIsAiProcessing] = useState<boolean>(false);
+  const [aiAccountMode, setAiAccountMode] = useState<'openai' | 'free'>(() => {
+    const savedKey = envOpenaiKey || localStorage.getItem('openai_api_key') || '';
+    const savedMode = localStorage.getItem('naac_ai_account_mode');
+    if (savedMode === 'free') return 'free';
+    return savedKey.trim() ? 'openai' : 'free';
+  });
+  const [creditExhaustedPrompt, setCreditExhaustedPrompt] = useState<{
+    errorType: 'quota_exceeded' | 'invalid_key' | 'network' | 'api_error';
+    errorMessage: string;
+    statusCode?: number;
+  } | null>(null);
+  const [creditRecoveryChoice, setCreditRecoveryChoice] = useState<'free' | 'retry_openai' | 'manual'>('free');
+  const [keyVerifyStatus, setKeyVerifyStatus] = useState<'idle' | 'verifying' | 'valid' | 'quota_exceeded' | 'invalid_key' | 'error'>('idle');
+  const [keyVerifyMessage, setKeyVerifyMessage] = useState<string>('');
+  const openaiKeyInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Live OpenAI credit balance & usage tracker (persisted in localStorage)
+  const [openaiCreditBudget, setOpenaiCreditBudget] = useState<number | null>(() => {
+    const raw = localStorage.getItem('openai_credit_budget_usd');
+    if (raw === null || raw === '') return null;
+    const parsed = parseFloat(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  });
+  const [openaiSpentUsd, setOpenaiSpentUsd] = useState<number>(() => {
+    const parsed = parseFloat(localStorage.getItem('openai_credit_spent_usd') || '0');
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  });
+  const [openaiDocsAnalyzed, setOpenaiDocsAnalyzed] = useState<number>(() => {
+    const parsed = parseInt(localStorage.getItem('openai_docs_analyzed_count') || '0', 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  });
+  const [isEditingBalance, setIsEditingBalance] = useState<boolean>(false);
+  const [balanceDraft, setBalanceDraft] = useState<string>('');
+  const [spentDraft, setSpentDraft] = useState<string>('');
+
+  const safeSetLocalStorage = (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota errors so UI never crashes
+    }
+  };
+
+  const safeRemoveLocalStorage = (key: string) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Track exact gpt-4o-mini token cost ($0.15 / 1M input tokens, $0.60 / 1M output tokens)
+  const recordOpenAiUsage = (
+    usage?: { prompt_tokens?: number; completion_tokens?: number },
+    countAsDoc: boolean = false
+  ) => {
+    if (!usage) return;
+    const inTokens = Number(usage.prompt_tokens || 0);
+    const outTokens = Number(usage.completion_tokens || 0);
+    const callCost = (inTokens * 0.15 + outTokens * 0.6) / 1_000_000;
+    if (callCost > 0) {
+      setOpenaiSpentUsd((prev) => {
+        const next = prev + callCost;
+        safeSetLocalStorage('openai_credit_spent_usd', next.toFixed(6));
+        return next;
+      });
+    }
+    if (countAsDoc) {
+      setOpenaiDocsAnalyzed((prev) => {
+        const next = prev + 1;
+        safeSetLocalStorage('openai_docs_analyzed_count', String(next));
+        return next;
+      });
+    }
+  };
+
+  const remainingCreditsUsd =
+    openaiCreditBudget !== null ? Math.max(0, openaiCreditBudget - openaiSpentUsd) : null;
+
+  const openCreditTrackerModal = () => {
+    setBalanceDraft(openaiCreditBudget !== null ? openaiCreditBudget.toFixed(2) : '10.00');
+    setSpentDraft(openaiSpentUsd.toFixed(4));
+    setIsEditingBalance(true);
+  };
+
+  const handleSaveCreditBalance = () => {
+    const parsedSpent = parseFloat(spentDraft);
+    const nextSpent =
+      Number.isFinite(parsedSpent) && parsedSpent >= 0 ? parsedSpent : openaiSpentUsd;
+    setOpenaiSpentUsd(nextSpent);
+    safeSetLocalStorage('openai_credit_spent_usd', nextSpent.toFixed(6));
+    if (nextSpent === 0) {
+      setOpenaiDocsAnalyzed(0);
+      safeSetLocalStorage('openai_docs_analyzed_count', '0');
+    }
+
+    const trimmedPurchased = balanceDraft.trim();
+    if (trimmedPurchased === '') {
+      setOpenaiCreditBudget(null);
+      safeRemoveLocalStorage('openai_credit_budget_usd');
+    } else {
+      const parsedPurchased = parseFloat(trimmedPurchased);
+      if (Number.isFinite(parsedPurchased) && parsedPurchased >= 0) {
+        setOpenaiCreditBudget(parsedPurchased);
+        safeSetLocalStorage('openai_credit_budget_usd', parsedPurchased.toFixed(6));
+      }
+    }
+    setIsEditingBalance(false);
+  };
 
   // Canonical helpers to prevent string mismatch across OpenAI, rules, and UI selects (RAF Criteria 1–7 & Binary Attributes 1–10)
   const toCanonicalCrit = (val: string) => {
@@ -913,7 +1032,16 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     setUploadedFilesBatch((prev) =>
       prev.map((item) =>
         item.docId === docId
-          ? { ...item, crit, keyIndicator: ki, metric, isManualEdit: true }
+          ? {
+              ...item,
+              crit,
+              keyIndicator: ki,
+              metric,
+              isManualEdit: true,
+              aiStatus: 'classified',
+              aiErrorType: undefined,
+              aiErrorMessage: undefined,
+            }
           : item
       )
     );
@@ -959,7 +1087,7 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
   };
 
   // Smart AI Metric Suggestion based on file name & extracted document content (Adapts automatically to RAF 7 Criteria vs Binary 10 Attributes)
-  const getAiSuggestion = (filename: string, docText?: string): { crit: string; keyIndicator: string; metric: string; reason: string; source: 'rule-engine' } => {
+  const getAiSuggestion = (filename: string, docText?: string): { crit: string; keyIndicator: string; metric: string; reason: string; source: 'rule-engine'; isUnclassified?: boolean } => {
     const isLorem = docText ? /lorem\s+ipsum/i.test(docText) : false;
     if (isLorem) {
       return isBinaryRegime
@@ -1193,12 +1321,16 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
           source: 'rule-engine',
         };
       }
+      const isImageFile = /\.(jpg|jpeg|png|webp|gif)$/i.test(filename);
       return {
-        crit: 'Attribute 8',
-        keyIndicator: '8.2',
-        metric: '8.2.1',
-        reason: 'General institutional quality & compliance evidence. Mapped to Attribute 8 (Governance, Leadership & Public Disclosure) under Indicator 8.2 for IQAC review.',
+        crit: 'Unclassified',
+        keyIndicator: '—',
+        metric: 'Needs Review',
+        reason: isImageFile
+          ? 'Free Local Rule Engine cannot read visual text inside images and found no NAAC keywords in the filename. Switch to OpenAI (Vision + RAG) or select the Attribute & Metric manually.'
+          : 'Free Local Rule Engine found no clear NAAC keyword match in the filename or extracted text. Please select the Attribute & Metric manually or use OpenAI RAG for deeper analysis.',
         source: 'rule-engine',
+        isUnclassified: true,
       };
     }
 
@@ -1382,12 +1514,16 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
         source: 'rule-engine' 
       };
     }
+    const isImageFile = /\.(jpg|jpeg|png|webp|gif)$/i.test(filename);
     return { 
-      crit: 'Criterion 6', 
-      keyIndicator: '6.5', 
-      metric: '6.5.1', 
-      reason: 'General academic/administrative evidence. Mapped to Criterion 6 (Governance & Quality Assurance) for institutional audit review.',
-      source: 'rule-engine' 
+      crit: 'Unclassified', 
+      keyIndicator: '—', 
+      metric: 'Needs Review', 
+      reason: isImageFile
+        ? 'Free Local Rule Engine cannot visually read images and found no NAAC keywords in the filename. Use OpenAI (Vision + RAG) with active credits or select the Criterion & Metric manually.'
+        : 'Free Local Rule Engine found no clear NAAC keyword match in the filename or extracted text. Please select the Criterion & Metric manually or use OpenAI RAG for deeper analysis.',
+      source: 'rule-engine',
+      isUnclassified: true,
     };
   };
 
@@ -1873,6 +2009,94 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     source?: 'openai' | 'rule-engine';
   } | null>(null);
 
+  // Helper: classify OpenAI HTTP/API error into actionable category
+  const classifyOpenAiError = (
+    status: number,
+    errCode?: string,
+    errType?: string,
+    errMsg?: string
+  ): { errorType: 'quota_exceeded' | 'invalid_key' | 'api_error'; friendlyMessage: string } => {
+    const sanitizedMsg = errMsg ? errMsg.replace(/\*{8,}/g, '••••') : undefined;
+    const combined = `${errCode || ''} ${errType || ''} ${sanitizedMsg || ''}`.toLowerCase();
+    const isRateLimit =
+      combined.includes('rate_limit') ||
+      combined.includes('requests per min') ||
+      combined.includes('tokens per min');
+    if (
+      !isRateLimit &&
+      (status === 429 ||
+        combined.includes('insufficient_quota') ||
+        combined.includes('quota') ||
+        combined.includes('billing') ||
+        combined.includes('credit') ||
+        combined.includes('hard_limit') ||
+        combined.includes('exceeded your current quota'))
+    ) {
+      return {
+        errorType: 'quota_exceeded',
+        friendlyMessage:
+          sanitizedMsg ||
+          'Your OpenAI API credits appear to be expired or exhausted (HTTP 429 — insufficient quota).',
+      };
+    }
+    if (
+      status === 401 ||
+      combined.includes('invalid_api_key') ||
+      combined.includes('incorrect api key') ||
+      combined.includes('authentication')
+    ) {
+      return {
+        errorType: 'invalid_key',
+        friendlyMessage:
+          sanitizedMsg || 'The saved OpenAI API key is invalid or revoked (HTTP 401).',
+      };
+    }
+    return {
+      errorType: 'api_error',
+      friendlyMessage: sanitizedMsg || `OpenAI API request failed (HTTP ${status}).`,
+    };
+  };
+
+  // Helper: route OpenAI Chat Completions through local Vite proxy (/api/openai) first to avoid browser CORS / extension blocking, with direct fallback
+  const fetchOpenAiChatCompletions = async (rawKey: string, payload: Record<string, any>): Promise<Response> => {
+    const cleanKey = rawKey.replace(/[^\x20-\x7E]/g, '').trim();
+    const requestInit: RequestInit = {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${cleanKey}`,
+      },
+      body: JSON.stringify(payload),
+    };
+
+    try {
+      const proxyRes = await fetch('/api/openai/v1/chat/completions', requestInit);
+      // If proxy route isn't mounted (e.g., static build returning HTML 404), fall back to direct OpenAI endpoint
+      const contentType = proxyRes.headers.get('content-type') || '';
+      if (proxyRes.status === 404 && !contentType.includes('application/json')) {
+        return await fetch('https://api.openai.com/v1/chat/completions', requestInit);
+      }
+      return proxyRes;
+    } catch {
+      return await fetch('https://api.openai.com/v1/chat/completions', requestInit);
+    }
+  };
+
+  // Helper: ensure image data URLs always carry a valid image/* MIME type for OpenAI Vision
+  const normalizeImageDataUrl = (dataUrl: string | undefined, filename: string): string | undefined => {
+    if (!dataUrl) return undefined;
+    if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(dataUrl)) {
+      return dataUrl.replace(/^data:image\/jpg;/i, 'data:image/jpeg;');
+    }
+    const extMatch = filename.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)$/);
+    if (extMatch && dataUrl.startsWith('data:') && dataUrl.includes(';base64,')) {
+      const mime = extMatch[1] === 'png' ? 'image/png' : extMatch[1] === 'webp' ? 'image/webp' : extMatch[1] === 'gif' ? 'image/gif' : 'image/jpeg';
+      const base64Part = dataUrl.slice(dataUrl.indexOf(';base64,'));
+      return `data:${mime}${base64Part}`;
+    }
+    return undefined;
+  };
+
   // Deep AI Classification via OpenAI with Multimodal Vision & NAAC Framework Knowledge (Supports single or batch item)
   const classifyWithOpenAi = async (
     filename: string,
@@ -1885,22 +2109,34 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     pageImages?: string[],
     pageCount?: number
   ) => {
+    const docIdToUpdate = targetDocId || activeDocId;
     try {
       setIsAiProcessing(true);
       if (updateActiveUi) {
         setAiSuggestion(null);
       }
 
-      const isRawImage = !!(fileDataUrl && (
-        fileDataUrl.startsWith('data:image/jpeg') || 
-        fileDataUrl.startsWith('data:image/png') || 
-        fileDataUrl.startsWith('data:image/webp') || 
-        fileDataUrl.startsWith('data:image/jpg') ||
-        fileDataUrl.startsWith('data:image/gif')
-      ));
+      if (docIdToUpdate) {
+        setUploadedFilesBatch((prev) =>
+          prev.map((item) =>
+            item.docId === docIdToUpdate
+              ? {
+                  ...item,
+                  aiStatus: 'analyzing',
+                  aiErrorType: undefined,
+                  aiErrorMessage: undefined,
+                  reason: 'Reading document text (RAG) & inspecting visual content via OpenAI GPT-4o-mini...',
+                }
+              : item
+          )
+        );
+      }
+
+      const normalizedDirectImage = normalizeImageDataUrl(fileDataUrl, filename);
+      const isRawImage = Boolean(normalizedDirectImage);
 
       // Either the uploaded file is an image, or we extracted an embedded image (signature, seal, stamp) from the document
-      const imageToSend = isRawImage ? fileDataUrl : extractedImage;
+      const imageToSend = isRawImage ? normalizedDirectImage : normalizeImageDataUrl(extractedImage, 'embedded.jpg') || extractedImage;
       const isLorem = fileText ? /lorem\s+ipsum/i.test(fileText) : false;
 
       // Detect explicit metric code pattern in filename or document header
@@ -1935,41 +2171,50 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
       const topUnitLabel = isBinaryRegime ? 'Attribute' : 'Criterion';
       const indUnitLabel = isBinaryRegime ? 'Indicator' : 'Key Indicator';
 
-      const prompt = `You are a Senior NAAC (National Assessment and Accreditation Council) Accreditation Assessor and Quality Assurance Specialist.
+      const prompt = `You are a strict Senior NAAC (National Assessment and Accreditation Council) Accreditation Assessor and Quality Assurance Specialist.
 
 ACTIVE CYCLE FRAMEWORK: ${activeFramework.manualName} (${isBinaryRegime ? 'NAAC Binary & MBGA — 10 Attributes' : 'NAAC RAF — 7 Criteria'})
 
-TASK:
-Analyze this uploaded academic evidence file and classify it into the single most appropriate NAAC ${topUnitLabel}, ${indUnitLabel}, and Metric from the active framework below.
+STEP 1 — MANDATORY CONTENT & RELEVANCE VERIFICATION (DO THIS FIRST!):
+Carefully read ALL extracted RAG text and visually inspect EVERY attached image/page.
+First determine what this file ACTUALLY is ("detectedContentSummary").
+Then verify whether this file is genuine Higher Education / Institutional / Academic / NAAC accreditation evidence ("isRelevantToNaac"):
+- Set "isRelevantToNaac": false if the file is NOT institutional/academic/NAAC evidence — for example: a commercial advertisement, travel agency brochure/flyer, product promotion, personal selfie/WhatsApp forward, meme, restaurant menu, unrelated personal receipt, blank page, or dummy Lorem Ipsum text.
+- NEVER force-fit an irrelevant or commercial document into a NAAC Criterion/Attribute! If "isRelevantToNaac" is false, set "crit": null, "keyIndicator": null, "metric": null, and in "reason" clearly state what the image/document actually shows (quoting visible brand names, headings, or text) and explain why it is NOT valid NAAC accreditation evidence.
+
+STEP 2 — NAAC CLASSIFICATION (ONLY IF isRelevantToNaac IS true):
+Classify this genuine academic/institutional evidence file into the single most appropriate NAAC ${topUnitLabel}, ${indUnitLabel}, and Metric from the active framework below.
+Your "reason" MUST cite specific evidence actually read from the document text or seen in the image (e.g., exact event title, department/committee name, date, letterhead, certificate details, or data table) — NEVER give vague boilerplate like "General academic/administrative evidence."
+
 File name: "${filename}"
-${explicitMetricMatch ? `\nPRIORITY METRIC CLUE: The file name or document header contains NAAC code "${explicitMetricMatch[0]}". Match this to ${topUnitLabel} ${explicitMetricMatch[1]}, ${indUnitLabel} ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}, and Metric ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}.${explicitMetricMatch[3] || '1'}.\n` : ''}
+${explicitMetricMatch ? `\nPRIORITY METRIC CLUE: The file name or document header contains NAAC code "${explicitMetricMatch[0]}". Verify if the content matches ${topUnitLabel} ${explicitMetricMatch[1]}, ${indUnitLabel} ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}, Metric ${explicitMetricMatch[1]}.${explicitMetricMatch[2]}.${explicitMetricMatch[3] || '1'}.\n` : ''}
 ${formattedDocText ? `ACTUAL DOCUMENT TEXT CONTENT (Extracted via RAG across ${pageCount || 1} pages):
 """
 ${formattedDocText}
-"""` : (imageToSend ? 'NOTE: An image of the evidence document or event photograph is attached. INSPECT THE VISUAL CONTENTS CAREFULLY (read all visible text, banners, certificates, posters, Red Cross / NSS / university logos, doctors/donors, and context) to identify what institutional event or record this represents.' : 'Analyze the filename, extension, and institutional context.')}${imageToSend && formattedDocText ? '\n\nNOTE: An image or graphic element (e.g. signature, seal, stamp, or embedded photo) extracted from this document is also attached. Inspect the visual graphic carefully along with the text.' : ''}
+"""` : (imageToSend ? 'NOTE: An image of the uploaded file is attached. INSPECT EVERY VISUAL DETAIL CAREFULLY — read all visible text, headings, logos, banners, stamps, posters, or graphics to determine first whether this is genuine college/university NAAC evidence or an unrelated image/advertisement.' : 'Analyze the filename, extension, and institutional context.')}${imageToSend && formattedDocText ? '\n\nNOTE: Visual page/embedded image(s) extracted from this document are also attached. Inspect both the text and visuals together.' : ''}
 
 CRITICAL MULTI-PAGE & ANYWHERE-IN-DOCUMENT AUDIT INSTRUCTIONS:
 1. MULTI-PAGE & COMPOSITE DOCUMENT AUDIT:
-   - Signatures, stamps, dates, or letterheads can appear on ANY page (Page 1, intermediate pages, or concluding page). Mark TRUE if present on ANY page.
-2. Signatures: "signatureDetected": true IF handwritten signature, digital signature, or designated signatory line (Principal, Dean, HoD, Registrar, IQAC Co-ordinator, Director) appears anywhere.
-3. Official Stamp: "stampDetected": true IF official institutional seal or stamp is visible or mentioned on ANY page.
-4. Date: "dateDetected": true IF an explicit date or academic year is present on ANY page.
+   - Signatures, stamps, dates, or letterheads can appear on ANY page. Mark TRUE only if actually observed.
+2. Signatures: "signatureDetected": true IF handwritten signature, digital signature, or designated institutional signatory line (Principal, Dean, HoD, Registrar, IQAC Co-ordinator, Director) appears.
+3. Official Stamp: "stampDetected": true IF official institutional seal or stamp is visible or explicitly referenced.
+4. Date: "dateDetected": true IF an explicit date or academic year is present.
 5. Time / Timestamp: "timeDetected": true ONLY IF an actual digital/camera timestamp watermark or GPS geotag is present.
-6. Letterhead: "letterheadDetected": true IF official college/university letterhead, crest, or department banner is present on ANY page.
-7. "complianceAuditNote": 1 sentence summarizing compliance readiness.
+6. Letterhead: "letterheadDetected": true IF official college/university letterhead, crest, or department banner is present.
+7. "complianceAuditNote": 1 concise sentence summarizing compliance readiness.
 
-OFFICIAL ACTIVE NAAC FRAMEWORK RUBRIC (USE ONLY THESE EXACT CODES):
+OFFICIAL ACTIVE NAAC FRAMEWORK RUBRIC (USE ONLY THESE EXACT CODES WHEN isRelevantToNaac IS true):
 ${frameworkRubricText}
-
-If the filename is generic (e.g. "download.jpg", "image.png", "scan.pdf"), infer the event from the document text/visuals and generate a concise, professional title.
 
 Respond in JSON ONLY:
 {
-  "crit": "${isBinaryRegime ? 'Attribute [1-10]' : 'Criterion [1-7]'}",
-  "keyIndicator": "[${topUnitLabel} number].[Indicator number]",
-  "metric": "[${topUnitLabel} number].[Indicator number].[Metric number]",
-  "suggestedTitle": "Professional Descriptive Title for the Document, or null if placeholder/dummy text",
-  "reason": "Detailed 1-2 sentence explanation connecting the visual/text evidence to this specific NAAC ${topUnitLabel}, ${indUnitLabel}, and Metric.",
+  "isRelevantToNaac": true,
+  "detectedContentSummary": "1-sentence factual description of what the document/image actually contains.",
+  "crit": "${isBinaryRegime ? 'Attribute [1-10]' : 'Criterion [1-7]'} or null if irrelevant",
+  "keyIndicator": "[${topUnitLabel} number].[Indicator number] or null if irrelevant",
+  "metric": "[${topUnitLabel} number].[Indicator number].[Metric number] or null if irrelevant",
+  "suggestedTitle": "Professional Descriptive Title for valid NAAC evidence, or null if irrelevant/placeholder",
+  "reason": "Specific 1-2 sentence explanation citing actual text/visual details observed in the file.",
   "docNature": "supporting_doc",
   "signatureDetected": false,
   "stampDetected": false,
@@ -2008,23 +2253,80 @@ Respond in JSON ONLY:
         });
       }
 
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${key.trim()}`,
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [{ role: 'user', content: userContent }],
-          temperature: 0.1,
-          response_format: { type: 'json_object' },
-        }),
+      const res = await fetchOpenAiChatCompletions(key, {
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: userContent }],
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
       });
 
       if (res.ok) {
+        setCreditExhaustedPrompt(null);
+        setKeyVerifyStatus('valid');
+        setKeyVerifyMessage('OpenAI Credits Active');
+        const keyCacheId = `openai_key_check_${key.trim().slice(-8)}`;
+        try {
+          sessionStorage.setItem(keyCacheId, JSON.stringify({ status: 'valid', message: '' }));
+        } catch {}
+
         const json = await res.json();
+        recordOpenAiUsage(json?.usage, true);
         const parsed = JSON.parse(json.choices[0].message.content);
+
+        // Handle IRRELEVANT / NON-NAAC document explicitly — never force-map it to Criterion 6!
+        if (parsed.isRelevantToNaac === false) {
+          const irrelevantReason =
+            parsed.reason ||
+            parsed.detectedContentSummary ||
+            'OpenAI Vision/RAG detected that this file is not institutional or NAAC accreditation evidence.';
+          const detectedSummary = parsed.detectedContentSummary || '';
+
+          if (docIdToUpdate) {
+            addOrUpdateNaacDocument({
+              id: docIdToUpdate,
+              aiReason: `⚠️ Not NAAC Evidence: ${irrelevantReason}`,
+              aiAutoFiled: false,
+            });
+            setUploadedFilesBatch((prev) =>
+              prev.map((item) =>
+                item.docId === docIdToUpdate
+                  ? {
+                      ...item,
+                      crit: 'Not Applicable',
+                      keyIndicator: '—',
+                      metric: 'Unmapped',
+                      reason: irrelevantReason,
+                      detectedContentSummary: detectedSummary,
+                      isRelevantToNaac: false,
+                      aiStatus: 'irrelevant',
+                      source: 'openai',
+                      extractedText: fileText || item.extractedText,
+                      extractedImage: extractedImage || item.extractedImage,
+                    }
+                  : item
+              )
+            );
+            refreshDocuments();
+          }
+
+          if (updateActiveUi) {
+            setAiSuggestion({
+              crit: 'Not Applicable',
+              keyIndicator: '—',
+              metric: 'Unmapped',
+              reason: irrelevantReason,
+              source: 'openai',
+            });
+            setIsAiBoxOpen(true);
+            showSuccessToast(
+              `⚠️ OpenAI Vision/RAG flagged "${filename}" as Not NAAC Evidence. Review reasoning before filing.`,
+              undefined,
+              8000
+            );
+          }
+          return;
+        }
+
         if (parsed.crit && parsed.keyIndicator && parsed.metric) {
           const canonicalCrit = toCanonicalCrit(parsed.crit);
           const canonicalKi = toCanonicalKi(parsed.keyIndicator);
@@ -2087,8 +2389,8 @@ Respond in JSON ONLY:
           const hasTimeInDoc = effectiveText ? /(timestamp|time\s*stamp|photo\s*timestamp|camera\s*timestamp|geotag|\b\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?\b|\b\d{2}[/-]\d{2}[/-]\d{4}\s+\d{2}:\d{2}\b)/i.test(effectiveText) : false;
           const hasLetterheadInDoc = effectiveText ? /(college|university|institute|academy|faculty|department|iqac|letterhead|campus|lady\s*irwin)\b/i.test(effectiveText) : false;
 
-          const sigDetected = (typeof parsed.signatureDetected === 'boolean' ? parsed.signatureDetected : false) || hasSignatureInName || hasSignatureInDoc || hasSignatoryTitles || Boolean(effectiveImage) || (pagesToSend.length > 0 && hasSignatoryTitles);
-          const stampDetected = (typeof parsed.stampDetected === 'boolean' ? parsed.stampDetected : false) || hasStampInName || hasStampInDoc || sigDetected || Boolean(effectiveImage);
+          const sigDetected = (typeof parsed.signatureDetected === 'boolean' ? parsed.signatureDetected : false) || hasSignatureInName || hasSignatureInDoc || hasSignatoryTitles || (pagesToSend.length > 0 && hasSignatoryTitles);
+          const stampDetected = (typeof parsed.stampDetected === 'boolean' ? parsed.stampDetected : false) || hasStampInName || hasStampInDoc;
           const dateDetected = (typeof parsed.dateDetected === 'boolean' ? parsed.dateDetected : (typeof parsed.cycleYearMatch === 'boolean' ? parsed.cycleYearMatch : false)) || hasDateInName || hasDateInDoc;
           const timeDetected = (typeof parsed.timeDetected === 'boolean' ? parsed.timeDetected : (typeof parsed.geotagDetected === 'boolean' ? parsed.geotagDetected : false)) || hasTimeInName || hasTimeInDoc;
           const letterheadDetected = (typeof parsed.letterheadDetected === 'boolean' ? parsed.letterheadDetected : false) || hasLetterheadInName || hasLetterheadInDoc;
@@ -2125,7 +2427,6 @@ Respond in JSON ONLY:
             }
           }
 
-          const docIdToUpdate = targetDocId || activeDocId;
           if (docIdToUpdate) {
             const critObj = NAAC_CRITERIA_SUMMARY.find((c) => c.code.toLowerCase() === finalCrit.toLowerCase());
             const metricObj = NAAC_METRICS_LIST.find((m) => m.code === finalMetric);
@@ -2164,6 +2465,9 @@ Respond in JSON ONLY:
                       keyIndicator: finalKi,
                       metric: finalMetric,
                       reason: aiReason,
+                      detectedContentSummary: parsed.detectedContentSummary || undefined,
+                      isRelevantToNaac: true,
+                      aiStatus: 'classified',
                       source: 'openai',
                       docNature: aiDocNature,
                       auditChecks: aiAuditChecks,
@@ -2197,33 +2501,94 @@ Respond in JSON ONLY:
             });
             setIsAiBoxOpen(true);
             showSuccessToast(
-              `✨ AI mapped "${filename}" into ${finalCrit} › Metric ${finalMetric}`,
+              `✨ OpenAI mapped "${filename}" into ${finalCrit} › Metric ${finalMetric}`,
               { critCode: finalCrit, metricCode: finalMetric },
               8000
             );
           }
         }
-      } else if (updateActiveUi) {
+      } else {
+        // NEVER silently fall back to wrong rule-engine results! Surface the exact OpenAI error and ask the user.
         const errJson = await res.json().catch(() => ({}));
-        const errMsg = errJson?.error?.message || `HTTP ${res.status}: OpenAI classification request failed.`;
-        setAiSuggestion({
-          crit: selectedCriterionCode,
-          keyIndicator: selectedKeyIndicatorCode,
-          metric: selectedMetricCode,
-          reason: `OpenAI Notice: ${errMsg}. Please check your API key below or use manual selection.`,
-          source: 'rule-engine',
+        const rawErrMsg = errJson?.error?.message || `HTTP ${res.status}: OpenAI classification request failed.`;
+        const { errorType, friendlyMessage } = classifyOpenAiError(
+          res.status,
+          errJson?.error?.code,
+          errJson?.error?.type,
+          rawErrMsg
+        );
+
+        setKeyVerifyStatus(errorType === 'quota_exceeded' ? 'quota_exceeded' : errorType === 'invalid_key' ? 'invalid_key' : 'error');
+        setKeyVerifyMessage(friendlyMessage);
+        setCreditExhaustedPrompt({
+          errorType,
+          errorMessage: friendlyMessage,
+          statusCode: res.status,
         });
-        setSuccessToast(`OpenAI: ${errMsg}`);
-        setTimeout(() => setSuccessToast(null), 5000);
+
+        if (docIdToUpdate) {
+          setUploadedFilesBatch((prev) =>
+            prev.map((item) =>
+              item.docId === docIdToUpdate
+                ? {
+                    ...item,
+                    aiStatus: 'error',
+                    aiErrorType: errorType,
+                    aiErrorMessage: friendlyMessage,
+                    reason: `OpenAI API Error (${res.status}): ${friendlyMessage}`,
+                    source: undefined,
+                  }
+                : item
+            )
+          );
+        }
+
+        if (updateActiveUi) {
+          setAiSuggestion({
+            crit: selectedCriterionCode,
+            keyIndicator: selectedKeyIndicatorCode,
+            metric: selectedMetricCode,
+            reason: `OpenAI Error (${res.status}): ${friendlyMessage}`,
+            source: 'rule-engine',
+          });
+        }
       }
     } catch (err: any) {
-      console.warn('OpenAI classification error, fallback remains active:', err);
+      console.warn('OpenAI classification error:', err);
+      const rawNetMsg = err?.message || 'Unable to reach OpenAI API due to a network or connection issue.';
+      const netMsg = /failed to fetch/i.test(rawNetMsg)
+        ? 'Network/CORS request to OpenAI was blocked (this is a browser/network connection issue, NOT a credit shortage). Restart the Vite dev server or check VPN/firewall/ad-blocker.'
+        : rawNetMsg;
+      setKeyVerifyStatus('error');
+      setKeyVerifyMessage(netMsg);
+      setCreditExhaustedPrompt({
+        errorType: 'network',
+        errorMessage: netMsg,
+      });
+
+      if (docIdToUpdate) {
+        setUploadedFilesBatch((prev) =>
+          prev.map((item) =>
+            item.docId === docIdToUpdate
+              ? {
+                  ...item,
+                  aiStatus: 'error',
+                  aiErrorType: 'network',
+                  aiErrorMessage: netMsg,
+                  reason: `OpenAI Connection Error: ${netMsg}`,
+                  source: undefined,
+                }
+              : item
+          )
+        );
+      }
+
       if (updateActiveUi) {
         setAiSuggestion({
           crit: selectedCriterionCode,
           keyIndicator: selectedKeyIndicatorCode,
           metric: selectedMetricCode,
-          reason: 'Unable to complete AI analysis due to a network or connection issue. You can select target destination manually.',
+          reason: `OpenAI Connection Error: ${netMsg}`,
           source: 'rule-engine',
         });
       }
@@ -2231,6 +2596,370 @@ Respond in JSON ONLY:
       setIsAiProcessing(false);
     }
   };
+
+  // Automatic live credit & key status check on mount or when API key changes (cached per session)
+  useEffect(() => {
+    const trimmed = openaiKey.replace(/[^\x20-\x7E]/g, '').trim();
+    if (!useAi || !trimmed || trimmed.length < 15) {
+      if (!trimmed) {
+        setKeyVerifyStatus('idle');
+        setKeyVerifyMessage('');
+      }
+      return;
+    }
+
+    const cacheKey = `openai_key_check_${trimmed.slice(-8)}`;
+    try {
+      const cachedRaw = sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached?.status === 'valid') {
+          setKeyVerifyStatus('valid');
+          setKeyVerifyMessage('');
+          return;
+        }
+        // Remove stale error/quota_exceeded cache so refresh always re-checks live
+        sessionStorage.removeItem(cacheKey);
+      }
+    } catch {}
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      setKeyVerifyStatus('verifying');
+      setKeyVerifyMessage('Checking OpenAI credits...');
+      try {
+        const res = await fetchOpenAiChatCompletions(trimmed, {
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'user', content: 'OK' }],
+          max_tokens: 1,
+        });
+        if (cancelled) return;
+        if (res.ok) {
+          const json = await res.json().catch(() => ({}));
+          recordOpenAiUsage(json?.usage, false);
+          setKeyVerifyStatus('valid');
+          setKeyVerifyMessage('');
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ status: 'valid', message: '' }));
+          } catch {}
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          const { errorType, friendlyMessage } = classifyOpenAiError(
+            res.status,
+            errJson?.error?.code,
+            errJson?.error?.type,
+            errJson?.error?.message
+          );
+          const nextStatus =
+            errorType === 'quota_exceeded'
+              ? 'quota_exceeded'
+              : errorType === 'invalid_key'
+              ? 'invalid_key'
+              : 'error';
+          setKeyVerifyStatus(nextStatus);
+          setKeyVerifyMessage(friendlyMessage);
+          try {
+            sessionStorage.removeItem(cacheKey);
+          } catch {}
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        const msg = err?.message || 'Network error while checking OpenAI status.';
+        setKeyVerifyStatus('error');
+        setKeyVerifyMessage(msg);
+      }
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [openaiKey, useAi]);
+
+  // Manual re-check helper (used if user clicks Retry)
+  const handleVerifyOpenAiKey = async () => {
+    const trimmed = openaiKey.trim();
+    if (!trimmed) {
+      setKeyVerifyStatus('invalid_key');
+      setKeyVerifyMessage('Please enter an OpenAI API key first.');
+      return;
+    }
+    try {
+      sessionStorage.removeItem(`openai_key_check_${trimmed.slice(-8)}`);
+    } catch {}
+    setKeyVerifyStatus('verifying');
+    setKeyVerifyMessage('Checking key & credit balance...');
+    try {
+      const res = await fetchOpenAiChatCompletions(trimmed, {
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: 'OK' }],
+        max_tokens: 1,
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        recordOpenAiUsage(json?.usage, false);
+        setKeyVerifyStatus('valid');
+        setKeyVerifyMessage('');
+        setAiAccountMode('openai');
+        safeSetLocalStorage('naac_ai_account_mode', 'openai');
+        setCreditExhaustedPrompt(null);
+        try {
+          sessionStorage.setItem(
+            `openai_key_check_${trimmed.slice(-8)}`,
+            JSON.stringify({ status: 'valid', message: '' })
+          );
+        } catch {}
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        const { errorType, friendlyMessage } = classifyOpenAiError(
+          res.status,
+          errJson?.error?.code,
+          errJson?.error?.type,
+          errJson?.error?.message
+        );
+        setKeyVerifyStatus(errorType === 'quota_exceeded' ? 'quota_exceeded' : errorType === 'invalid_key' ? 'invalid_key' : 'error');
+        setKeyVerifyMessage(friendlyMessage);
+        if (uploadedFilesBatch.length > 0) {
+          setCreditExhaustedPrompt({
+            errorType,
+            errorMessage: friendlyMessage,
+            statusCode: res.status,
+          });
+        }
+      }
+    } catch (err: any) {
+      setKeyVerifyStatus('error');
+      setKeyVerifyMessage(err?.message || 'Network error while verifying key.');
+    }
+  };
+
+  // Explicit user consent to switch to Free Account (Local Rule Engine) when OpenAI credits are expired/unavailable
+  const handleSwitchToFreeAccount = () => {
+    setAiAccountMode('free');
+    safeSetLocalStorage('naac_ai_account_mode', 'free');
+    setCreditExhaustedPrompt(null);
+    setIsAiProcessing(false);
+
+    if (uploadedFilesBatch.length > 0) {
+      const remapped = uploadedFilesBatch.map((item) => {
+        const sug = getAiSuggestion(item.name, item.extractedText);
+        const isUnmatched = Boolean(sug.isUnclassified);
+        const c = isUnmatched ? 'Unclassified' : toCanonicalCrit(sug.crit);
+        const k = isUnmatched ? '—' : toCanonicalKi(sug.keyIndicator);
+        const m = isUnmatched ? 'Needs Review' : toCanonicalMetric(sug.metric);
+
+        if (!isUnmatched) {
+          const critObj = NAAC_CRITERIA_SUMMARY.find((cr) => cr.code.toLowerCase() === c.toLowerCase());
+          const metricObj = NAAC_METRICS_LIST.find((mt) => mt.code === m);
+          addOrUpdateNaacDocument({
+            id: item.docId,
+            criterionCode: c,
+            criterionId: critObj?.id || NAAC_CRITERIA_SUMMARY[0]?.id || 'crit-1',
+            keyIndicatorCode: k,
+            metricCode: m,
+            metricName: metricObj?.name || `${m} Evidence Proof`,
+            aiReason: sug.reason,
+          });
+        }
+
+        return {
+          ...item,
+          crit: c,
+          keyIndicator: k,
+          metric: m,
+          reason: sug.reason,
+          source: 'rule-engine' as const,
+          aiStatus: isUnmatched ? ('unclassified' as const) : ('classified' as const),
+          aiErrorType: undefined,
+          aiErrorMessage: undefined,
+        };
+      });
+      setUploadedFilesBatch(remapped);
+      refreshDocuments();
+      if (remapped[0]) {
+        setSelectedCriterionCode(remapped[0].crit);
+        setSelectedKeyIndicatorCode(remapped[0].keyIndicator);
+        setSelectedMetricCode(remapped[0].metric);
+        setAiSuggestion({
+          crit: remapped[0].crit,
+          keyIndicator: remapped[0].keyIndicator,
+          metric: remapped[0].metric,
+          reason: remapped[0].reason || '',
+          source: 'rule-engine',
+        });
+      }
+      showSuccessToast('Switched to Free Local AI (Rule Engine). Note: Free mode uses filename & text keywords and cannot inspect images visually.', undefined, 7000);
+    }
+  };
+
+  // Re-run OpenAI RAG & Vision on all currently uploaded batch items
+  const handleRetryWithOpenAi = () => {
+    const trimmed = openaiKey.trim();
+    if (!trimmed) {
+      openaiKeyInputRef.current?.focus();
+      setKeyVerifyStatus('invalid_key');
+      setKeyVerifyMessage('Enter a valid OpenAI API key with active credits first.');
+      return;
+    }
+    setAiAccountMode('openai');
+    safeSetLocalStorage('naac_ai_account_mode', 'openai');
+    setCreditExhaustedPrompt(null);
+    setKeyVerifyStatus('verifying');
+    setKeyVerifyMessage('Re-checking OpenAI credits...');
+    try {
+      sessionStorage.removeItem(`openai_key_check_${trimmed.slice(-8)}`);
+    } catch {}
+
+    if (uploadedFilesBatch.length > 0) {
+      uploadedFilesBatch.forEach((item, idx) => {
+        classifyWithOpenAi(
+          item.name,
+          trimmed,
+          item.dataUrl,
+          item.docId,
+          idx === 0,
+          item.extractedText,
+          item.extractedImage,
+          item.pageImages,
+          item.pageCount
+        );
+      });
+    } else if (uploadedFile) {
+      classifyWithOpenAi(
+        uploadedFile.name,
+        trimmed,
+        uploadedFile.dataUrl,
+        undefined,
+        true,
+        uploadedFile.extractedText,
+        uploadedFile.extractedImage
+      );
+    }
+  };
+
+  const activeFilingMode: 'openai' | 'free' | 'manual' = !useAi
+    ? 'manual'
+    : aiAccountMode === 'free'
+    ? 'free'
+    : 'openai';
+
+  const handleSelectFilingMode = (mode: 'openai' | 'free' | 'manual') => {
+    if (mode === 'openai') {
+      setUseAi(true);
+      setIsChangeOpen(false);
+      setAiAccountMode('openai');
+      safeSetLocalStorage('naac_ai_account_mode', 'openai');
+      setCreditExhaustedPrompt(null);
+      if (uploadedFilesBatch.length > 0 || uploadedFile) {
+        handleRetryWithOpenAi();
+      }
+      return;
+    }
+
+    if (mode === 'free') {
+      setUseAi(true);
+      setIsChangeOpen(false);
+      handleSwitchToFreeAccount();
+      return;
+    }
+
+    // Manual mode
+    setUseAi(false);
+    setIsAiProcessing(false);
+    setCreditExhaustedPrompt(null);
+    const sharedCrit = aiSuggestion ? toCanonicalCrit(aiSuggestion.crit) : cleanCritCode;
+    const sharedKi = aiSuggestion ? toCanonicalKi(aiSuggestion.keyIndicator) : cleanKiCode;
+    const sharedMetric = aiSuggestion ? toCanonicalMetric(aiSuggestion.metric) : cleanMetricCode;
+
+    setSelectedCriterionCode(sharedCrit);
+    setSelectedKeyIndicatorCode(sharedKi);
+    setSelectedMetricCode(sharedMetric);
+
+    if (uploadedFilesBatch.length > 1) {
+      const critObj = NAAC_CRITERIA_SUMMARY.find(
+        (c) => c.code.toLowerCase() === sharedCrit.toLowerCase()
+      );
+      const metricObj = NAAC_METRICS_LIST.find((m) => m.code === sharedMetric);
+      uploadedFilesBatch.forEach((item) => {
+        addOrUpdateNaacDocument({
+          id: item.docId,
+          criterionCode: sharedCrit,
+          criterionId: critObj?.id || 'crit-1',
+          metricCode: sharedMetric,
+          metricName: metricObj?.name || `${sharedMetric} Evidence Proof`,
+          metricType: metricObj?.metricType || 'QnM',
+        });
+      });
+      setUploadedFilesBatch((prev) =>
+        prev.map((item) => ({
+          ...item,
+          crit: sharedCrit,
+          keyIndicator: sharedKi,
+          metric: sharedMetric,
+          isManualEdit: false,
+        }))
+      );
+      refreshDocuments();
+    }
+
+    setAiSuggestion(null);
+    setIsChangeOpen(true);
+  };
+
+  const renderFilingModeSelector = () => (
+    <div className="inline-flex flex-wrap p-1 bg-slate-100/90 rounded-xl border border-slate-200 shadow-2xs">
+      <button
+        type="button"
+        onClick={() => handleSelectFilingMode('openai')}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+          activeFilingMode === 'openai'
+            ? 'bg-white text-indigo-950 shadow-xs border border-indigo-200/80 ring-1 ring-indigo-100'
+            : 'text-gray-500 hover:text-gray-900'
+        }`}
+        title="Paid OpenAI (GPT-4o-mini Vision + RAG): reads scanned pages, stamps, signatures & deep context"
+      >
+        <Sparkles
+          className={`w-3.5 h-3.5 ${
+            activeFilingMode === 'openai' ? 'text-amber-500 fill-amber-400' : 'text-gray-400'
+          }`}
+        />
+        <span>Paid OpenAI</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => handleSelectFilingMode('free')}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+          activeFilingMode === 'free'
+            ? 'bg-white text-emerald-950 shadow-xs border border-emerald-200/80 ring-1 ring-emerald-100'
+            : 'text-gray-500 hover:text-gray-900'
+        }`}
+        title="Free Local AI (Rule Engine): maps documents in your browser using filename & text keywords (no API cost)"
+      >
+        <Zap
+          className={`w-3.5 h-3.5 ${
+            activeFilingMode === 'free' ? 'text-emerald-600' : 'text-gray-400'
+          }`}
+        />
+        <span>Free Local AI</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => handleSelectFilingMode('manual')}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+          activeFilingMode === 'manual'
+            ? 'bg-white text-gray-900 shadow-xs border border-gray-300 ring-1 ring-gray-100'
+            : 'text-gray-500 hover:text-gray-900'
+        }`}
+        title="Direct manual assignment of Criterion and Metric"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5 text-gray-500" />
+        <span>Manual</span>
+      </button>
+    </div>
+  );
 
   // File drop / select handler — Supports single OR multiple files, immediately auto-ingesting & classifying each document
   const processFiles = (fileList: FileList | File[]) => {
@@ -2304,18 +3033,30 @@ Respond in JSON ONLY:
         const hasTime = /(\b\d{1,2}[:.]\d{2}(\s*[-–to]+\s*\d{1,2}[:.]\d{2})?\s*(am|pm|hrs|hours|ist)?\b|time\s*[:.-]\s*\d|\b\d{1,2}\s*(am|pm)\b|\b(am|pm)\b|\b\d{1,2}[:.]\d{2}\b|two hours|hours)/i.test(extractedText);
         const hasLetterhead = /(college|university|institute|academy|faculty|department|iqac|letterhead|campus)\b/i.test(extractedText);
 
+        const willUseOpenAi = Boolean(useAi && openaiKey.trim() && aiAccountMode === 'openai');
+        let finalRuleUnclassified = false;
+
         if (isLorem) {
           initialReason = 'The document contains placeholder text (Lorem Ipsum) with no valid institutional or academic NAAC evidence.';
-        } else if (extractedText) {
+        } else if (!willUseOpenAi) {
           const textSug = getAiSuggestion(file.name, extractedText);
           if (textSug) {
             initialReason = textSug.reason;
+            finalRuleUnclassified = Boolean(textSug.isUnclassified);
             if (useAi) {
-              initialCrit = toCanonicalCrit(textSug.crit);
-              initialKi = toCanonicalKi(textSug.keyIndicator);
-              initialMetric = toCanonicalMetric(textSug.metric);
+              if (finalRuleUnclassified) {
+                initialCrit = 'Unclassified';
+                initialKi = '—';
+                initialMetric = 'Needs Review';
+              } else {
+                initialCrit = toCanonicalCrit(textSug.crit);
+                initialKi = toCanonicalKi(textSug.keyIndicator);
+                initialMetric = toCanonicalMetric(textSug.metric);
+              }
             }
           }
+        } else {
+          initialReason = 'Reading document text (RAG) & inspecting visual content via OpenAI GPT-4o-mini...';
         }
 
         const initialNature = detectDocNature(file.name);
@@ -2379,13 +3120,9 @@ Respond in JSON ONLY:
 
         setMyDocIds((prev) => {
           const updatedMyDocIds = Array.from(new Set([targetId, ...prev]));
-          try {
-            localStorage.setItem(myDocsStorageKey, JSON.stringify(updatedMyDocIds));
-            localStorage.setItem('naac_my_uploaded_doc_ids_prog_cse', JSON.stringify(updatedMyDocIds));
-            localStorage.setItem('naac_my_uploaded_doc_ids_program', JSON.stringify(updatedMyDocIds));
-          } catch (err) {
-            console.warn('Could not store myDocIds in localStorage:', err);
-          }
+          safeSetLocalStorage(myDocsStorageKey, JSON.stringify(updatedMyDocIds));
+          safeSetLocalStorage('naac_my_uploaded_doc_ids_prog_cse', JSON.stringify(updatedMyDocIds));
+          safeSetLocalStorage('naac_my_uploaded_doc_ids_program', JSON.stringify(updatedMyDocIds));
           return updatedMyDocIds;
         });
 
@@ -2410,21 +3147,26 @@ Respond in JSON ONLY:
             name: file.name,
             size: sizeStr,
             dataUrl: safeDataUrl,
-            crit: initialCrit,
-            keyIndicator: initialKi,
-            metric: initialMetric,
+            crit: willUseOpenAi ? 'Analyzing...' : initialCrit,
+            keyIndicator: willUseOpenAi ? '—' : initialKi,
+            metric: willUseOpenAi ? 'Analyzing...' : initialMetric,
             reason: initialReason,
-            source: 'rule-engine',
+            source: willUseOpenAi ? undefined : 'rule-engine',
+            aiStatus: willUseOpenAi
+              ? 'analyzing'
+              : (useAi && finalRuleUnclassified ? 'unclassified' : 'classified'),
             docNature: initialNature,
             extractedText,
             extractedImage,
+            pageImages: docExtraction.pageImages,
+            pageCount: docExtraction.pageCount,
             auditChecks: initialAuditChecks,
           },
         ]);
 
         // If AI is enabled, classify EVERY uploaded file in the batch
         if (useAi) {
-          if (openaiKey.trim()) {
+          if (willUseOpenAi) {
             classifyWithOpenAi(
               file.name,
               openaiKey.trim(),
@@ -2452,18 +3194,24 @@ Respond in JSON ONLY:
                 setIsAiProcessing(false);
                 if (filesArray.length > 1) {
                   showSuccessToast(
-                    `✨ AI scanned & mapped ${filesArray.length} documents! Review & click Confirm to file.`,
+                    `Free Rule Engine scanned ${filesArray.length} documents. Review & click Confirm to file.`,
                     { critCode: initialCrit, metricCode: initialMetric },
+                    7000
+                  );
+                } else if (finalRuleUnclassified) {
+                  showSuccessToast(
+                    `⚠️ Free Rule Engine could not auto-classify "${file.name}". Please review manually or use OpenAI Vision/RAG.`,
+                    undefined,
                     8000
                   );
                 } else {
                   showSuccessToast(
-                    `✨ AI mapped "${file.name}" to ${initialCrit} › Metric ${initialMetric}!`,
+                    `✨ Free Rule Engine mapped "${file.name}" to ${initialCrit} › Metric ${initialMetric}!`,
                     { critCode: initialCrit, metricCode: initialMetric },
-                    8000
+                    7000
                   );
                 }
-              }, 1600);
+              }, 800);
             }
           }
         } else if (index === 0) {
@@ -2780,7 +3528,7 @@ Respond in JSON ONLY:
       const updated = myDocIds.filter((id) => id !== docId);
       setMyDocIds(updated);
       setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
-      localStorage.setItem(myDocsStorageKey, JSON.stringify(updated));
+      safeSetLocalStorage(myDocsStorageKey, JSON.stringify(updated));
       refreshDocuments();
       setSuccessToast(`Deleted "${title}" from uploaded documents.`);
       setTimeout(() => setSuccessToast(null), 3000);
@@ -4337,40 +5085,12 @@ Respond in JSON ONLY:
                 className="w-full flex flex-col md:flex-row items-center justify-between gap-2.5 pb-3 mb-2 border-b border-gray-100/90"
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* Left: Let AI do the filing vs Manual Mode Segmented Division */}
-                <div className="flex items-center gap-2.5">
+                {/* Left: 3-Way Filing Mode Segmented Division (Paid OpenAI | Free Local AI | Manual) */}
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <span className="text-xs font-bold text-gray-500 uppercase tracking-wider hidden sm:inline">
                     Mode:
                   </span>
-                  <div className="inline-flex p-1 bg-slate-100/90 rounded-xl border border-slate-200 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setUseAi(true)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        useAi
-                          ? 'bg-white text-indigo-950 shadow-xs border border-indigo-200/80 ring-1 ring-indigo-100'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                      title="AI scans documents, maps Criterion & Metric, and shows reasoning before filing"
-                    >
-                      <Sparkles className={`w-3.5 h-3.5 ${useAi ? 'text-amber-500 fill-amber-400' : 'text-gray-400'}`} />
-                      <span>Let AI do the filing</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setUseAi(false)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        !useAi
-                          ? 'bg-white text-gray-900 shadow-xs border border-gray-300 ring-1 ring-gray-100'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                      title="Direct manual assignment of Criterion and Metric"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-gray-500" />
-                      <span>Do Filing Manually</span>
-                    </button>
-                  </div>
+                  {renderFilingModeSelector()}
                 </div>
 
                 {/* Right: Apply Checks Dropdown Popover (Only Shown in AI Mode) */}
@@ -4555,158 +5275,13 @@ Respond in JSON ONLY:
               <div className="flex flex-col gap-2.5 pb-3 border-b border-gray-100">
                 {/* Line 1: Let AI do the filing on Left, Apply Checks & Actions on Right */}
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  {/* Left: Let AI do the filing */}
-                  <label
-                    htmlFor="enable-ai-card-box"
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold select-none cursor-pointer transition-all shrink-0 ${
-                      useAi
-                        ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
-                        : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300'
-                    }`}
-                    title="Toggle AI Filing & Reasoning"
-                  >
-                    <input
-                      id="enable-ai-card-box"
-                      type="checkbox"
-                      checked={useAi}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setUseAi(checked);
-                        if (checked) {
-                          setIsChangeOpen(false);
-                          setIsAiProcessing(true);
-                          if (uploadedFilesBatch.length > 0) {
-                            const activeItem =
-                              uploadedFilesBatch.find((f) => f.docId === activeDocId) ||
-                              uploadedFilesBatch[0];
-
-                            // Apply AI rule engine mapping to each file in the batch
-                            const aiMappedBatch = uploadedFilesBatch.map((item) => {
-                              const sug = getAiSuggestion(item.name);
-                              const c = toCanonicalCrit(sug.crit);
-                              const k = toCanonicalKi(sug.keyIndicator);
-                              const m = toCanonicalMetric(sug.metric);
-                              const critObj = NAAC_CRITERIA_SUMMARY.find(
-                                (cr) => cr.code.toLowerCase() === c.toLowerCase()
-                              );
-                              const metricObj = NAAC_METRICS_LIST.find((mt) => mt.code === m);
-                              addOrUpdateNaacDocument({
-                                id: item.docId,
-                                criterionCode: c,
-                                criterionId: critObj?.id || 'crit-1',
-                                metricCode: m,
-                                metricName: metricObj?.name || `${m} Evidence Proof`,
-                                metricType: metricObj?.metricType || 'QnM',
-                                aiReason: sug.reason,
-                                aiAutoFiled: true,
-                              });
-                              return {
-                                ...item,
-                                crit: c,
-                                keyIndicator: k,
-                                metric: m,
-                                reason: sug.reason,
-                                source: 'rule-engine' as const,
-                                isManualEdit: false,
-                              };
-                            });
-                            setUploadedFilesBatch(aiMappedBatch);
-                            refreshDocuments();
-
-                            if (openaiKey.trim()) {
-                              aiMappedBatch.forEach((item) => {
-                                classifyWithOpenAi(
-                                  item.name,
-                                  openaiKey.trim(),
-                                  item.dataUrl,
-                                  item.docId,
-                                  item.docId === activeItem.docId,
-                                  item.extractedText,
-                                  item.extractedImage
-                                );
-                              });
-                            } else if (activeItem) {
-                              const mappedActive =
-                                aiMappedBatch.find((f) => f.docId === activeItem.docId) ||
-                                aiMappedBatch[0];
-                              setSelectedCriterionCode(mappedActive.crit);
-                              setSelectedKeyIndicatorCode(mappedActive.keyIndicator);
-                              setSelectedMetricCode(mappedActive.metric);
-                              setAiSuggestion({
-                                crit: mappedActive.crit,
-                                keyIndicator: mappedActive.keyIndicator,
-                                metric: mappedActive.metric,
-                                reason: mappedActive.reason,
-                                source: 'rule-engine',
-                              });
-                              setTimeout(() => setIsAiProcessing(false), 1500);
-                            }
-                          } else if (uploadedFile && openaiKey.trim()) {
-                            classifyWithOpenAi(
-                              uploadedFile.name,
-                              openaiKey.trim(),
-                              uploadedFile.dataUrl,
-                              undefined,
-                              true,
-                              uploadedFile.extractedText,
-                              uploadedFile.extractedImage
-                            );
-                          } else {
-                            setTimeout(() => setIsAiProcessing(false), 1500);
-                          }
-                        } else {
-                          setIsAiProcessing(false);
-                          // Switching to Manual Mode: carry over active selection & apply shared destination to batch
-                          const sharedCrit = aiSuggestion
-                            ? toCanonicalCrit(aiSuggestion.crit)
-                            : cleanCritCode;
-                          const sharedKi = aiSuggestion
-                            ? toCanonicalKi(aiSuggestion.keyIndicator)
-                            : cleanKiCode;
-                          const sharedMetric = aiSuggestion
-                            ? toCanonicalMetric(aiSuggestion.metric)
-                            : cleanMetricCode;
-
-                          setSelectedCriterionCode(sharedCrit);
-                          setSelectedKeyIndicatorCode(sharedKi);
-                          setSelectedMetricCode(sharedMetric);
-
-                          if (uploadedFilesBatch.length > 1) {
-                            const critObj = NAAC_CRITERIA_SUMMARY.find(
-                              (c) => c.code.toLowerCase() === sharedCrit.toLowerCase()
-                            );
-                            const metricObj = NAAC_METRICS_LIST.find((m) => m.code === sharedMetric);
-                            uploadedFilesBatch.forEach((item) => {
-                              addOrUpdateNaacDocument({
-                                id: item.docId,
-                                criterionCode: sharedCrit,
-                                criterionId: critObj?.id || 'crit-1',
-                                metricCode: sharedMetric,
-                                metricName: metricObj?.name || `${sharedMetric} Evidence Proof`,
-                                metricType: metricObj?.metricType || 'QnM',
-                              });
-                            });
-                            setUploadedFilesBatch((prev) =>
-                              prev.map((item) => ({
-                                ...item,
-                                crit: sharedCrit,
-                                keyIndicator: sharedKi,
-                                metric: sharedMetric,
-                                isManualEdit: false,
-                              }))
-                            );
-                            refreshDocuments();
-                          }
-
-                          setAiSuggestion(null);
-                          setIsChangeOpen(true);
-                        }
-                      }}
-                      className="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer accent-[#0f2748]"
-                    />
-                    <Sparkles className={`w-3.5 h-3.5 ${useAi ? 'text-amber-600 fill-amber-500' : 'text-gray-400'}`} />
-                    <span>Let AI do the filing</span>
-                  </label>
+                  {/* Left: 3-Way Filing Mode Selector (Compare Paid OpenAI vs Free Local AI vs Manual) */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider hidden sm:inline">
+                      Mode:
+                    </span>
+                    {renderFilingModeSelector()}
+                  </div>
 
                   {/* Right: Actions */}
                   <div className="flex items-center gap-2 shrink-0 justify-end">
@@ -5129,18 +5704,112 @@ Respond in JSON ONLY:
                       </span>
                     </div>
                     {useAi &&
-                      (aiSuggestion?.source === 'openai' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-white border border-emerald-200 px-2 py-0.5 rounded-full shadow-2xs">
+                      (creditExhaustedPrompt ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full shadow-2xs">
+                          <AlertTriangle className="w-3 h-3 text-rose-600" />
+                          <span>
+                            {creditExhaustedPrompt.errorType === 'quota_exceeded'
+                              ? 'OpenAI Credits Expired'
+                              : creditExhaustedPrompt.errorType === 'invalid_key'
+                              ? 'Invalid OpenAI Key'
+                              : 'OpenAI API Error'}
+                          </span>
+                        </span>
+                      ) : uploadedFilesBatch.some((f) => f.source === 'openai') ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-white border border-emerald-200 px-2.5 py-0.5 rounded-full shadow-2xs">
                           <Sparkles className="w-3 h-3 text-emerald-600 fill-emerald-500" />
-                          <span>OpenAI GPT-4o-mini</span>
+                          <span>OpenAI GPT-4o-mini (RAG + Vision)</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded-full shadow-2xs">
-                          <Sparkles className="w-3 h-3 text-blue-600" />
-                          <span>NAAC AI Rule Engine</span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full shadow-2xs">
+                          <Sparkles className="w-3 h-3 text-amber-600" />
+                          <span>Free Mode — Local Rule Engine</span>
                         </span>
                       ))}
                   </div>
+
+                  {/* Interactive Prompt when OpenAI Credits are Expired / Quota Exceeded / Key Rejected */}
+                  {useAi && creditExhaustedPrompt && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/95 px-3.5 py-3 shadow-xs animate-in fade-in slide-in-from-top-1">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-amber-950">
+                              {creditExhaustedPrompt.errorType === 'quota_exceeded'
+                                ? 'OpenAI credits exhausted.'
+                                : creditExhaustedPrompt.errorType === 'invalid_key'
+                                ? 'Invalid OpenAI API key.'
+                                : 'OpenAI request failed.'}{' '}
+                              <span className="font-medium text-amber-900">
+                                Auto-classification paused. How do you want to proceed?
+                              </span>
+                            </p>
+                            {!isEnvOpenaiKey && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openaiKeyInputRef.current?.focus();
+                                  openaiKeyInputRef.current?.select();
+                                }}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:underline cursor-pointer shrink-0"
+                              >
+                                <KeyRound className="w-3 h-3" />
+                                <span>Update API Key</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(
+                              [
+                                { id: 'free', label: 'Use free account' },
+                                { id: 'retry_openai', label: 'Retry paid OpenAI' },
+                                { id: 'manual', label: 'Do manually' },
+                              ] as const
+                            ).map((opt) => (
+                              <label
+                                key={opt.id}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                  creditRecoveryChoice === opt.id
+                                    ? 'bg-white border-amber-500 text-amber-950 shadow-2xs'
+                                    : 'bg-white/60 border-amber-200/80 text-amber-900 hover:bg-white'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="creditRecoveryChoice"
+                                  value={opt.id}
+                                  checked={creditRecoveryChoice === opt.id}
+                                  onChange={() => setCreditRecoveryChoice(opt.id)}
+                                  className="w-3 h-3 accent-amber-600 cursor-pointer"
+                                />
+                                <span>{opt.label}</span>
+                              </label>
+                            ))}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (creditRecoveryChoice === 'free') {
+                                  handleSwitchToFreeAccount();
+                                } else if (creditRecoveryChoice === 'retry_openai') {
+                                  handleRetryWithOpenAi();
+                                } else {
+                                  setCreditExhaustedPrompt(null);
+                                  setUseAi(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-3.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition-colors cursor-pointer"
+                            >
+                              <span>Proceed</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs bg-white">
                     <table className="w-full text-left border-collapse">
@@ -5248,42 +5917,105 @@ Respond in JSON ONLY:
 
                                 {/* 2. Criteria & KI */}
                                 <td className="py-3 px-3">
-                                  <div>
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="px-2 py-0.5 rounded bg-[#0f2748] text-white font-mono text-[10px] font-bold">
-                                        {itemCritCode}
-                                      </span>
-                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10px] font-bold">
-                                        {isBinaryRegime ? 'IND' : 'KI'} {itemKiCode}
-                                      </span>
-                                      {!useAi && batchItem.isManualEdit && (
-                                        <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold" title="Manually customized for this document">
-                                          Custom
-                                        </span>
-                                      )}
+                                  {useAi && batchItem.aiStatus === 'analyzing' ? (
+                                    <div className="flex items-center gap-1.5 text-blue-700">
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                      <span className="text-[11px] font-semibold">Reading via OpenAI RAG...</span>
                                     </div>
-                                    <p
-                                      className="text-[11px] font-semibold text-gray-700 mt-1 line-clamp-2 leading-snug"
-                                      title={`${itemCriterionObj.name} — ${itemKiObj?.name || ''}`}
-                                    >
-                                      {itemKiObj?.name || itemCriterionObj.name}
-                                    </p>
-                                  </div>
+                                  ) : useAi && batchItem.aiStatus === 'irrelevant' ? (
+                                    <div>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-bold">
+                                        <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                                        Not NAAC Evidence
+                                      </span>
+                                      <p className="text-[11px] font-medium text-rose-700 mt-1 leading-snug">
+                                        Irrelevant / non-institutional file detected
+                                      </p>
+                                    </div>
+                                  ) : useAi && batchItem.aiStatus === 'error' ? (
+                                    <div>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
+                                        <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                        AI Analysis Paused
+                                      </span>
+                                      <p className="text-[11px] font-medium text-amber-800 mt-1 leading-snug">
+                                        {batchItem.aiErrorType === 'quota_exceeded'
+                                          ? 'OpenAI credits expired'
+                                          : batchItem.aiErrorType === 'invalid_key'
+                                          ? 'Invalid OpenAI key'
+                                          : 'OpenAI request failed'}
+                                      </p>
+                                    </div>
+                                  ) : useAi && batchItem.aiStatus === 'unclassified' ? (
+                                    <div>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-bold">
+                                        <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                        Unclassified (Free Mode)
+                                      </span>
+                                      <p className="text-[11px] font-medium text-gray-600 mt-1 leading-snug">
+                                        Click edit icon to choose manually
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="px-2 py-0.5 rounded bg-[#0f2748] text-white font-mono text-[10px] font-bold">
+                                          {itemCritCode}
+                                        </span>
+                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10px] font-bold">
+                                          {isBinaryRegime ? 'IND' : 'KI'} {itemKiCode}
+                                        </span>
+                                        {!useAi && batchItem.isManualEdit && (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold" title="Manually customized for this document">
+                                            Custom
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p
+                                        className="text-[11px] font-semibold text-gray-700 mt-1 line-clamp-2 leading-snug"
+                                        title={`${itemCriterionObj.name} — ${itemKiObj?.name || ''}`}
+                                      >
+                                        {itemKiObj?.name || itemCriterionObj.name}
+                                      </p>
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* 3. Metric */}
                                 <td className="py-3 px-3">
-                                  <div>
-                                    <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 font-mono text-[11px] font-extrabold">
-                                      Metric {itemMetricCode}
-                                    </span>
-                                    <p
-                                      className="text-[11px] font-medium text-gray-600 mt-1 line-clamp-2 leading-snug"
-                                      title={itemMetricObj?.name}
-                                    >
-                                      {itemMetricObj?.name || `Metric ${itemMetricCode}`}
-                                    </p>
-                                  </div>
+                                  {useAi && batchItem.aiStatus === 'analyzing' ? (
+                                    <span className="text-[11px] text-gray-400 italic">Analyzing...</span>
+                                  ) : useAi && batchItem.aiStatus === 'irrelevant' ? (
+                                    <div>
+                                      <span className="inline-block px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[11px] font-bold">
+                                        Not Applicable
+                                      </span>
+                                      <p className="text-[11px] text-gray-500 mt-1 leading-snug">
+                                        Remove or override manually
+                                      </p>
+                                    </div>
+                                  ) : useAi && (batchItem.aiStatus === 'error' || batchItem.aiStatus === 'unclassified') ? (
+                                    <div>
+                                      <span className="inline-block px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-bold">
+                                        Needs Review
+                                      </span>
+                                      <p className="text-[11px] text-gray-500 mt-1 leading-snug">
+                                        Not auto-mapped
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 font-mono text-[11px] font-extrabold">
+                                        Metric {itemMetricCode}
+                                      </span>
+                                      <p
+                                        className="text-[11px] font-medium text-gray-600 mt-1 line-clamp-2 leading-snug"
+                                        title={itemMetricObj?.name}
+                                      >
+                                        {itemMetricObj?.name || `Metric ${itemMetricCode}`}
+                                      </p>
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* 4. Edit / Remove Actions */}
@@ -5383,11 +6115,35 @@ Respond in JSON ONLY:
                                   <div className="space-y-2.5">
                                     {/* A. AI Reasoning (Full-Width with High Readability) */}
                                     {useAi && (
-                                      <div className="flex items-start gap-2.5 text-xs text-slate-800 leading-relaxed bg-white/80 border border-slate-200/90 rounded-lg p-2.5 shadow-2xs">
-                                        <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0 mt-0.5" />
-                                        <div className="min-w-0">
-                                          <span className="font-bold text-[#0f2748] mr-1.5">AI Mapping Reasoning:</span>
-                                          <span className="text-slate-700 font-medium leading-relaxed">{itemReason}</span>
+                                      <div
+                                        className={`flex items-start gap-2.5 text-xs leading-relaxed rounded-lg p-2.5 shadow-2xs border ${
+                                          batchItem.aiStatus === 'irrelevant'
+                                            ? 'bg-rose-50/90 border-rose-200 text-rose-900'
+                                            : batchItem.aiStatus === 'error' || batchItem.aiStatus === 'unclassified'
+                                            ? 'bg-amber-50/90 border-amber-200 text-amber-950'
+                                            : 'bg-white/80 border-slate-200/90 text-slate-800'
+                                        }`}
+                                      >
+                                        {batchItem.aiStatus === 'irrelevant' ? (
+                                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                        ) : batchItem.aiStatus === 'error' || batchItem.aiStatus === 'unclassified' ? (
+                                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                        ) : batchItem.aiStatus === 'analyzing' ? (
+                                          <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0 mt-0.5" />
+                                        ) : (
+                                          <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0 mt-0.5" />
+                                        )}
+                                        <div className="min-w-0 break-words">
+                                          <span className="font-bold mr-1.5">
+                                            {batchItem.aiStatus === 'irrelevant'
+                                              ? 'OpenAI Vision/RAG Rejection:'
+                                              : batchItem.aiStatus === 'error'
+                                              ? 'OpenAI Status:'
+                                              : batchItem.aiStatus === 'unclassified'
+                                              ? 'Free Rule Engine Notice:'
+                                              : 'AI Mapping Reasoning:'}
+                                          </span>
+                                          <span className="font-medium leading-relaxed break-words">{itemReason}</span>
                                         </div>
                                       </div>
                                     )}
@@ -5537,23 +6293,55 @@ Respond in JSON ONLY:
 
 
 
-          {/* OpenAI Pass Key Below Drop Area */}
-          {useAi && (
+          {/* OpenAI Pass Key / Free Mode Indicator Below Drop Area */}
+          {useAi && aiAccountMode === 'free' && (
             <div className="flex items-center justify-center pt-3 animate-in fade-in slide-in-from-top-1">
-              <div className="inline-flex items-center gap-2.5 bg-white/95 border border-gray-200/90 rounded-full px-4 py-1.5 shadow-2xs text-xs">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-emerald-50/80 border border-emerald-200 rounded-full px-4 py-1.5 text-[11px] text-emerald-950 shadow-2xs">
+                <Zap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>Free Local AI</strong> active — uses filename &amp; text keyword rules (no OpenAI credits spent)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectFilingMode('openai')}
+                  className="text-indigo-700 hover:text-indigo-900 hover:underline font-bold cursor-pointer"
+                >
+                  Switch to Paid OpenAI
+                </button>
+              </div>
+            </div>
+          )}
+
+          {useAi && aiAccountMode === 'openai' && (
+            <div className="flex flex-col items-center justify-center gap-1.5 pt-3 animate-in fade-in slide-in-from-top-1">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-white/95 border border-gray-200/90 rounded-full px-4 py-1.5 shadow-2xs text-xs">
                 <KeyRound className="w-3.5 h-3.5 text-gray-500 shrink-0" />
                 <span className="text-gray-600 font-semibold text-[11px] shrink-0">OpenAI API Key:</span>
                 <div className="relative flex items-center">
                   <input
+                    ref={openaiKeyInputRef}
                     type={showOpenaiKey ? 'text' : 'password'}
                     value={openaiKey}
+                    readOnly={isEnvOpenaiKey}
                     onChange={(e) => {
+                      if (isEnvOpenaiKey) return;
                       const val = e.target.value;
                       setOpenaiKey(val);
-                      localStorage.setItem('openai_api_key', val);
+                      safeSetLocalStorage('openai_api_key', val);
+                      setKeyVerifyStatus('idle');
+                      setKeyVerifyMessage('');
+                      if (val.trim()) {
+                        setAiAccountMode('openai');
+                        safeSetLocalStorage('naac_ai_account_mode', 'openai');
+                      }
                     }}
                     placeholder="sk-..."
-                    className="text-xs pl-2.5 pr-7 py-0.5 bg-gray-50 hover:bg-white focus:bg-white border border-gray-300 focus:border-blue-500 rounded-lg outline-hidden font-mono w-[180px] sm:w-[220px] transition-all"
+                    title={isEnvOpenaiKey ? 'Managed via .env (read-only)' : 'Enter your OpenAI API key'}
+                    className={`text-xs pl-2.5 pr-7 py-0.5 border rounded-lg outline-hidden font-mono w-[180px] sm:w-[220px] transition-all ${
+                      isEnvOpenaiKey
+                        ? 'bg-gray-100/80 text-gray-600 border-gray-200 cursor-default select-all'
+                        : 'bg-gray-50 hover:bg-white focus:bg-white border-gray-300 focus:border-blue-500'
+                    }`}
                   />
                   <button
                     type="button"
@@ -5564,21 +6352,252 @@ Respond in JSON ONLY:
                     {showOpenaiKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                   </button>
                 </div>
-                {openaiKey.trim() && (
-                  <span className="text-[10px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded font-bold shrink-0">
+
+                {keyVerifyStatus === 'verifying' ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded font-semibold shrink-0">
+                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    <span>Checking...</span>
+                  </span>
+                ) : keyVerifyStatus === 'valid' ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-bold shrink-0"
+                    title="OpenAI API key verified and credits are active"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>OpenAI Active</span>
+                  </span>
+                ) : keyVerifyStatus === 'quota_exceeded' ? (
+                  <span className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-bold shrink-0">
+                    Credits Expired
+                  </span>
+                ) : keyVerifyStatus === 'invalid_key' ? (
+                  <span className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-bold shrink-0">
+                    Invalid Key
+                  </span>
+                ) : aiAccountMode === 'free' ? (
+                  <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold shrink-0">
+                    Free Account Mode
+                  </span>
+                ) : openaiKey.trim() ? (
+                  <span className="text-[10px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-bold shrink-0">
                     Key Saved
                   </span>
+                ) : null}
+
+                {/* Live Remaining Credits & Separate Usage Tracker (Option A) */}
+                {openaiKey.trim() && (
+                  <>
+                    {remainingCreditsUsd !== null ? (
+                      <button
+                        type="button"
+                        onClick={openCreditTrackerModal}
+                        className={`text-[10px] px-2 py-0.5 rounded font-bold border shrink-0 cursor-pointer transition-colors ${
+                          remainingCreditsUsd <= 0
+                            ? 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100'
+                            : remainingCreditsUsd < 1
+                            ? 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'
+                            : 'text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100'
+                        }`}
+                        title="Click to update remaining credits or usage"
+                      >
+                        ~${remainingCreditsUsd.toFixed(2)} left
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={openCreditTrackerModal}
+                        className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
+                        title="Click to enter your purchased OpenAI credits"
+                      >
+                        + Add Credits
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={openCreditTrackerModal}
+                      className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
+                      title={`Estimated credits used: $${openaiSpentUsd.toFixed(4)} across ${openaiDocsAnalyzed} document${openaiDocsAnalyzed === 1 ? '' : 's'} analyzed. Click to edit.`}
+                    >
+                      ${openaiSpentUsd.toFixed(3)} used
+                    </button>
+                  </>
                 )}
+
+                {openaiKey.trim() && (
+                  <a
+                    href="https://platform.openai.com/settings/organization/billing/overview"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-semibold shrink-0"
+                    title="Open OpenAI Billing Overview to view exact balance or add credits"
+                  >
+                    Billing ↗
+                  </a>
+                )}
+
+                {openaiKey.trim() && uploadedFilesBatch.length > 0 && !isAiProcessing && (
+                  <button
+                    type="button"
+                    onClick={handleRetryWithOpenAi}
+                    className="text-[10px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded font-bold shrink-0 cursor-pointer"
+                    title="Re-analyze uploaded files using OpenAI RAG & Vision"
+                  >
+                    Re-analyze
+                  </button>
+                )}
+
                 {isAiProcessing && (
-                  <span className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded font-semibold animate-pulse shrink-0">
+                  <span className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-semibold animate-pulse shrink-0">
                     Analyzing...
                   </span>
                 )}
               </div>
+
+              {keyVerifyMessage && keyVerifyStatus !== 'idle' && keyVerifyStatus !== 'valid' && (
+                <p className="text-[11px] text-rose-600 font-medium text-center max-w-xl px-2">
+                  {keyVerifyMessage}
+                </p>
+              )}
             </div>
           )}
         </form>
       </div>
+      )}
+
+      {/* OpenAI Credit Tracker Modal */}
+      {openaiKey.trim() && isEditingBalance && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setIsEditingBalance(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-sm w-full overflow-hidden animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-slate-50">
+              <h3 className="text-sm font-bold text-gray-900">OpenAI Credit Tracker</h3>
+              <button
+                type="button"
+                onClick={() => setIsEditingBalance(false)}
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Short Instruction + Billing Link */}
+              <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-blue-950 leading-snug">
+                  Buy credits on OpenAI, then update your local tracker here.
+                </p>
+                <a
+                  href="https://platform.openai.com/settings/organization/billing/overview"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-white border border-blue-200 hover:border-blue-300 px-2 py-1 rounded-lg transition-colors shrink-0"
+                >
+                  <span>Billing</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              </div>
+
+              {/* Editable Values */}
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-700 block">
+                    Purchased Credits ($)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-500">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={balanceDraft}
+                      onChange={(e) => setBalanceDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveCreditBalance();
+                        } else if (e.key === 'Escape') {
+                          setIsEditingBalance(false);
+                        }
+                      }}
+                      placeholder="10.00"
+                      autoFocus
+                      className="w-full pl-7 pr-3 py-2 text-sm font-mono bg-gray-50 focus:bg-white border border-gray-300 focus:border-blue-500 rounded-xl outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-700 block">
+                    Credits Used ($)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-500">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0"
+                      value={spentDraft}
+                      onChange={(e) => setSpentDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveCreditBalance();
+                        } else if (e.key === 'Escape') {
+                          setIsEditingBalance(false);
+                        }
+                      }}
+                      placeholder="0.0000"
+                      className="w-full pl-7 pr-3 py-2 text-sm font-mono bg-gray-50 focus:bg-white border border-gray-300 focus:border-blue-500 rounded-xl outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs bg-slate-50 border border-gray-200 rounded-xl px-3 py-2">
+                  <span className="font-semibold text-gray-600">Remaining Balance</span>
+                  <span className="font-bold font-mono text-gray-900">
+                    {(() => {
+                      const p = parseFloat(balanceDraft);
+                      const s = parseFloat(spentDraft);
+                      if (!Number.isFinite(p) || p < 0) return 'Not set';
+                      const used = Number.isFinite(s) && s >= 0 ? s : 0;
+                      return `~$${Math.max(0, p - used).toFixed(2)}`;
+                    })()}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditingBalance(false)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-200/60 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCreditBalance}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs cursor-pointer transition-colors"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Criteria Guidelines Modal */}
