@@ -6374,11 +6374,7 @@ Respond in JSON ONLY:
                   <span className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-bold shrink-0">
                     Invalid Key
                   </span>
-                ) : aiAccountMode === 'free' ? (
-                  <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold shrink-0">
-                    Free Account Mode
-                  </span>
-                ) : openaiKey.trim() ? (
+              ) : openaiKey.trim() ? (
                   <span className="text-[10px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-bold shrink-0">
                     Key Saved
                   </span>
