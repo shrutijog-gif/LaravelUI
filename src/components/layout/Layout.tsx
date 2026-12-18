@@ -29,7 +29,10 @@ import { UniversityCoordinatorDesk } from '../modules/naac/UniversityCoordinator
 import { FacultyDesk } from '../modules/naac/FacultyDesk';
 import { ApprovalFlowModule } from '../modules/approval/ApprovalFlowModule';
 import { ManageUsersModule } from '../modules/users/ManageUsersModule';
+import { FeedbackModule } from '../modules/feedback/FeedbackModule';
+import { StudentFeedbackPortal } from '../modules/feedback/StudentFeedbackPortal';
 import { getStoredNaacCycles } from '../../data/naacDmsData';
+import { getStoredAuthUser } from '../../services/authService';
 
 interface LayoutProps {
   initialPortalRole?: 'superadmin' | 'collegeadmin';
@@ -42,7 +45,10 @@ export const Layout: React.FC<LayoutProps> = ({
   onToggleViewMode, 
   onLogout 
 }) => {
+  const [authUser, setAuthUser] = useState(() => getStoredAuthUser());
+
   const getInitialModule = (): string => {
+    if (getStoredAuthUser()?.isStudent) return 'student-feedback';
     return initialPortalRole === 'superadmin' ? 'module-studio' : 'dashboard';
   };
 
@@ -54,6 +60,7 @@ export const Layout: React.FC<LayoutProps> = ({
   } | null>(null);
   const [activeModuleLabel, setActiveModuleLabel] = useState<string>(() => {
     const initMod = getInitialModule();
+    if (initMod === 'student-feedback') return 'My Feedbacks';
     if (initMod === 'dashboard') return 'Dashboard';
     if (initMod === 'naac-quick-drop') return 'Quick Evidence Drop';
     if (initMod === 'naac-framework-master') return 'Framework Master';
@@ -87,6 +94,27 @@ export const Layout: React.FC<LayoutProps> = ({
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [portalRole, setPortalRole] = useState<'superadmin' | 'collegeadmin'>(initialPortalRole);
+
+  // Whenever auth changes (e.g. switching into/out of a Student demo account), route cleanly
+  useEffect(() => {
+    const handleAuthChange = () => {
+      const next = getStoredAuthUser();
+      setAuthUser(next);
+      if (next?.isStudent) {
+        setActiveModuleId('student-feedback');
+        setActiveModuleLabel('My Feedbacks');
+      } else {
+        setActiveModuleId((prev) => (prev === 'student-feedback' ? 'dashboard' : prev));
+        setActiveModuleLabel((prev) => (prev === 'My Feedbacks' ? 'Dashboard' : prev));
+      }
+    };
+    window.addEventListener('auth-changed', handleAuthChange);
+    window.addEventListener('storage', handleAuthChange);
+    return () => {
+      window.removeEventListener('auth-changed', handleAuthChange);
+      window.removeEventListener('storage', handleAuthChange);
+    };
+  }, []);
 
   // Whenever the user switches institutional demo mode, navigate straight to that demo's Dashboard
   useEffect(() => {
@@ -185,7 +213,9 @@ export const Layout: React.FC<LayoutProps> = ({
         {/* Right Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
           <main className="flex-1 p-3.5 sm:p-6 min-w-0 w-full overflow-x-hidden">
-            {activeModuleId === 'card-builder-studio' ? (
+            {authUser?.isStudent || activeModuleId === 'student-feedback' ? (
+              <StudentFeedbackPortal />
+            ) : activeModuleId === 'card-builder-studio' ? (
               <CardBuilderStudio />
             ) : activeModuleId === 'design-settings' ? (
               <DesignSettings />
@@ -276,6 +306,23 @@ export const Layout: React.FC<LayoutProps> = ({
             ) : activeModuleId === 'naac-criteria-allocation' ? (
               <NaacCriteriaAllocation
                 onBackToCycles={() => handleSelectMenuItem('naac-ssr-cycle', 'All Cycles')}
+              />
+            ) : activeModuleId === 'feedback-module' ||
+              activeModuleId === 'feedback-all' ||
+              activeModuleId.startsWith('feedback-form-') ? (
+              <FeedbackModule
+                initialFormId={
+                  activeModuleId.startsWith('feedback-form-')
+                    ? activeModuleId.replace('feedback-form-', '')
+                    : null
+                }
+                onSelectForm={(formId, label) => {
+                  if (formId) {
+                    handleSelectMenuItem(`feedback-form-${formId}`, label || 'Feedback');
+                  } else {
+                    handleSelectMenuItem('feedback-all', 'All Feedbacks');
+                  }
+                }}
               />
             ) : activeModuleId === 'naac-faculty' || activeModuleId.startsWith('faculty-') ? (
               <FacultyDesk initialTab={activeModuleId === 'faculty-evidence' ? 'my-evidence' : 'quick-upload'} />

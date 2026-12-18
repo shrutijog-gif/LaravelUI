@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, Lock, User, AlertCircle, ArrowLeft, Globe, CheckCircle2, Building2, GraduationCap, ShieldCheck, School, FileCheck2, Sparkles } from 'lucide-react';
-import { login } from '../../services/authService';
+import { login, loginAsStudent } from '../../services/authService';
+import { getStoredFeedbackStudents } from '../../data/feedbackData';
 import { getActiveTenant } from '../../data/tenantData';
 import { PortalType } from './PortalLandingPage';
 
@@ -297,6 +298,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           >
             Forgot password?
           </button>
+        </div>
+
+        {/* Quick Student Demo Login */}
+        <div className="mt-5 pt-4 border-t border-gray-100 space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 text-center">
+            Demo Student Login (Feedback)
+          </div>
+          <div className="grid grid-cols-1 gap-1.5">
+            {getStoredFeedbackStudents()
+              .slice(0, 2)
+              .map((stu) => (
+                <button
+                  key={stu.id}
+                  type="button"
+                  onClick={() => {
+                    loginAsStudent(stu);
+                    onLoginSuccess('college');
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 hover:border-blue-400 hover:bg-blue-50/50 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-gray-800 truncate">{stu.name}</div>
+                    <div className="text-[10.5px] text-gray-500 truncate">
+                      {stu.program} · {stu.year}
+                      {stu.division ? ` · ${stu.division}` : ''}
+                    </div>
+                  </div>
+                  <span className="text-[10.5px] font-bold text-blue-700 shrink-0">Sign In →</span>
+                </button>
+              ))}
+          </div>
         </div>
       </div>
 

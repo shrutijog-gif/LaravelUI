@@ -18,11 +18,18 @@ import {
   CheckCircle2,
   BookOpen,
   Workflow,
-  Users
+  Users,
+  MessageSquare
 } from 'lucide-react';
 import { MenuItem } from '../../types/navigation';
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
 import { getStoredNaacCycles, NaacSsrCycle } from '../../data/naacDmsData';
+import {
+  getStoredFeedbackForms,
+  getVisibleFeedbackForms,
+  FeedbackForm,
+} from '../../data/feedbackData';
+import { getStoredAuthUser } from '../../services/authService';
 
 export interface SidebarProps {
   activeItem: string;
@@ -166,6 +173,11 @@ export const superadminMenuItems: MenuItem[] = [
     ],
   },
   {
+    id: 'feedback-module',
+    label: 'Feedback',
+    icon: 'message-square',
+  },
+  {
     id: 'developers-area',
     label: 'Developers Area',
     icon: 'code',
@@ -251,6 +263,11 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
       ],
+    },
+    {
+      id: 'feedback-module',
+      label: 'Feedback',
+      icon: 'message-square',
     },
     {
       id: 'dynamic-modules-group',
@@ -368,6 +385,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [currentTenant, setCurrentTenant] = useState<CollegeTenant>(getActiveTenant());
   const [cycles, setCycles] = useState<NaacSsrCycle[]>(() => getStoredNaacCycles());
+  const [feedbackForms, setFeedbackForms] = useState<FeedbackForm[]>(() => getStoredFeedbackForms());
+  const [authUser, setAuthUser] = useState(() => getStoredAuthUser());
 
   useEffect(() => {
     const handleTenantChange = () => {
@@ -376,20 +395,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const handleCyclesChange = () => {
       setCycles(getStoredNaacCycles());
     };
+    const handleFeedbackChange = () => {
+      setFeedbackForms(getStoredFeedbackForms());
+      setAuthUser(getStoredAuthUser());
+      setOpenSubmenus((prev) => ({ ...prev, 'feedback-module': true }));
+    };
 
     window.addEventListener('tenant-changed', handleTenantChange);
     window.addEventListener('naac-cycles-updated', handleCyclesChange);
+    window.addEventListener('feedback-data-updated', handleFeedbackChange);
+    window.addEventListener('institution-mode-changed', handleFeedbackChange);
+    window.addEventListener('auth-changed', handleFeedbackChange);
     window.addEventListener('storage', handleCyclesChange);
 
     return () => {
       window.removeEventListener('tenant-changed', handleTenantChange);
       window.removeEventListener('naac-cycles-updated', handleCyclesChange);
+      window.removeEventListener('feedback-data-updated', handleFeedbackChange);
+      window.removeEventListener('institution-mode-changed', handleFeedbackChange);
+      window.removeEventListener('auth-changed', handleFeedbackChange);
       window.removeEventListener('storage', handleCyclesChange);
     };
   }, []);
 
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({
     'naac-dms': true,
+    'feedback-module': true,
     'developers-area': false,
     'dynamic-modules-group': false,
     'setup-config': false,
@@ -401,12 +432,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   });
 
   const portalType = typeof window !== 'undefined' ? localStorage.getItem('college_cms_portal_type') : null;
-  const isNaacFaculty = portalType === 'naac-faculty';
-  const isNaacProgram = portalType === 'naac-program';
-  const isNaacSchool = portalType === 'naac-school';
-  const isNaacUniversity = portalType === 'naac-university';
+  const isStudent = Boolean(authUser?.isStudent);
+  const isNaacFaculty = !isStudent && portalType === 'naac-faculty';
+  const isNaacProgram = !isStudent && portalType === 'naac-program';
+  const isNaacSchool = !isStudent && portalType === 'naac-school';
+  const isNaacUniversity = !isStudent && portalType === 'naac-university';
 
-  const isSuperAdmin = portalRole === 'superadmin';
+  const isSuperAdmin = !isStudent && portalRole === 'superadmin';
 
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
     { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
@@ -427,7 +459,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'naac-aqar', label: 'AQAR' },
   ];
 
-  const rawMenuList = isNaacFaculty
+  const studentMenuItems: MenuItem[] = [
+    {
+      id: 'student-feedback',
+      label: 'My Feedbacks',
+      icon: 'message-square',
+    },
+  ];
+
+  const rawMenuList = isStudent
+    ? studentMenuItems
+    : isNaacFaculty
     ? facultyMenuItems
     : isNaacProgram
     ? programCoordinatorMenuItems
@@ -439,11 +481,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ? superadminMenuItems
     : getCollegeAdminMenuItems();
 
+  const getFeedbackChildren = (formsList: FeedbackForm[]): MenuItem[] => {
+    const scopedForms = getVisibleFeedbackForms(formsList, authUser);
+    return [
+      { id: 'feedback-all', label: 'All Feedbacks' },
+      ...scopedForms.map((f) => ({
+        id: `feedback-form-${f.id}`,
+        label: f.menuLabel || f.title,
+        isIndent: true,
+      })),
+    ];
+  };
+
   const menuList = rawMenuList.map((item) => {
     if (item.id === 'naac-dms') {
       return {
         ...item,
         children: getNaacChildren(cycles),
+      };
+    }
+    if (item.id === 'feedback-module') {
+      return {
+        ...item,
+        children: getFeedbackChildren(feedbackForms),
       };
     }
     return item;
@@ -510,6 +570,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Role-Specific Institutional Badge Header in Sidebar */}
+      {isStudent && authUser && (
+        <div className="p-3.5 pb-1 shrink-0">
+          <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-blue-400/30">
+              🎓
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase text-blue-200 tracking-wider">
+                Student Portal
+              </span>
+              <span className="block text-xs font-bold text-white truncate">
+                {authUser.name}
+              </span>
+              <span className="block text-[10px] text-blue-100/80 truncate mt-0.5">
+                {[authUser.studentProgram, authUser.studentYear, authUser.studentDivision]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isNaacFaculty && (
         <div className="p-3.5 pb-0 shrink-0">
           <div className="bg-blue-900/60 border border-blue-400/30 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs">
@@ -583,23 +666,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       {/* Module Search Input */}
-      <div className="p-3.5 shrink-0">
-        <div className="relative">
-          <input
-            type="text"
-            placeholder={
-              isNaacProgram ? "Search department..." : 
-              isNaacSchool ? "Search school..." : 
-              isNaacUniversity ? "Search university..." : 
-              "Search modules..."
-            }
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-xs rounded-lg pl-3 pr-8 py-2 bg-white/15 text-white placeholder-white/60 border border-white/20 focus:outline-none focus:ring-2 focus:ring-white/30"
-          />
-          <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-white/50" />
+      {!isStudent && (
+        <div className="p-3.5 shrink-0">
+          <div className="relative">
+            <input
+              type="text"
+              placeholder={
+                isNaacProgram ? "Search department..." : 
+                isNaacSchool ? "Search school..." : 
+                isNaacUniversity ? "Search university..." : 
+                "Search modules..."
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full text-xs rounded-lg pl-3 pr-8 py-2 bg-white/15 text-white placeholder-white/60 border border-white/20 focus:outline-none focus:ring-2 focus:ring-white/30"
+            />
+            <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-white/50" />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Menu items */}
       <nav className="flex-1 px-3 py-1 space-y-1 overflow-y-auto">
@@ -609,6 +694,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const isActive = 
             activeItem === item.id || 
             (item.id === 'naac-dms' && activeItem.startsWith('naac-')) ||
+            (item.id === 'feedback-module' && activeItem.startsWith('feedback-')) ||
             (isNaacUniversity && (activeItem === 'naac-university' || !activeItem) && item.id === 'univ-dashboard') ||
             (isNaacSchool && (activeItem === 'naac-school' || !activeItem) && item.id === 'school-queue') ||
             (isNaacProgram && (activeItem === 'naac-program' || !activeItem) && item.id === 'naac-aqar');
@@ -621,6 +707,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     toggleSubmenu(item.id);
                     if (item.id === 'naac-dms' && !activeItem.startsWith('naac-')) {
                       handleItemClick('naac-ssr-cycle', 'All Cycles');
+                    }
+                    if (item.id === 'feedback-module' && !activeItem.startsWith('feedback-')) {
+                      handleItemClick('feedback-all', 'All Feedbacks');
                     }
                   } else {
                     handleItemClick(item.id, item.label);
@@ -644,6 +733,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {item.icon === 'workflow' && <Workflow className="w-4 h-4 shrink-0" />}
                   {item.icon === 'users' && <Users className="w-4 h-4 shrink-0" />}
                   {item.icon === 'briefcase' && <Briefcase className="w-4 h-4 shrink-0" />}
+                  {item.icon === 'message-square' && <MessageSquare className="w-4 h-4 shrink-0" />}
                   <span className="truncate">{item.label}</span>
                 </div>
                 {hasChildren && (

@@ -9,6 +9,7 @@
 import { getAllUsersAcrossModes, getStoredRoles, type ManagedUser } from '../data/userRoleData';
 import { setActiveNaacRole, type NaacSimRole } from '../data/naacDmsData';
 import { getStoredInstitutionMode, setStoredInstitutionMode } from '../data/institutionHierarchyData';
+import { getStoredFeedbackStudents, type FeedbackStudent } from '../data/feedbackData';
 
 export interface AuthUser {
   id?: string;
@@ -23,6 +24,11 @@ export interface AuthUser {
   departmentId?: string;
   departmentName?: string;
   isSuperAdmin?: boolean;
+  isStudent?: boolean;
+  studentPrn?: string;
+  studentProgram?: string;
+  studentYear?: string;
+  studentDivision?: string;
 }
 
 const AUTH_KEY = 'college_cms_auth_user';
@@ -144,6 +150,30 @@ export const login = (
     return { success: true };
   }
 
+  // 1b. Check Student Accounts (for Student Feedback Portal login via PRN, username, or email)
+  const students = getStoredFeedbackStudents();
+  const matchedStudent = students.find(
+    (s) =>
+      s.email.trim().toLowerCase() === cleanIdentifier ||
+      s.username.trim().toLowerCase() === cleanIdentifier ||
+      s.prn.trim().toLowerCase() === cleanIdentifier
+  );
+  if (matchedStudent) {
+    const isPasswordValid =
+      cleanPassword === matchedStudent.password ||
+      cleanPassword === 'student123' ||
+      cleanPassword === 'admin' ||
+      cleanPassword === 'password';
+    if (!isPasswordValid) {
+      return {
+        success: false,
+        error: 'Invalid password for this student account.',
+      };
+    }
+    loginAsStudent(matchedStudent);
+    return { success: true };
+  }
+
   // 2. Super Administrator (admin / admin or superadmin / admin) & Preset Demo Portals
   if (cleanPassword === 'admin' || cleanPassword === 'password') {
     let user: AuthUser;
@@ -222,6 +252,7 @@ export const impersonateManagedUser = (managedUser: ManagedUser | null): AuthUse
       isSuperAdmin: true,
     };
     setActiveNaacRole('university');
+    localStorage.removeItem('college_cms_portal_type');
     localStorage.setItem(AUTH_KEY, JSON.stringify(superAdmin));
     window.dispatchEvent(new Event('auth-changed'));
     return superAdmin;
@@ -250,9 +281,29 @@ export const impersonateManagedUser = (managedUser: ManagedUser | null): AuthUse
   };
 
   setActiveNaacRole(mapRoleIdToNaacSimRole(primaryRoleId));
+  localStorage.removeItem('college_cms_portal_type');
   localStorage.setItem(AUTH_KEY, JSON.stringify(authUser));
   window.dispatchEvent(new Event('auth-changed'));
   return authUser;
+};
+
+export const loginAsStudent = (student: FeedbackStudent): void => {
+  const authUser: AuthUser = {
+    id: student.id,
+    username: student.username,
+    name: student.name,
+    email: student.email,
+    role: 'Student',
+    roleId: 'student',
+    isStudent: true,
+    studentPrn: student.prn,
+    studentProgram: student.program,
+    studentYear: student.year,
+    studentDivision: student.division,
+  };
+  localStorage.setItem('college_cms_portal_type', 'student-feedback');
+  localStorage.setItem(AUTH_KEY, JSON.stringify(authUser));
+  window.dispatchEvent(new Event('auth-changed'));
 };
 
 export const logout = (): void => {
