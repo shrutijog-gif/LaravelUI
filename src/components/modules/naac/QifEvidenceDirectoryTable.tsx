@@ -751,7 +751,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   // Filter documents by cycle, role scope (University -> College -> Department), criterion & search
   const filteredDocuments = documents.filter((doc) => {
-    if (cycleId && (doc.cycleId || 'cycle-3') !== cycleId) {
+    if (cycleId && !doc.id?.startsWith('apex-') && (doc.cycleId || 'cycle-3') !== cycleId) {
       return false;
     }
 
@@ -761,6 +761,15 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
         lockedCollegeObj?.id || (collegeFilter !== 'ALL' ? collegeFilter : undefined);
       if (effectiveCollegeId && doc.schoolId !== effectiveCollegeId) {
         return false;
+      }
+      // University-level / Univ Dean view: show only approved documents
+      if (userScopeLevel === 'university') {
+        const isApproved =
+          doc.status === 'university_verified' ||
+          doc.status === 'approved_by_school';
+        if (!isApproved) {
+          return false;
+        }
       }
     }
 
@@ -2720,11 +2729,11 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     )}
                                                   </div>
 
-                                                  {/* Right Side: Approval Dots, Uploader, Date & Actions */}
+                                                    {/* Right Side: Approval Dots, Uploader, Date & Actions */}
                                                   <div className="flex items-center gap-3 shrink-0">
 
-                                                    {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions */}
-                                                    {(() => {
+                                                    {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions (hidden for Univ Dean / University level) */}
+                                                    {!(isUniversity3Tier && userScopeLevel === 'university') && (() => {
                                                       const activeWf = getResolvedWorkflowForScope('naac', isUniversity3Tier ? doc.schoolId : undefined);
                                                       if (activeWf.isEnabled === false || (activeWf.stages?.length || 0) === 0) {
                                                         return null;
