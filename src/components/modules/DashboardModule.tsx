@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   Building2,
   GitBranch,
   FolderKanban,
@@ -179,6 +180,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
   const [workflows, setWorkflows] = useState<ApprovalWorkflowConfig[]>([]);
   const [societyTab, setSocietyTab] = useState<'all' | 'college' | 'school'>('all');
   const [selectedCollegeId, setSelectedCollegeId] = useState<string>('ALL');
+  const [isTasksDrawerOpen, setIsTasksDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpenTasks = () => setIsTasksDrawerOpen(true);
+    window.addEventListener('open-my-tasks-drawer', handleOpenTasks);
+    return () => window.removeEventListener('open-my-tasks-drawer', handleOpenTasks);
+  }, []);
+  const [drawerSchoolId, setDrawerSchoolId] = useState<string | null>(null);
+  const [drawerDeptId, setDrawerDeptId] = useState<string | null>(null);
+  const [remindedSchoolId, setRemindedSchoolId] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState(() => getStoredAuthUser());
 
   const refreshData = () => {
@@ -619,7 +630,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
         {/* ================================================================ */}
         {/* LEFT MAIN COLUMN (8 / 12)                                        */}
         {/* ================================================================ */}
-        <div className="lg:col-span-8 space-y-5 min-w-0">
+        <div className={`${mode === 'multi_college_university' ? 'lg:col-span-12' : 'lg:col-span-8'} space-y-5 min-w-0`}>
           {/* 1. ROLE-ADAPTIVE TOP STRUCTURE CARD (Department View / Constituent College View / University or Institution View) */}
           {userDashboardLevel === 'department' && userDepartment ? (
             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -643,14 +654,36 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => navigate('naac-quick-drop', 'Quick Evidence Drop')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Upload Evidence</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {['hod', 'college_iqac', 'dean'].includes(currentUser?.roleId || '') && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('naac-latest-cycle-documents', 'Latest Cycle Documents')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Approve Documents</span>
+                      {(() => {
+                        const pendingApproveCount = scopedDocs.filter(
+                          (d) => d.status !== 'university_verified' && d.status !== 'changes_requested'
+                        ).length;
+                        return pendingApproveCount > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white text-emerald-700">
+                            {pendingApproveCount}
+                          </span>
+                        ) : null;
+                      })()}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate('naac-quick-drop', 'Quick Evidence Drop')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Upload Evidence</span>
+                  </button>
+                </div>
               </div>
 
               <div className="p-5 space-y-4">
@@ -734,26 +767,39 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
           ) : userDashboardLevel === 'college' && userCollege ? (
             /* CONSTITUENT COLLEGE LEVEL (College Dean / College IQAC — ONLY their college's departments!) */
             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-purple-50/30 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <InstitutionLogoBadge unitId={userCollege.id} size={38} />
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      {userCollege.name}
-                    </h2>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {userCollege.departments.length} Departments
-                    </span>
-                  </div>
+              <div className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate('naac-latest-cycle-documents', 'Latest Cycle Documents')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Approve Documents</span>
+                    {(() => {
+                      const pendingApproveCount = scopedDocs.filter(
+                        (d) =>
+                          d.status !== 'university_verified' &&
+                          d.status !== 'approved_by_school' &&
+                          d.status !== 'changes_requested'
+                      ).length;
+                      return pendingApproveCount > 0 ? (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white text-emerald-700">
+                          {pendingApproveCount}
+                        </span>
+                      ) : null;
+                    })()}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('naac-quick-drop', 'Quick Evidence Drop')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Upload Evidence</span>
+                  </button>
                 </div>
-
-                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
-                  {profile.shortName}
-                </span>
-              </div>
-
-              <div className="p-5">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {userCollege.departments.map((dept, idx) => {
                     const visual = DEPT_VISUALS[idx % DEPT_VISUALS.length];
                     const deptDocs = scopedDocs.filter((d) =>
@@ -765,7 +811,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                     return (
                       <div
                         key={dept.id}
-                        onClick={() => navigate('naac-evidence-directory', 'Evidence Directory')}
+                        onClick={() => setDrawerDeptId(dept.id)}
                         className={`group rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${visual.border}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -779,11 +825,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                           </span>
                         </div>
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-500">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                             {deptDocs.length} Docs
                           </span>
-                          <span className="font-bold text-emerald-700">
-                            {deptVerified} Verified
+                          <span className="font-medium text-slate-500 inline-flex items-center gap-1.5">
+                            <span>Click to view</span>
+                            <ArrowRight className="w-4 h-4 text-slate-500" />
                           </span>
                         </div>
                       </div>
@@ -936,7 +983,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
 
               {/* Multi-College University: Section 1 — 3 Constituent Colleges with Clean Dept List & NAAC Readiness */}
               {mode === 'multi_college_university' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   {profile.schools.map((college, idx) => {
                     const accent = COLLEGE_ACCENTS[idx % COLLEGE_ACCENTS.length];
                     const isSelected = selectedCollegeId === college.id;
@@ -963,7 +1010,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                       <div
                         key={college.id}
                         onClick={() =>
-                          setSelectedCollegeId((prev) => (prev === college.id ? 'ALL' : college.id))
+                          setDrawerSchoolId(college.id)
                         }
                         className={`group rounded-xl border bg-white p-4 transition-all duration-200 flex flex-col justify-between h-full cursor-pointer ${
                           isSelected
@@ -1008,20 +1055,15 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                         </div>
 
                         {/* NAAC Readiness Strip */}
-                        <div className="pt-3 mt-3.5 border-t border-slate-100 space-y-1.5">
+                        <div className="pt-3 mt-3.5 border-t border-slate-100">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-500">
-                              {colDocs.length} SSR Docs
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                              {colDocs.length}  Docs
                             </span>
-                            <span className="font-bold text-emerald-700">
-                              {colVerified} Verified ({colPct}%)
+                            <span className="font-medium text-slate-500 inline-flex items-center gap-1.5">
+                              <span>View details</span>
+                              <ArrowRight className="w-4 h-4 text-slate-500" />
                             </span>
-                          </div>
-                          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300"
-                              style={{ width: `${colPct}%` }}
-                            />
                           </div>
                         </div>
                       </div>
@@ -1066,7 +1108,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                         <School className="w-3.5 h-3.5 text-amber-600" />
                         <span>{societySchools.length} Schools</span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         {societySchools.map((unit) => (
                           <div
                             key={unit.id}
@@ -1198,35 +1240,19 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                     </div>
                   </div>
 
-                  {/* Quick College Filter Tabs synced with Constituent Colleges above */}
-                  <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCollegeId('ALL')}
-                      className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                        selectedCollegeId === 'ALL'
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      All
-                    </button>
+                  {/* College Filter Dropdown for Graph */}
+                  <select
+                    value={selectedCollegeId}
+                    onChange={(e) => setSelectedCollegeId(e.target.value)}
+                    className="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
+                  >
+                    <option value="ALL">All Constituent Colleges</option>
                     {profile.schools.map((school) => (
-                      <button
-                        key={school.id}
-                        type="button"
-                        onClick={() => setSelectedCollegeId(school.id)}
-                        className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                          selectedCollegeId === school.id
-                            ? 'bg-white text-blue-700 shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                        title={school.name}
-                      >
-                        {school.code}
-                      </button>
+                      <option key={school.id} value={school.id}>
+                        {school.name} ({school.code})
+                      </option>
                     ))}
-                  </div>
+                  </select>
                 </div>
 
                 {/* Shared Compact Status Legend */}
@@ -1830,9 +1856,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
         </div>
 
         {/* ================================================================ */}
-        {/* RIGHT VERTICAL SECTION: MY TASKS (4 / 12 — aligned flush with top) */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-0 self-start">
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs flex flex-col overflow-hidden min-h-[560px] max-h-[calc(100vh-7.5rem)]">
+        {/* RIGHT VERTICAL SECTION: MY TASKS (4 / 12 — aligned flush with top, or Drawer in Multi-College University) */}
+        {(mode !== 'multi_college_university' || isTasksDrawerOpen) && (
+        <aside
+          onClick={mode === 'multi_college_university' ? () => setIsTasksDrawerOpen(false) : undefined}
+          className={mode === 'multi_college_university' ? 'fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]' : 'lg:col-span-4 lg:sticky lg:top-0 self-start'}
+        >
+          <div
+            onClick={mode === 'multi_college_university' ? (e) => e.stopPropagation() : undefined}
+            className={mode === 'multi_college_university' ? 'w-full max-w-md bg-white h-full shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right' : 'bg-white rounded-2xl border border-slate-200/90 shadow-xs flex flex-col overflow-hidden min-h-[560px] max-h-[calc(100vh-7.5rem)]'}
+          >
             {/* Clean Light Header — Universal My Tasks (no NAAC-only tabs) */}
             <div className="px-4 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-blue-50/30 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -1897,11 +1930,291 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
             {/* Subtle Footer */}
             <div className="px-4 py-2.5 bg-white border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
               <span>Tasks across all modules</span>
-              <span className="font-semibold text-slate-600">{unifiedTasks.length} open</span>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-slate-600">{unifiedTasks.length} open</span>
+                {mode === 'multi_college_university' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsTasksDrawerOpen(false)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                  >
+                    Close
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </aside>
+        )}
       </div>
+
+      {/* School NAAC Status Drawer */}
+      {drawerSchoolId && (() => {
+        const school = profile.schools.find((s) => s.id === drawerSchoolId);
+        if (!school) return null;
+        const schoolDocs = activeCycleDocs.filter((d) => d.schoolId === school.id);
+        const verifiedCount = schoolDocs.filter((d) => d.status === 'university_verified').length;
+        const inReviewCount = schoolDocs.filter((d) => d.status !== 'university_verified' && d.status !== 'changes_requested').length;
+        const reuploadCount = schoolDocs.filter((d) => d.status === 'changes_requested').length;
+        const pct = schoolDocs.length > 0 ? Math.round((verifiedCount / schoolDocs.length) * 100) : 0;
+
+        return (
+          <div
+            onClick={() => setDrawerSchoolId(null)}
+            className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right"
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                    {school.code} • School NAAC Status
+                  </div>
+                  <h3 className="text-base font-extrabold text-slate-900">{school.name}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerSchoolId(null)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-5 space-y-5 overflow-y-auto flex-1">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                      College IQAC Coordinator
+                    </div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {school.deanName || 'College IQAC Coordinator'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemindedSchoolId(school.id);
+                      setTimeout(() => setRemindedSchoolId(null), 2500);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      remindedSchoolId === school.id
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}
+                    title="Send NAAC reminder to College IQAC Coordinator"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>{remindedSchoolId === school.id ? 'Reminded ✓' : 'Remind'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-center">
+                    <div className="text-lg font-extrabold text-emerald-700">{verifiedCount}</div>
+                    <div className="text-[10.5px] font-semibold text-emerald-800">Verified</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-center">
+                    <div className="text-lg font-extrabold text-amber-700">{inReviewCount}</div>
+                    <div className="text-[10.5px] font-semibold text-amber-800">In Review</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-center">
+                    <div className="text-lg font-extrabold text-rose-700">{reuploadCount}</div>
+                    <div className="text-[10.5px] font-semibold text-rose-800">Re-upload</div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span>NAAC Readiness</span>
+                    <span className="text-emerald-700">{pct}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-800">
+                    Departments ({school.departments.length})
+                  </div>
+                  <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+                    {school.departments.map((dept) => {
+                      const deptDocs = schoolDocs.filter((d) =>
+                        docMatchesDepartment(d, dept.name, dept.id, dept.code)
+                      ).length;
+                      return (
+                        <div key={dept.id} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                          <div>
+                            <div className="font-semibold text-slate-900">{dept.name}</div>
+                            <div className="text-[11px] text-slate-500">HOD: {dept.hodName}</div>
+                          </div>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                              deptDocs > 0
+                                ? 'bg-blue-50 text-blue-700'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {deptDocs} Docs
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {(() => {
+                      const unassignedCount = schoolDocs.filter(
+                        (d) =>
+                          !school.departments.some((dept) =>
+                            docMatchesDepartment(d, dept.name, dept.id, dept.code)
+                          )
+                      ).length;
+                      if (unassignedCount === 0) return null;
+                      return (
+                        <div className="px-3.5 py-2.5 flex items-center justify-between text-xs bg-slate-50/70">
+                          <div>
+                            <div className="font-semibold text-slate-700">School-level / General</div>
+                            <div className="text-[11px] text-slate-500">Not mapped to a specific department</div>
+                          </div>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                            {unassignedCount} Docs
+                          </span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDrawerSchoolId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerSchoolId(null);
+                    onNavigate?.('naac-latest-cycle-documents', 'Latest Cycle Documents');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  View School Documents →
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Department NAAC Progress Drawer (College Coordinator) */}
+      {drawerDeptId && userCollege && (() => {
+        const dept = userCollege.departments.find((d) => d.id === drawerDeptId);
+        if (!dept) return null;
+        const deptDocs = scopedDocs.filter((d) => docMatchesDepartment(d, dept.name, dept.id, dept.code));
+        const verifiedCount = deptDocs.filter((d) => d.status === 'university_verified').length;
+        const inReviewCount = deptDocs.filter((d) => d.status !== 'university_verified' && d.status !== 'changes_requested').length;
+        const reuploadCount = deptDocs.filter((d) => d.status === 'changes_requested').length;
+
+        return (
+          <div
+            onClick={() => setDrawerDeptId(null)}
+            className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right"
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-purple-600">
+                    {dept.code || 'DEPT'} • Department NAAC Progress
+                  </div>
+                  <h3 className="text-base font-extrabold text-slate-900">{dept.name}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerDeptId(null)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-5 space-y-5 overflow-y-auto flex-1">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-center">
+                    <div className="text-lg font-extrabold text-emerald-700">{verifiedCount}</div>
+                    <div className="text-[10.5px] font-semibold text-emerald-800">Verified</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-center">
+                    <div className="text-lg font-extrabold text-amber-700">{inReviewCount}</div>
+                    <div className="text-[10.5px] font-semibold text-amber-800">In Review</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-center">
+                    <div className="text-lg font-extrabold text-rose-700">{reuploadCount}</div>
+                    <div className="text-[10.5px] font-semibold text-rose-800">Re-upload</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-800">
+                    NAAC Progress by Criterion (C1–C7)
+                  </div>
+                  <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+                    {[1, 2, 3, 4, 5, 6, 7].map((cNum) => {
+                      const critLabel = `Criterion ${cNum}`;
+                      const critDocs = deptDocs.filter(
+                        (d) => (d.criterionCode || 'Criterion 1').toLowerCase() === critLabel.toLowerCase()
+                      );
+                      const critVerified = critDocs.filter((d) => d.status === 'university_verified').length;
+                      return (
+                        <div key={cNum} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-800">{critLabel}</span>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${critDocs.length > 0 ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
+                              {critDocs.length} Docs
+                            </span>
+                            {critVerified > 0 && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                                {critVerified} Verified
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDrawerDeptId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerDeptId(null);
+                    navigate('naac-evidence-directory', 'Evidence Directory');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  View Department Documents →
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

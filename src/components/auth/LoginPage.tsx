@@ -27,8 +27,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     if (portalType === 'naac-faculty') return 'faculty.member';
     if (portalType === 'society') {
       const users = getStoredUsers('multi_college_university');
-      const univUser = users.find((u) => u.roleIds?.includes('university_iqac')) || users[0];
-      return univUser?.username || 'society.admin';
+      const univUser = users.find((u) => u.roleIds?.includes('university_iqac'));
+      return univUser?.username || 'iqac.director';
     }
     if (portalType === 'superadmin') return 'superadmin';
     return 'admin';
@@ -62,7 +62,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-university') {
       return {
-        parentTitle: 'ITM University',
+        parentTitle: 'ITM Skills University',
         parentClass: 'text-purple-600',
         title: 'University NAAC / IQAC Portal',
         subtitle: 'Sign in as University Coordinator to monitor all 5 schools and consolidate master SSR records.',
@@ -72,7 +72,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-school') {
       return {
-        parentTitle: 'ITM University',
+        parentTitle: 'ITM Skills University',
         parentClass: 'text-blue-600',
         title: 'School Coordinator Portal',
         subtitle: 'Sign in as School Coordinator to review and approve submissions across departmental programs.',
@@ -82,7 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-program') {
       return {
-        parentTitle: 'ITM University',
+        parentTitle: 'ITM Skills University',
         parentClass: 'text-emerald-600',
         title: 'Program Coordinator Portal',
         subtitle: 'Sign in as Program Coordinator to compile and submit Criteria 1–7 evidence proofs.',
@@ -92,7 +92,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-faculty') {
       return {
-        parentTitle: 'ITM University',
+        parentTitle: 'ITM Skills University',
         parentClass: 'text-amber-600',
         title: 'Faculty Member Portal',
         subtitle: 'Sign in as Faculty Member to quickly drop academic, research, and mentoring evidence proofs with AI metric tagging.',
@@ -184,18 +184,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Select Portal</span>
           </button>
-        )}
-        {onVisitStorefront && (
-          <a
-            href="?mode=storefront"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/90 hover:text-white bg-black/40 hover:bg-black/60 backdrop-blur-md px-3.5 py-2 rounded-xl transition-all shadow-md cursor-pointer border border-white/10 no-underline"
-            title="Visit Website"
-          >
-            <Globe className="w-3.5 h-3.5 text-blue-300" />
-            <span>Visit Website</span>
-          </a>
         )}
       </div>
 
@@ -313,16 +301,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             {(() => {
               const users = getStoredUsers('multi_college_university');
               const univIqac = users.find((u) => u.roleIds?.includes('university_iqac')) || users[0];
-              const univDean = univIqac;
               const collegeIqac = users.find((u) => u.roleIds?.includes('college_iqac'));
               const deptHead = users.find((u) => u.roleIds?.includes('hod'));
               const deptFaculty = users.find((u) => u.roleIds?.includes('faculty')) || users.find((u) => u.roleIds?.includes('department_iqac'));
               const quickRoles = [
-                { label: 'Univ Dean', sub: 'University Level • All Colleges', user: univDean },
                 { label: 'Univ IQAC Coordinator', sub: 'University Level • NAAC Nodal', user: univIqac },
                 { label: 'College IQAC Coordinator', sub: collegeIqac?.assignments?.[0]?.schoolName || 'College Level', user: collegeIqac },
                 { label: 'Department Head', sub: deptHead?.assignments?.[0]?.departmentName || 'Department Level', user: deptHead },
-                { label: 'Dept Faculty', sub: deptFaculty?.assignments?.[0]?.departmentName || 'Department Level', user: deptFaculty },
+                { label: 'Department Faculty', sub: deptFaculty?.assignments?.[0]?.departmentName || 'Department Level', user: deptFaculty },
               ].filter((item) => Boolean(item.user));
 
               return quickRoles.map(({ label, sub, user }) => (

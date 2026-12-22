@@ -165,7 +165,7 @@ export const superadminMenuItems: MenuItem[] = [
     label: 'NAAC',
     icon: 'circle',
     children: [
-      { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
+      { id: 'naac-quick-drop', label: 'NAAC Documents' },
       { id: 'naac-framework-master', label: 'Framework Master' },
       { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
       { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
@@ -247,12 +247,17 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       label: 'NAAC',
       icon: 'circle',
       children: [
-        { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
+        { id: 'naac-quick-drop', label: 'NAAC Documents' },
         { id: 'naac-framework-master', label: 'Framework Master' },
         { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
       ],
+    },
+    {
+      id: 'approval-flow',
+      label: 'Approver Flow',
+      icon: 'workflow',
     },
     {
       id: 'developers-area',
@@ -278,7 +283,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'module-studio', label: 'Custom Module Studio ⚡' },
         { id: 'setup-email-template', label: 'Email Template' },
         { id: 'setup-manage-users', label: 'Manage Users' },
-        { id: 'approval-flow', label: 'Approver Flow' },
       ],
     },
   ];
@@ -354,7 +358,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSuperAdmin = !isStudent && portalRole === 'superadmin';
 
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
-    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
+    { id: 'naac-quick-drop', label: 'NAAC Documents' },
     { id: 'naac-framework-master', label: 'Framework Master' },
     { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
     { id: 'naac-ssr-cycle', label: 'SSR Cycles' },

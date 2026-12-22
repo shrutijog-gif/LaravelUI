@@ -93,6 +93,7 @@ interface QifEvidenceDirectoryTableProps {
   initialCriterionCode?: string;
   initialMetricCode?: string;
   initialToastMessage?: string;
+  readOnly?: boolean;
 }
 
 export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps> = ({
@@ -104,6 +105,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   initialCriterionCode,
   initialMetricCode,
   initialToastMessage,
+  readOnly = false,
 }) => {
   const isBinaryRegime = regime === 'binary_10';
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
@@ -182,12 +184,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
   ]);
 
   // If this user is assigned to specific Criterion/Attribute team(s), automatically show ONLY those criteria
-  const isScopedToAssignedCriteria = Boolean(
-    effectiveAuthUserId &&
-      !authUser?.isSuperAdmin &&
-      !(isUniversity3Tier && authUser?.roleId === 'university_iqac') &&
-      assignedCriterionCodes.size > 0
-  );
+  const isScopedToAssignedCriteria = false;
 
   const visibleCriteria = React.useMemo(
     () =>
@@ -269,7 +266,33 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
     );
   })();
 
-  const [collegeFilter, setCollegeFilter] = useState<string>('ALL');
+  const [isCollegeDropdownOpen, setIsCollegeDropdownOpen] = useState(false);
+  const [naacReadyDocIds, setNaacReadyDocIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('naac_ready_doc_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleNaacReadyDoc = (docId: string) => {
+    setNaacReadyDocIds((prev) => {
+      const next = prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId];
+      try {
+        localStorage.setItem('naac_ready_doc_ids', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+  const [collegeFilter, setCollegeFilter] = useState<string>(() => {
+    try {
+      return localStorage.getItem('naac_selected_school_filter') || 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
 
   // Resolve available departments for the active scope
@@ -895,29 +918,13 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                isBinaryRegime
-                  ? 'bg-purple-50 text-purple-700 border-purple-200/80'
-                  : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
-              }`}
-              title={`${activeFramework.manualName} (${activeFramework.editionYear}) — ${NAAC_CRITERIA_SUMMARY.length} ${isBinaryRegime ? 'Attributes' : 'Criteria'}, ${KEY_INDICATORS.length} Indicators, ${NAAC_METRICS_LIST.length} Metrics`}
-            >
-              <span>
-                {isBinaryRegime
-                  ? 'Binary & MBGA (10 Attributes)'
-                  : activeFramework.manualName.replace(/\s*\(7 Criteria RAF\)/i, '')}
-              </span>
-              <span className={isBinaryRegime ? 'text-purple-300' : 'text-indigo-300'}>•</span>
-              <span>{visibleMetrics.length} Metrics</span>
-            </span>
 
             <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap shrink-0">
               {filteredDocuments.length} Documents
             </span>
 
             {/* Direct Upload Document Button */}
-            {!(isUniversity3Tier && userScopeLevel === 'university') && (
+            {!readOnly && (
               <button
                 type="button"
                 onClick={() => openUploadModal()}
@@ -974,7 +981,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             </div>
 
             {/* My Assigned Filter Toggle (only when not already auto-scoped to assigned criteria) */}
-            {!isScopedToAssignedCriteria && authUser?.id && (() => {
+            {false && !isScopedToAssignedCriteria && !(isUniversity3Tier && userScopeLevel === 'university') && authUser?.id && (() => {
               const myAssignedMetricCount = NAAC_METRICS_LIST.filter((m) =>
                 resolveMetricOwners(
                   cycleId,
@@ -1022,26 +1029,69 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Role-Aware Scope Filter */}
+            {isScopedToAssignedCriteria && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                <span>Assigned: {Array.from(assignedCriterionCodes).join(', ')}</span>
+              </span>
+            )}
+
             {isUniversity3Tier && userScopeLevel === 'university' && (
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
                   College:
                 </span>
-                <select
-                  value={collegeFilter}
-                  onChange={(e) => {
-                    setCollegeFilter(e.target.value);
-                    setDepartmentFilter('ALL');
-                  }}
-                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-blue-200 rounded-lg outline-none focus:border-blue-500 cursor-pointer text-blue-900 max-w-[200px]"
-                >
-                  <option value="ALL">All Constituent Colleges</option>
-                  {MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsCollegeDropdownOpen((prev) => !prev)}
+                    className="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-semibold bg-white border border-blue-200 rounded-lg hover:border-blue-400 cursor-pointer text-blue-900 max-w-[230px]"
+                  >
+                    {collegeFilter !== 'ALL' && (
+                      <InstitutionLogoBadge unitId={collegeFilter} size={16} />
+                    )}
+                    <span className="truncate">
+                      {collegeFilter === 'ALL'
+                        ? 'All Constituent Colleges'
+                        : MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.find((s) => s.id === collegeFilter)?.name || 'Select College'}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  </button>
+
+                  {isCollegeDropdownOpen && (
+                    <div className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-50">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCollegeFilter('ALL');
+                          setDepartmentFilter('ALL');
+                          setIsCollegeDropdownOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2 hover:bg-blue-50 cursor-pointer ${
+                          collegeFilter === 'ALL' ? 'bg-blue-50 text-blue-800' : 'text-slate-700'
+                        }`}
+                      >
+                        <span>All Constituent Colleges</span>
+                      </button>
+                      {MULTI_COLLEGE_UNIVERSITY_PROFILE.schools.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setCollegeFilter(s.id);
+                            setDepartmentFilter('ALL');
+                            setIsCollegeDropdownOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2 hover:bg-blue-50 cursor-pointer ${
+                            collegeFilter === s.id ? 'bg-blue-50 text-blue-800' : 'text-slate-700'
+                          }`}
+                        >
+                          <InstitutionLogoBadge unitId={s.id} size={18} />
+                          <span className="truncate">{s.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1825,7 +1875,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                         <div className="flex items-center gap-2 shrink-0">
                                           {/* Answer button (always visible & clickable on RAF 7 Criteria; drawer opens read-only when submitted/approved) */}
-                                          {isQlmMetric && !metric.isLegacy && (
+                                          {false && isQlmMetric && !metric.isLegacy && (
                                             <button
                                               type="button"
                                               onClick={(e) => {
@@ -1845,7 +1895,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               <span>Answer</span>
                                             </button>
                                           )}
-                                          {isQnmMetric && !metric.isLegacy && (
+                                          {false && isQnmMetric && !metric.isLegacy && (
                                             <button
                                               type="button"
                                               onClick={(e) => {
@@ -1875,7 +1925,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               <Lock className="w-3 h-3" />
                                               <span>Read-only</span>
                                             </span>
-                                          ) : !(isUniversity3Tier && userScopeLevel === 'university') ? (
+                                          ) : !readOnly ? (
                                             <button
                                               type="button"
                                               onClick={(e) => {
@@ -2516,8 +2566,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
                                             const shouldGroupByCollege =
                                               isUniversity3Tier &&
-                                              userScopeLevel === 'university' &&
-                                              collegeFilter === 'ALL';
+                                              userScopeLevel === 'university';
 
                                             const getCollegeTheme = (schoolId: string) => {
                                               if (schoolId === 'school-biz') {
@@ -2737,9 +2786,44 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                                     {/* Right Side: Approval Dots, Uploader, Date & Actions */}
                                                   <div className="flex items-center gap-3 shrink-0">
 
+                                                    {/* Per-document NAAC Ready toggle for Univ IQAC Coordinator */}
+                                                    {isScopedToAssignedCriteria && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                <span>Assigned: {Array.from(assignedCriterionCodes).join(', ')}</span>
+              </span>
+            )}
+
+            {isUniversity3Tier && userScopeLevel === 'university' && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          toggleNaacReadyDoc(doc.id);
+                                                        }}
+                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                                                          naacReadyDocIds.includes(doc.id)
+                                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                                            : 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
+                                                        }`}
+                                                      >
+                                                        <span>{naacReadyDocIds.includes(doc.id) ? 'NAAC Ready ✓' : 'Mark as NAAC Ready'}</span>
+                                                      </button>
+                                                    )}
+
                                                     {/* Dynamic Approval Progress Dots + Role-Gated Approve / Reject Actions (hidden for Univ Dean / University level) */}
                                                     {!(isUniversity3Tier && userScopeLevel === 'university') && (() => {
-                                                      const activeWf = getResolvedWorkflowForScope('naac', isUniversity3Tier ? doc.schoolId : undefined);
+                                                      const uploaderUser = activeUsersList.find(
+                                                        (u) =>
+                                                          (doc.submittedByFacultyId && u.id === doc.submittedByFacultyId) ||
+                                                          (doc.uploadedBy && u.name === doc.uploadedBy)
+                                                      );
+                                                      const uploaderRoleId = uploaderUser?.roleIds?.[0];
+                                                      const activeWf = getResolvedWorkflowForScope(
+                                                        'naac',
+                                                        isUniversity3Tier ? doc.schoolId : undefined,
+                                                        undefined,
+                                                        uploaderRoleId
+                                                      );
                                                       if (activeWf.isEnabled === false || (activeWf.stages?.length || 0) === 0) {
                                                         return null;
                                                       }

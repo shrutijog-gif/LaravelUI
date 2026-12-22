@@ -664,7 +664,7 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
   const [isAiBoxOpen, setIsAiBoxOpen] = useState<boolean>(false);
 
   // AI Filing Mode State (Default ON for 'Let AI do the filing')
-  const [useAi, setUseAi] = useState<boolean>(true);
+  const [useAi, setUseAi] = useState<boolean>(false);
   const [autoCompleteFiling, setAutoCompleteFiling] = useState<boolean>(false);
   const [autoFiledNotice, setAutoFiledNotice] = useState<{
     count: number;
@@ -5006,13 +5006,13 @@ Respond in JSON ONLY:
         </div>
 
         {/* Select Cycle Dropdown / Locked Cycle Name Above Droppable Area */}
-        <div className="mb-4 flex items-center justify-center">
+        <div className="mb-4 flex flex-wrap items-center justify-center gap-2.5">
           <div className="inline-flex items-center gap-2.5 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs">
             <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
               Cycle:
             </span>
-            {isInsideCycle ? (
+            {isInsideCycle || ['faculty', 'hod', 'department_iqac'].includes(getStoredAuthUser()?.roleId || '') ? (
               <span className="text-xs sm:text-sm font-bold text-gray-900 pr-1">
                 {activeCycleObj
                   ? `${activeCycleObj.cycleNumber} : ${activeCycleObj.yearFrom} to ${activeCycleObj.yearTo}`
@@ -5054,6 +5054,43 @@ Respond in JSON ONLY:
         </div>
 
         
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof onOpenEvidenceDirectory === 'function') {
+                onOpenEvidenceDirectory();
+              } else {
+                window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'));
+              }
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer"
+          >
+            <span>View or Upload in Document List</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-600 text-white">
+              {getStoredNaacDocuments().length}
+            </span>
+            <span>→</span>
+          </button>
+
+          {['hod', 'college_iqac', 'dean'].includes(getStoredAuthUser()?.roleId || '') && (
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof onOpenEvidenceDirectory === 'function') {
+                  onOpenEvidenceDirectory();
+                } else {
+                  window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'));
+                }
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer"
+            >
+              <span>Approve Documents</span>
+              <span>→</span>
+            </button>
+          )}
+        </div>
+
         <form onSubmit={handleSubmit} className="w-full space-y-4">
           {/* Hidden File Input (Supports Multiple Files) */}
           <input

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal, Check, Users, ChevronDown, GraduationCap } from 'lucide-react';
+import { Menu, Globe, ShieldCheck, Layers, LogOut, RotateCcw, SlidersHorizontal, Check, Users, ChevronDown, GraduationCap, Building2 } from 'lucide-react';
 import { getActiveTenant, CollegeTenant } from '../../data/tenantData';
 import { logout, getStoredAuthUser, impersonateManagedUser, loginAsStudent } from '../../services/authService';
 import { getStoredFeedbackStudents, type FeedbackStudent } from '../../data/feedbackData';
@@ -8,6 +8,7 @@ import { resetQualitativeDemoData } from '../../data/naacQualitativeData';
 import { resetQuantitativeDemoData } from '../../data/naacQuantitativeData';
 import { getStoredUsers, getStoredRoles, type ManagedUser } from '../../data/userRoleData';
 import { DemoSettingsDrawer } from './DemoSettingsDrawer';
+import { InstitutionLogoBadge } from '../common/InstitutionLogoBadge';
 import {
   getStoredInstitutionMode,
   getActiveInstitutionProfile,
@@ -106,7 +107,11 @@ export const Header: React.FC<HeaderProps> = ({
     setTimeout(() => setResetToast(null), 3500);
   };
 
-  const demoModeLabel = demoProfile.trackLabel;
+  const demoModeLabel = currentUser?.schoolName
+    ? `ITM Skills University > ${currentUser.schoolName}`
+    : currentUser?.departmentName && currentUser.departmentName !== 'All Departments'
+    ? currentUser.departmentName
+    : 'University';
   const demoInstitutionName = demoProfile.name;
 
   // Group & order users top-down by role hierarchy: University/Society -> College -> Department
@@ -146,9 +151,15 @@ export const Header: React.FC<HeaderProps> = ({
     const sortByRank = (list: ManagedUser[]) =>
       [...list].sort((a, b) => getUserRoleRank(a).order - getUserRoleRank(b).order);
 
-    const topUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'top'));
-    const collegeUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'college'));
-    const deptUsers = sortByRank(trackUsers.filter((u) => getUserRoleRank(u).tier === 'department'));
+    const ALLOWED_SWITCH_ROLES = ['university_iqac', 'college_iqac', 'hod', 'faculty'];
+    const filteredTrackUsers = trackUsers.filter((u) => {
+      const rid = u.assignments?.[0]?.roleId || u.roleIds?.[0] || '';
+      return ALLOWED_SWITCH_ROLES.includes(rid);
+    });
+
+    const topUsers = sortByRank(filteredTrackUsers.filter((u) => getUserRoleRank(u).tier === 'top'));
+    const collegeUsers = sortByRank(filteredTrackUsers.filter((u) => getUserRoleRank(u).tier === 'college'));
+    const deptUsers = sortByRank(filteredTrackUsers.filter((u) => getUserRoleRank(u).tier === 'department'));
 
     return [
       { key: 'top', label: topLabel, users: topUsers },
@@ -275,28 +286,13 @@ export const Header: React.FC<HeaderProps> = ({
           className="cursor-default group flex items-center gap-2 sm:gap-2.5"
           title={`${currentTenant.name} — ${currentTenant.subtitle}`}
         >
-          <div 
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center p-1 bg-white shadow-xs transition-all shrink-0 group-hover:scale-105"
-            style={{ borderColor: `${currentTenant.primaryColor}40` }}
-          >
-            {(currentTenant.logoType === 'elite-crest' || currentTenant.logoType === 'lady-irwin') && (
-              <div className="w-7 h-7 rounded-full bg-[#0f2748] text-amber-300 flex items-center justify-center font-black text-xs shadow-xs">
-                🎓
-              </div>
-            )}
-
-            {(currentTenant.logoType === 'elite-tech' || currentTenant.logoType === 'university-crest') && (
-              <div className="w-7 h-7 rounded-full bg-slate-900 text-cyan-300 flex items-center justify-center font-bold text-xs">
-                ⚡
-              </div>
-            )}
-
-            {(currentTenant.logoType === 'elite-agri' || currentTenant.logoType === 'kvk-leaf') && (
-              <div className="w-7 h-7 rounded-full bg-emerald-800 text-emerald-200 flex items-center justify-center font-bold text-xs">
-                🌿
-              </div>
-            )}
-          </div>
+          {currentUser?.schoolId ? (
+            <InstitutionLogoBadge unitId={currentUser.schoolId} size={36} />
+          ) : (
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0f172a] to-[#1e3a8a] text-white flex items-center justify-center shadow-xs shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+          )}
         </div>
       </div>
 
@@ -318,9 +314,15 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'bg-blue-600'
             }`}
           />
-          <span className="text-slate-500 font-semibold whitespace-nowrap">{demoModeLabel}</span>
-          <span className="text-slate-300">•</span>
-          <span className="text-slate-900 font-bold truncate">{demoInstitutionName}</span>
+          <span className="text-slate-700 font-semibold whitespace-nowrap">
+            {demoModeLabel === 'University' ? 'ITM Skills University' : demoModeLabel}
+          </span>
+          {!currentUser?.schoolName && demoModeLabel !== 'University' && (
+            <>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-900 font-bold truncate">{demoInstitutionName}</span>
+            </>
+          )}
         </span>
 
         {/* Reset Demo Button */}
@@ -338,6 +340,14 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('open-my-tasks-drawer'))}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+        >
+          <span>My Tasks</span>
+        </button>
 
         {/* User Identity Bar (Name, Role, College) + Avatar Circle & Dropdown */}
         <div className="relative" ref={profileMenuRef}>

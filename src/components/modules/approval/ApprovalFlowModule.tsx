@@ -514,14 +514,6 @@ export const ApprovalFlowModule: React.FC = () => {
                         <span className="font-bold text-sm text-gray-900 group-hover:text-blue-700 transition-colors block">
                           {wf.workflowTitle || wf.scopeTargetName}
                         </span>
-                        {isUniversity3Tier && (
-                          <span className="text-[11px] text-gray-500 block mt-0.5">
-                            {wf.scopeTargetName}
-                            <span className="text-gray-400 ml-1.5">
-                              ({wf.scopeTargetId === 'all' ? 'Default Policy' : 'College Policy'})
-                            </span>
-                          </span>
-                        )}
                       </td>
 
                       {/* Module */}

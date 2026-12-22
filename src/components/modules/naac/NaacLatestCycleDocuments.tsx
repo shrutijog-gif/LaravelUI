@@ -1,13 +1,17 @@
 import React from 'react';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { QifEvidenceDirectoryTable } from './QifEvidenceDirectoryTable';
 import { MULTI_COLLEGE_UNIVERSITY_PROFILE } from '../../../data/institutionHierarchyData';
+import { getStoredAuthUser } from '../../../services/authService';
+import { getStoredNaacCycles } from '../../../data/naacDmsData';
 
 interface NaacLatestCycleDocumentsProps {
   onBack?: () => void;
 }
 
 export const NaacLatestCycleDocuments: React.FC<NaacLatestCycleDocumentsProps> = ({ onBack }) => {
+  const cycles = getStoredNaacCycles();
+  const activeCycle = cycles[0];
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -28,7 +32,13 @@ export const NaacLatestCycleDocuments: React.FC<NaacLatestCycleDocumentsProps> =
         )}
       </div>
 
-      <QifEvidenceDirectoryTable cycleId="cycle-3" cycleNumber="3" yearFrom="2021" yearTo="2026" />
+      <QifEvidenceDirectoryTable
+        cycleId={activeCycle?.id || 'cycle-1'}
+        cycleNumber={activeCycle?.cycleNumber || '1'}
+        yearFrom={activeCycle?.yearFrom || '2026'}
+        yearTo={activeCycle?.yearTo || '2031'}
+        readOnly={!['faculty', 'hod', 'department_iqac', 'college_iqac', 'dean'].includes(getStoredAuthUser()?.roleId || '')}
+      />
     </div>
   );
 };

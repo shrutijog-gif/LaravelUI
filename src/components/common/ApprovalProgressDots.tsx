@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ApprovalWorkflowConfig,
   getStageApproversDisplay,
@@ -67,8 +68,26 @@ export const ApprovalProgressDots: React.FC<ApprovalProgressDotsProps> = ({
     }
   };
 
+  const [popoverPos, setPopoverPos] = useState<{ top: number; right: number } | null>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+
+  const handleMouseEnter = () => {
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setPopoverPos({
+        top: rect.bottom + 8,
+        right: window.innerWidth - rect.right,
+      });
+    }
+  };
+
   return (
-    <div className="relative group inline-flex items-center px-2.5 py-1.5 rounded-full bg-slate-50 border border-gray-200/90 select-none cursor-default">
+    <div
+      ref={triggerRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={() => setPopoverPos(null)}
+      className="relative group inline-flex items-center px-2.5 py-1.5 rounded-full bg-slate-50 border border-gray-200/90 select-none cursor-default"
+    >
       {/* Connected Dots Only */}
       <div className="inline-flex items-center">
         {stages.map((stage, idx) => {
@@ -93,8 +112,13 @@ export const ApprovalProgressDots: React.FC<ApprovalProgressDotsProps> = ({
         })}
       </div>
 
-      {/* Rich Hover Popover showing every step's approver & dot status */}
-      <div className="absolute right-0 bottom-full mb-2 w-72 p-3 rounded-xl bg-slate-900 text-white text-[11px] shadow-xl border border-slate-700 z-40 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 transition-all pointer-events-none">
+      {/* Rich Hover Popover rendered in Portal so it is never clipped */}
+      {popoverPos &&
+        createPortal(
+          <div
+            style={{ top: popoverPos.top, right: popoverPos.right }}
+            className="fixed w-72 p-3 rounded-xl bg-slate-900 text-white text-[11px] shadow-xl border border-slate-700 z-[9999] pointer-events-none"
+          >
         <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-700/80">
           <span className="font-bold text-[10px] uppercase tracking-wider text-slate-300">
             Approval Chain ({stages.length} {stages.length === 1 ? 'Step' : 'Steps'})
@@ -153,7 +177,9 @@ export const ApprovalProgressDots: React.FC<ApprovalProgressDotsProps> = ({
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" />Rejected</span>
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-500" />Not Started</span>
         </div>
-      </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

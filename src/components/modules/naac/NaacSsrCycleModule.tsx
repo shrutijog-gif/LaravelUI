@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { getStoredAuthUser } from '../../../services/authService';
 import {
   Home,
   Pencil,
@@ -955,25 +956,6 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 {selectedCycle.frameworkSnapshotLabel ? ` · ${selectedCycle.frameworkSnapshotLabel}` : ''}
               </span>
             </div>
-
-            {/* Per-Cycle Team Allocation Control */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsTeamDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-gray-200 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
-                title={`View or customize Head & Team strictly for ${selectedCycle.cycleNumber}`}
-              >
-                <Users className="w-3.5 h-3.5 text-blue-600" />
-                <span>Team</span>
-                {allocationRevision >= 0 && hasCustomCycleTeam(selectedCycle.id) && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-blue-600"
-                    title="Custom team set for this cycle"
-                  />
-                )}
-              </button>
-            </div>
           </div>
 
           {/* Cycle Workspace Tabs (Adapts cleanly between NAAC RAF 7 Criteria vs NAAC Binary 10 Attributes) */}
@@ -1005,46 +987,50 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
                 <span>{isBinaryCycle ? '10 Attributes Framework' : 'Key Indicator Framework'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setCycleActiveTab('extended_profile')}
-                className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
-                  cycleActiveTab === 'extended_profile'
-                    ? 'border-blue-600 text-blue-600 font-bold'
-                    : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
-                }`}
-              >
-                <Building2 className={`w-4 h-4 transition-colors ${cycleActiveTab === 'extended_profile' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>{isBinaryCycle ? 'Institutional Profile' : 'Extended Profile'}</span>
-              </button>
+              {!['faculty', 'hod', 'department_iqac', 'college_iqac', 'dean'].includes(getStoredAuthUser()?.roleId || '') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCycleActiveTab('extended_profile')}
+                    className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
+                      cycleActiveTab === 'extended_profile'
+                        ? 'border-blue-600 text-blue-600 font-bold'
+                        : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
+                    }`}
+                  >
+                    <Building2 className={`w-4 h-4 transition-colors ${cycleActiveTab === 'extended_profile' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                    <span>{isBinaryCycle ? 'Institutional Profile' : 'Extended Profile'}</span>
+                  </button>
 
-              {!isBinaryCycle && (
-                <button
-                  type="button"
-                  onClick={() => setCycleActiveTab('dvv')}
-                  className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
-                    cycleActiveTab === 'dvv'
-                      ? 'border-blue-600 text-blue-600 font-bold'
-                      : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
-                  }`}
-                >
-                  <AlertCircle className={`w-4 h-4 transition-colors ${cycleActiveTab === 'dvv' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                  <span>DVV</span>
-                </button>
+                  {!isBinaryCycle && (
+                    <button
+                      type="button"
+                      onClick={() => setCycleActiveTab('dvv')}
+                      className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
+                        cycleActiveTab === 'dvv'
+                          ? 'border-blue-600 text-blue-600 font-bold'
+                          : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
+                      }`}
+                    >
+                      <AlertCircle className={`w-4 h-4 transition-colors ${cycleActiveTab === 'dvv' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                      <span>DVV</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setCycleActiveTab('ssr_report')}
+                    className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
+                      cycleActiveTab === 'ssr_report'
+                        ? 'border-blue-600 text-blue-600 font-bold'
+                        : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
+                    }`}
+                  >
+                    <FileText className={`w-4 h-4 transition-colors ${cycleActiveTab === 'ssr_report' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                    <span>{isBinaryCycle ? 'Binary Accreditation Report' : 'SSR Report'}</span>
+                  </button>
+                </>
               )}
-
-              <button
-                type="button"
-                onClick={() => setCycleActiveTab('ssr_report')}
-                className={`group inline-flex items-center gap-2 pb-3 pt-1 border-b-2 text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer ${
-                  cycleActiveTab === 'ssr_report'
-                    ? 'border-blue-600 text-blue-600 font-bold'
-                    : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300 font-medium'
-                }`}
-              >
-                <FileText className={`w-4 h-4 transition-colors ${cycleActiveTab === 'ssr_report' ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                <span>{isBinaryCycle ? 'Binary Accreditation Report' : 'SSR Report'}</span>
-              </button>
             </nav>
           </div>
 

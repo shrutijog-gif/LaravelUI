@@ -3,7 +3,7 @@
  * Supports 1-Click Demo Switching between:
  * 1. Affiliated College Demo: Saraswati College (1 College ──▶ 5 Departments)
  * 2. Autonomous College Demo: Horizon Autonomous College (1 Autonomous College ──▶ 6 Departments across Arts, Commerce & Science)
- * 3. Multi-College University Demo: ITM University (University ──▶ 3 Constituent Colleges ──▶ 9 Departments)
+ * 3. Multi-College University Demo: ITM Skills University (University ──▶ 3 Constituent Colleges ──▶ 9 Departments)
  * 4. Educational Institute Demo: Gyanodaya Education Society (Society ──▶ 7 Independent Colleges + 3 Schools)
  * 100% Client-Side LocalStorage with Live Sync
  */
@@ -299,8 +299,8 @@ export const AUTONOMOUS_COLLEGE_PROFILE: InstitutionHierarchyProfile = {
 export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
   id: 'multi_college_university',
   trackLabel: 'Multi-College University',
-  name: 'ITM University',
-  shortName: 'ITM University',
+  name: 'ITM Skills University',
+  shortName: 'ITM Skills University',
   subtitle: 'Multi-College University • 3 Constituent Colleges • 9 Departments',
   badge: '🏫 Multi-College University',
   tenantId: 'elite-tech',
@@ -535,7 +535,7 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
       id: 'university',
       title: '🛡️ University IQAC Coordinator',
       personName: 'Dr. Vikram Malhotra',
-      unitLabel: 'ITM University Central IQAC',
+      unitLabel: 'ITM Skills University Central IQAC',
       badgeColor: 'purple',
       description: 'Final university accreditation authority; approves and publishes to Public SSR.',
     },

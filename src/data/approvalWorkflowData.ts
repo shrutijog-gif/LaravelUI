@@ -347,7 +347,7 @@ export interface ApprovalWorkflowConfig {
 export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
   {
     id: 'wf-univ-default',
-    workflowTitle: 'ITM University 3-Tier SSR Approval',
+    workflowTitle: 'ITM Skills University 3-Tier SSR Approval',
     moduleId: 'naac',
     institutionMode: 'multi_college_university',
     scopeTargetId: 'all',
@@ -665,6 +665,21 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
         const migratedList: ApprovalWorkflowConfig[] = parsed.map((w: ApprovalWorkflowConfig) => {
           let next = w;
 
+          if (
+            next.institutionMode === 'multi_college_university' &&
+            next.stages?.some((s) => s.roleId === 'department_iqac')
+          ) {
+            changed = true;
+            next = {
+              ...next,
+              stages: next.stages.map((s) =>
+                s.roleId === 'department_iqac'
+                  ? { ...s, roleId: 'hod', roleLabel: 'Department Head' }
+                  : s
+              ),
+            };
+          }
+
           // Migrate legacy Affiliated College default workflow naming
           if (
             next.institutionMode === 'affiliated_college' &&
@@ -687,7 +702,7 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
             };
           }
 
-          // Migrate legacy Multi-College University naming to ITM University (3 Constituent Colleges)
+          // Migrate legacy Multi-College University naming to ITM Skills University (3 Constituent Colleges)
           if (next.institutionMode === 'multi_college_university') {
             if (next.scopeTargetName?.includes('All 5 Constituent Colleges')) {
               changed = true;
@@ -695,7 +710,7 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
                 ...next,
                 workflowTitle:
                   next.workflowTitle === 'University Standard 3-Tier SSR Approval'
-                    ? 'ITM University 3-Tier SSR Approval'
+                    ? 'ITM Skills University 3-Tier SSR Approval'
                     : next.workflowTitle,
                 scopeTargetName: 'All 3 Constituent Colleges (Default Policy)',
               };
@@ -1008,7 +1023,8 @@ export const saveWorkflowConfig = (config: ApprovalWorkflowConfig): void => {
 export const getResolvedWorkflowForScope = (
   moduleId: ApprovalModuleType = 'naac',
   schoolOrCollegeId?: string,
-  institutionMode?: InstitutionDemoMode
+  institutionMode?: InstitutionDemoMode,
+  uploaderRoleId?: string
 ): ApprovalWorkflowConfig => {
   const all = getAllStoredWorkflows();
   const mode = institutionMode || getStoredInstitutionMode();
@@ -1017,6 +1033,19 @@ export const getResolvedWorkflowForScope = (
   const modeActiveWorkflows = all.filter(
     (w) => w.moduleId === moduleId && w.institutionMode === mode && w.isEnabled !== false && (w.stages?.length || 0) > 0
   );
+
+  // 0. If uploaderRoleId is provided, match an active workflow configured for that uploader's path
+  if (uploaderRoleId) {
+    const targetFirstRole = uploaderRoleId === 'hod' ? 'college_iqac' : uploaderRoleId === 'faculty' ? 'hod' : undefined;
+    if (targetFirstRole) {
+      const roleMatched =
+        (schoolOrCollegeId && schoolOrCollegeId !== 'all'
+          ? modeActiveWorkflows.find((w) => w.scopeTargetId === schoolOrCollegeId && w.stages?.[0]?.roleId === targetFirstRole)
+          : undefined) ||
+        modeActiveWorkflows.find((w) => w.stages?.[0]?.roleId === targetFirstRole);
+      if (roleMatched) return roleMatched;
+    }
+  }
 
   // 1. Exact match on module + institutionMode + schoolOrCollegeId
   if (schoolOrCollegeId && schoolOrCollegeId !== 'all') {

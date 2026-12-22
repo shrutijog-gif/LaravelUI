@@ -14,7 +14,7 @@ export const InstitutionLogoBadge: React.FC<InstitutionLogoBadgeProps> = ({
   size = 42,
 }) => {
   switch (unitId) {
-    // Multi-College University Constituent Colleges (ITM University)
+    // Multi-College University Constituent Colleges (ITM Skills University)
     // A. College of Engineering — Cobalt Blue & Gold Engineering Compass Shield
     case 'school-eng':
       return (
@@ -75,6 +75,43 @@ export const InstitutionLogoBadge: React.FC<InstitutionLogoBadgeProps> = ({
           <path d="M22 11.5V21.5" stroke="#6D28D9" strokeWidth="1.6" strokeLinecap="round" />
           <circle cx="22" cy="22.8" r="2.2" fill="#F59E0B" />
           <rect x="18.5" y="31.2" width="7" height="2" rx="1" fill="#FDE047" />
+        </svg>
+      );
+
+    // D. School of Health & Allied Sciences — Rose Medical Cross Shield
+    case 'school-health':
+      return (
+        <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+          <rect width="44" height="44" rx="12" fill="#FFF1F2" />
+          <path
+            d="M22 5.5L35 10.2V22C35 29.8 29.2 35.4 22 38.8C14.8 35.4 9 29.8 9 22V10.2L22 5.5Z"
+            fill="#E11D48"
+            stroke="#FDA4AF"
+            strokeWidth="1.6"
+          />
+          <rect x="19.5" y="13.5" width="5" height="16" rx="1.2" fill="#FFFFFF" />
+          <rect x="14" y="19" width="16" height="5" rx="1.2" fill="#FFFFFF" />
+        </svg>
+      );
+
+    // E. School of Hospitality & Tourism — Amber & Gold Crest
+    case 'school-hosp':
+      return (
+        <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+          <rect width="44" height="44" rx="12" fill="#FFFBEB" />
+          <path
+            d="M22 5.5L35 10.2V22C35 29.8 29.2 35.4 22 38.8C14.8 35.4 9 29.8 9 22V10.2L22 5.5Z"
+            fill="#D97706"
+            stroke="#FDE68A"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M15 26.5C15 21.8 18.1 18.5 22 18.5C25.9 18.5 29 21.8 29 26.5H15Z"
+            fill="#FFFFFF"
+            fillOpacity="0.95"
+          />
+          <circle cx="22" cy="16" r="1.8" fill="#FDE68A" />
+          <rect x="13.5" y="28" width="17" height="2.2" rx="1" fill="#FDE68A" />
         </svg>
       );
 

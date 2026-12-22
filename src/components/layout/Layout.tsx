@@ -54,6 +54,12 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   const [activeModuleId, setActiveModuleId] = useState<string>(() => getInitialModule());
+
+  useEffect(() => {
+    const handleOpenEvidence = () => setActiveModuleId('naac-latest-cycle-documents');
+    window.addEventListener('naac-open-evidence-directory', handleOpenEvidence);
+    return () => window.removeEventListener('naac-open-evidence-directory', handleOpenEvidence);
+  }, []);
   const [cycleQifTarget, setCycleQifTarget] = useState<{
     critCode?: string;
     metricCode?: string;

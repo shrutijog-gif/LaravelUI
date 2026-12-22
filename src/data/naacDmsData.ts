@@ -1517,7 +1517,7 @@ const INITIAL_NAAC_DOCUMENTS: NaacEvidenceDocument[] = [
     aiAutoFiled: true,
     aiReason: 'Matched NAAC SSR Best Practices format (Objectives, Context, Practice, Evidence of Success). Mapped to Criterion 7 › KI 7.2 › Metric 7.2.1.',
   },
-  // Approved Multi-College University Documents (ITM University: COE, SOB, SOD)
+  // Approved Multi-College University Documents (ITM Skills University: COE, SOB, SOD)
   {
     id: 'apex-eng-111-approved-1',
     title: 'B.Tech AI & Data Science Outcome-Based Curriculum & Industry Mapping',
@@ -1975,12 +1975,6 @@ export const getStoredNaacDocuments = (): NaacEvidenceDocument[] => {
         if (!d) return;
         if (mode === 'multi_college_university') {
           const normalized = normalizeSchoolForUniversity(d);
-          if (normalized.status !== 'university_verified' && normalized.status !== 'approved_by_school') {
-            normalized.status = 'university_verified';
-            merged[idx] = normalized;
-            d = normalized;
-            updated = true;
-          }
           if (normalized.schoolId !== d.schoolId || normalized.schoolName !== d.schoolName) {
             merged[idx] = normalized;
             d = normalized;
