@@ -243,16 +243,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       icon: 'home',
     },
     {
-      id: 'approval-flow',
-      label: 'Approver Flow',
-      icon: 'workflow',
-    },
-    {
-      id: 'manage-users',
-      label: 'Manage Users',
-      icon: 'users',
-    },
-    {
       id: 'naac-dms',
       label: 'NAAC',
       icon: 'circle',
@@ -262,84 +252,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
         { id: 'naac-aqar', label: 'AQAR' },
-      ],
-    },
-    {
-      id: 'feedback-module',
-      label: 'Feedback',
-      icon: 'message-square',
-    },
-    {
-      id: 'dynamic-modules-group',
-      label: 'Dynamic Modules',
-      icon: 'circle',
-      children: dynamicModules,
-    },
-    {
-      id: 'homepage',
-      label: 'Home Page',
-      icon: 'circle',
-      children: [
-        { id: 'news-notices', label: 'News And Notices' },
-        { id: 'dynamic-popup', label: 'Dynamic Popup' },
-        { id: 'home-slider', label: 'Home Slider' },
-        { id: 'testimonials', label: 'Testimonials' },
-      ],
-    },
-    {
-      id: 'website-builder',
-      label: 'Website Builder',
-      icon: 'circle',
-      children: [
-        { id: 'webpage', label: 'Webpage' },
-        { id: 'menu-builder', label: 'Menu Builder' },
-      ],
-    },
-    {
-      id: 'website',
-      label: 'Website',
-      icon: 'circle',
-      children: [
-        { id: 'photo-gallery', label: 'Photo Gallery' },
-        { id: 'events', label: 'Events' },
-        { id: 'activities', label: 'Activities' },
-        { id: 'admission-enquiry', label: 'Website Admission Enquiry Form' },
-        { id: 'staff', label: 'Staff' },
-        { id: 'college-research', label: 'College Research' },
-        { id: 'departments', label: 'Department' },
-        { id: 'quick-links', label: 'Quick Links' },
-        { id: 'nirf-showcase', label: 'NIRF Showcase' },
-      ],
-    },
-    {
-      id: 'careers',
-      label: 'Careers',
-      icon: 'briefcase',
-      children: [
-        { id: 'career-postings', label: 'Job Postings' },
-        { id: 'career-responses', label: 'Job Posting Responses' },
-      ],
-    },
-    {
-      id: 'academics',
-      label: 'Academics',
-      icon: 'circle',
-      children: [
-        { id: 'departments', label: 'Departments' },
-        { id: 'website-timetable', label: 'Timetables' },
-        { id: 'committees', label: 'Committees' },
-      ],
-    },
-    {
-      id: 'ecommerce',
-      label: 'Ecommerce',
-      icon: 'shopping-bag',
-      children: [
-        { id: 'ecommerce-dashboard', label: 'Dashboard' },
-        { id: 'ecommerce-products', label: 'List of Products' },
-        { id: 'ecommerce-offers', label: 'Offers & Coupons' },
-        { id: 'ecommerce-categories', label: 'Categories' },
-        { id: 'ecommerce-orders', label: 'Orders' },
       ],
     },
     {
@@ -366,6 +278,7 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'module-studio', label: 'Custom Module Studio ⚡' },
         { id: 'setup-email-template', label: 'Email Template' },
         { id: 'setup-manage-users', label: 'Manage Users' },
+        { id: 'approval-flow', label: 'Approver Flow' },
       ],
     },
   ];

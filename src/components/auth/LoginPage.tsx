@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, Lock, User, AlertCircle, ArrowLeft, Globe, CheckCircle2, Building2, GraduationCap, ShieldCheck, School, FileCheck2, Sparkles } from 'lucide-react';
-import { login, loginAsStudent } from '../../services/authService';
-import { getStoredFeedbackStudents } from '../../data/feedbackData';
+import { login } from '../../services/authService';
+import { getStoredUsers } from '../../data/userRoleData';
 import { getActiveTenant } from '../../data/tenantData';
 import { PortalType } from './PortalLandingPage';
 
@@ -25,7 +25,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     if (portalType === 'naac-school') return 'school.coordinator';
     if (portalType === 'naac-program') return 'program.coordinator';
     if (portalType === 'naac-faculty') return 'faculty.member';
-    if (portalType === 'society') return 'society.admin';
+    if (portalType === 'society') {
+      const users = getStoredUsers('multi_college_university');
+      const univUser = users.find((u) => u.roleIds?.includes('university_iqac')) || users[0];
+      return univUser?.username || 'society.admin';
+    }
     if (portalType === 'superadmin') return 'superadmin';
     return 'admin';
   };
@@ -58,7 +62,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-university') {
       return {
-        parentTitle: 'ITM SKILLS UNIVERSITY',
+        parentTitle: 'ITM University',
         parentClass: 'text-purple-600',
         title: 'University NAAC / IQAC Portal',
         subtitle: 'Sign in as University Coordinator to monitor all 5 schools and consolidate master SSR records.',
@@ -68,7 +72,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-school') {
       return {
-        parentTitle: 'ITM SKILLS UNIVERSITY',
+        parentTitle: 'ITM University',
         parentClass: 'text-blue-600',
         title: 'School Coordinator Portal',
         subtitle: 'Sign in as School Coordinator to review and approve submissions across departmental programs.',
@@ -78,7 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-program') {
       return {
-        parentTitle: 'ITM SKILLS UNIVERSITY',
+        parentTitle: 'ITM University',
         parentClass: 'text-emerald-600',
         title: 'Program Coordinator Portal',
         subtitle: 'Sign in as Program Coordinator to compile and submit Criteria 1–7 evidence proofs.',
@@ -88,7 +92,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (portalType === 'naac-faculty') {
       return {
-        parentTitle: 'ITM SKILLS UNIVERSITY',
+        parentTitle: 'ITM University',
         parentClass: 'text-amber-600',
         title: 'Faculty Member Portal',
         subtitle: 'Sign in as Faculty Member to quickly drop academic, research, and mentoring evidence proofs with AI metric tagging.',
@@ -110,9 +114,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
     if (isSociety) {
       return {
-        parentTitle: 'CENTRAL TRUST GOVERNANCE',
+        parentTitle: '',
         parentClass: 'text-indigo-600',
-        title: 'Elite Multi-College Educational Society',
+        title: 'ITM Skills University',
         subtitle: 'Sign in to access society administration.',
         iconBg: 'bg-gradient-to-br from-indigo-950 to-blue-900 text-white',
         renderIcon: () => (
@@ -300,34 +304,47 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
         </div>
 
-        {/* Quick Student Demo Login */}
+        {/* Quick Demo Logins   */}
         <div className="mt-5 pt-4 border-t border-gray-100 space-y-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 text-center">
-            Demo Student Login (Feedback)
+            Quick Demo Login 
           </div>
           <div className="grid grid-cols-1 gap-1.5">
-            {getStoredFeedbackStudents()
-              .slice(0, 2)
-              .map((stu) => (
+            {(() => {
+              const users = getStoredUsers('multi_college_university');
+              const univIqac = users.find((u) => u.roleIds?.includes('university_iqac')) || users[0];
+              const univDean = univIqac;
+              const collegeIqac = users.find((u) => u.roleIds?.includes('college_iqac'));
+              const deptHead = users.find((u) => u.roleIds?.includes('hod'));
+              const deptFaculty = users.find((u) => u.roleIds?.includes('faculty')) || users.find((u) => u.roleIds?.includes('department_iqac'));
+              const quickRoles = [
+                { label: 'Univ Dean', sub: 'University Level • All Colleges', user: univDean },
+                { label: 'Univ IQAC Coordinator', sub: 'University Level • NAAC Nodal', user: univIqac },
+                { label: 'College IQAC Coordinator', sub: collegeIqac?.assignments?.[0]?.schoolName || 'College Level', user: collegeIqac },
+                { label: 'Department Head', sub: deptHead?.assignments?.[0]?.departmentName || 'Department Level', user: deptHead },
+                { label: 'Dept Faculty', sub: deptFaculty?.assignments?.[0]?.departmentName || 'Department Level', user: deptFaculty },
+              ].filter((item) => Boolean(item.user));
+
+              return quickRoles.map(({ label, sub, user }) => (
                 <button
-                  key={stu.id}
+                  key={label}
                   type="button"
                   onClick={() => {
-                    loginAsStudent(stu);
-                    onLoginSuccess('college');
+                    if (user) {
+                      login(user.username, user.password || 'demo123');
+                      onLoginSuccess('society');
+                    }
                   }}
                   className="w-full px-3 py-2 rounded-xl border border-gray-200 hover:border-blue-400 hover:bg-blue-50/50 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-gray-800 truncate">{stu.name}</div>
-                    <div className="text-[10.5px] text-gray-500 truncate">
-                      {stu.program} · {stu.year}
-                      {stu.division ? ` · ${stu.division}` : ''}
-                    </div>
+                    <div className="text-xs font-bold text-gray-800 truncate">{label}</div>
+                    <div className="text-[10.5px] text-gray-500 truncate">{sub}</div>
                   </div>
                   <span className="text-[10.5px] font-bold text-blue-700 shrink-0">Sign In →</span>
                 </button>
-              ))}
+              ));
+            })()}
           </div>
         </div>
       </div>

@@ -36,7 +36,7 @@ export interface TenantHeaderConfig {
 export const TENANT_HEADER_CONFIGS: Record<string, TenantHeaderConfig> = {
   'elite-autonomous': {
     id: 'elite-autonomous',
-    societyName: "Elite Multi-College Educational Society",
+    societyName: "ITM Skills University",
     collegeName: "Elite College of Arts, Science and Commerce",
     isAutonomous: true,
     autonomousText: "Autonomous",
@@ -75,7 +75,7 @@ export const TENANT_HEADER_CONFIGS: Record<string, TenantHeaderConfig> = {
   },
   'elite-tech': {
     id: 'elite-tech',
-    societyName: "Elite Multi-College Educational Society",
+    societyName: "ITM Skills University",
     collegeName: "Elite Institute of Technology & Engineering",
     isAutonomous: true,
     autonomousText: "Autonomous",
@@ -116,7 +116,7 @@ export const TENANT_HEADER_CONFIGS: Record<string, TenantHeaderConfig> = {
   },
   'elite-agri': {
     id: 'elite-agri',
-    societyName: "Elite Multi-College Educational Society",
+    societyName: "ITM Skills University",
     collegeName: "Elite Institute of Agricultural & Environmental Sciences",
     isAutonomous: true,
     autonomousText: "Autonomous",

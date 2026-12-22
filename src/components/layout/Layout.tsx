@@ -21,6 +21,7 @@ import { NirfShowcaseAdmin } from '../modules/website/nirf/NirfShowcaseAdmin';
 import { NaacSsrCycleModule } from '../modules/naac/NaacSsrCycleModule';
 import { NaacCriteriaAllocation } from '../modules/naac/NaacCriteriaAllocation';
 import { NaacQuickUploadLanding } from '../modules/naac/NaacQuickUploadLanding';
+import { NaacLatestCycleDocuments } from '../modules/naac/NaacLatestCycleDocuments';
 import { NaacDmsWorkspace } from '../modules/naac/NaacDmsWorkspace';
 import { NaacFrameworkMaster } from '../modules/naac/NaacFrameworkMaster';
 import { ProgramCoordinatorDesk } from '../modules/naac/ProgramCoordinatorDesk';
@@ -266,6 +267,8 @@ export const Layout: React.FC<LayoutProps> = ({
                   handleSelectMenuItem(`naac-cycle-${effectiveCycle}`, activeCycle?.cycleNumber || `Cycle ${effectiveCycle.replace('cycle-', '')}`);
                 }}
               />
+            ) : activeModuleId === 'naac-latest-cycle-documents' ? (
+              <NaacLatestCycleDocuments onBack={() => setActiveModuleId('dashboard')} />
             ) : activeModuleId === 'naac-ssr-cycle' || activeModuleId === 'naac-dms' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv' || activeModuleId.startsWith('naac-cycle-') ? (
               <NaacSsrCycleModule
                 mode="ssr"

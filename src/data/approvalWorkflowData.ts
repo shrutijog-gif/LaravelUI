@@ -24,7 +24,7 @@ export type ApprovalModuleType =
   | 'events'
   | 'careers';
 
-export type ApproverRoleId = 
+export type ApproverRoleId =
   | 'faculty'
   | 'hod'
   | 'department_iqac'
@@ -347,7 +347,7 @@ export interface ApprovalWorkflowConfig {
 export const DEFAULT_PRESEEDED_WORKFLOWS: ApprovalWorkflowConfig[] = [
   {
     id: 'wf-univ-default',
-    workflowTitle: 'Apex University 3-Tier SSR Approval',
+    workflowTitle: 'ITM University 3-Tier SSR Approval',
     moduleId: 'naac',
     institutionMode: 'multi_college_university',
     scopeTargetId: 'all',
@@ -677,8 +677,8 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
               ...next,
               workflowTitle:
                 next.workflowTitle?.includes('Elite Autonomous College') ||
-                next.workflowTitle === 'Autonomous College Departmental Approval' ||
-                !next.workflowTitle
+                  next.workflowTitle === 'Autonomous College Departmental Approval' ||
+                  !next.workflowTitle
                   ? 'Saraswati College Departmental Approval'
                   : next.workflowTitle,
               scopeTargetName: next.scopeTargetName?.includes('Elite Autonomous College')
@@ -687,7 +687,7 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
             };
           }
 
-          // Migrate legacy Multi-College University naming to Apex University (3 Constituent Colleges)
+          // Migrate legacy Multi-College University naming to ITM University (3 Constituent Colleges)
           if (next.institutionMode === 'multi_college_university') {
             if (next.scopeTargetName?.includes('All 5 Constituent Colleges')) {
               changed = true;
@@ -695,7 +695,7 @@ export const getAllStoredWorkflows = (): ApprovalWorkflowConfig[] => {
                 ...next,
                 workflowTitle:
                   next.workflowTitle === 'University Standard 3-Tier SSR Approval'
-                    ? 'Apex University 3-Tier SSR Approval'
+                    ? 'ITM University 3-Tier SSR Approval'
                     : next.workflowTitle,
                 scopeTargetName: 'All 3 Constituent Colleges (Default Policy)',
               };
@@ -881,15 +881,14 @@ export const createInitialSingleStepWorkflow = (
 
   const defaultTitle = workflowTitle || (
     scopeTargetId === 'all'
-      ? `${
-          mode === 'multi_college_university'
-            ? 'University-Wide'
-            : mode === 'autonomous_college'
-            ? 'Autonomous College'
-            : mode === 'affiliated_college'
+      ? `${mode === 'multi_college_university'
+        ? 'University-Wide'
+        : mode === 'autonomous_college'
+          ? 'Autonomous College'
+          : mode === 'affiliated_college'
             ? 'College-Wide'
             : 'Society-Wide'
-        } Standard Approval Flow`
+      } Standard Approval Flow`
       : `${scopeTargetName} Custom Approval Flow`
   );
 
@@ -1143,8 +1142,8 @@ export const getStageApproversDisplay = (
   const names = resolvedUsers.length > 0
     ? resolvedUsers.map((u) => u.name)
     : stage.personNames && stage.personNames.length > 0
-    ? stage.personNames
-    : stage.personName ? [stage.personName] : [stage.roleLabel];
+      ? stage.personNames
+      : stage.personName ? [stage.personName] : [stage.roleLabel];
 
   const ruleText = names.length > 1 ? `Any 1 of ${names.length} can approve` : 'Mandatory approver';
   const summary = names.length > 1

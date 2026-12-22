@@ -855,6 +855,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                       Click any college to filter
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('naac-latest-cycle-documents', 'Latest Cycle Documents')}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>View Documents (7 RAF / Binary)</span>
+                    <span>→</span>
+                  </button>
                 </div>
               )}
 

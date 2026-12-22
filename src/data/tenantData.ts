@@ -24,7 +24,7 @@ export const collegeTenantsList: CollegeTenant[] = [
   {
     id: 'elite-autonomous',
     name: 'Elite College of Arts, Science and Commerce (Autonomous)',
-    subtitle: 'Elite Multi-College Educational Society',
+    subtitle: 'ITM Skills University',
     logoType: 'elite-crest',
     primaryColor: '#0f2748', // Royal Navy Blue
     secondaryColor: '#2563eb', // Royal Blue
@@ -83,7 +83,7 @@ export const collegeTenantsList: CollegeTenant[] = [
   {
     id: 'elite-tech',
     name: 'Elite Institute of Technology & Engineering',
-    subtitle: 'Elite Multi-College Educational Society',
+    subtitle: 'ITM Skills University',
     logoType: 'elite-tech',
     primaryColor: '#0f172a', // Deep Slate
     secondaryColor: '#0284c7', // Ocean Blue
@@ -142,7 +142,7 @@ export const collegeTenantsList: CollegeTenant[] = [
   {
     id: 'elite-agri',
     name: 'Elite Institute of Agricultural & Environmental Sciences',
-    subtitle: 'Elite Multi-College Educational Society',
+    subtitle: 'ITM Skills University',
     logoType: 'elite-agri',
     primaryColor: '#133e1b', // Forest Green
     secondaryColor: '#16a34a', // Emerald Green

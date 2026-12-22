@@ -14,7 +14,7 @@ export const InstitutionLogoBadge: React.FC<InstitutionLogoBadgeProps> = ({
   size = 42,
 }) => {
   switch (unitId) {
-    // Multi-College University Constituent Colleges (Apex University)
+    // Multi-College University Constituent Colleges (ITM University)
     // A. College of Engineering — Cobalt Blue & Gold Engineering Compass Shield
     case 'school-eng':
       return (

@@ -5094,7 +5094,7 @@ Respond in JSON ONLY:
                 </div>
 
                 {/* Right: Apply Checks Dropdown Popover (Only Shown in AI Mode) */}
-                {useAi && (
+                {false && useAi && (
                   <div className="relative" ref={applyChecksRef}>
                     <div
                       className={`inline-flex items-stretch rounded-xl border transition-all shadow-2xs ${
@@ -5286,6 +5286,7 @@ Respond in JSON ONLY:
                   {/* Right: Actions */}
                   <div className="flex items-center gap-2 shrink-0 justify-end">
                     {/* Apply Checks Split Button Popover */}
+                    {false && (
                     <div className="relative" ref={batchApplyChecksRef}>
                       <div
                         className={`inline-flex items-stretch rounded-xl border transition-all shadow-2xs ${
@@ -5436,6 +5437,7 @@ Respond in JSON ONLY:
                         </div>
                       )}
                     </div>
+                    )}
                     {uploadedFilesBatch.length > 1 && (
                       <button
                         type="button"

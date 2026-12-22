@@ -22,7 +22,7 @@ export function App() {
   });
 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => isAuthenticated());
-  const [selectedPortal, setSelectedPortal] = useState<PortalType | null>(null);
+  const [selectedPortal, setSelectedPortal] = useState<PortalType | null>('society');
   const [activePortalRole, setActivePortalRole] = useState<'superadmin' | 'collegeadmin'>('collegeadmin');
 
   const isEcommerceStorefront = window.location.search.includes('view=ecommerce');
@@ -128,18 +128,11 @@ export function App() {
             <CollegeStorefront onToggleViewMode={returnToAdmin} />
           )
         ) : !isLoggedIn ? (
-          !selectedPortal ? (
-            <PortalLandingPage 
-              onSelectPortal={(portal) => setSelectedPortal(portal)}
-            />
-          ) : (
-            <LoginPage 
-              portalType={selectedPortal}
-              onBackToPortals={() => setSelectedPortal(null)}
-              onLoginSuccess={handleLoginSuccess} 
-              onVisitStorefront={openStorefrontInNewTab} 
-            />
-          )
+          <LoginPage 
+            portalType={selectedPortal || 'society'}
+            onLoginSuccess={handleLoginSuccess} 
+            onVisitStorefront={openStorefrontInNewTab} 
+          />
         ) : (
           <Layout 
             initialPortalRole={activePortalRole}

@@ -3,7 +3,7 @@
  * Supports 1-Click Demo Switching between:
  * 1. Affiliated College Demo: Saraswati College (1 College ──▶ 5 Departments)
  * 2. Autonomous College Demo: Horizon Autonomous College (1 Autonomous College ──▶ 6 Departments across Arts, Commerce & Science)
- * 3. Multi-College University Demo: Apex University (University ──▶ 3 Constituent Colleges ──▶ 9 Departments)
+ * 3. Multi-College University Demo: ITM University (University ──▶ 3 Constituent Colleges ──▶ 9 Departments)
  * 4. Educational Institute Demo: Gyanodaya Education Society (Society ──▶ 7 Independent Colleges + 3 Schools)
  * 100% Client-Side LocalStorage with Live Sync
  */
@@ -299,8 +299,8 @@ export const AUTONOMOUS_COLLEGE_PROFILE: InstitutionHierarchyProfile = {
 export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
   id: 'multi_college_university',
   trackLabel: 'Multi-College University',
-  name: 'Apex University',
-  shortName: 'Apex University',
+  name: 'ITM University',
+  shortName: 'ITM University',
   subtitle: 'Multi-College University • 3 Constituent Colleges • 9 Departments',
   badge: '🏫 Multi-College University',
   tenantId: 'elite-tech',
@@ -432,6 +432,64 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
         },
       ],
     },
+    {
+      id: 'school-health',
+      name: 'School of Health & Allied Sciences',
+      code: 'SHAS',
+      deanName: 'Dr. Kavita Menon',
+      deanEmail: 'dean.health@itmuniversity.edu.in',
+      departments: [
+        {
+          id: 'dept-optom',
+          name: 'Optometry & Vision Science',
+          code: 'OPTOM',
+          hodName: 'Dr. R. Deshpande',
+          hodEmail: 'hod.optom@itmuniversity.edu.in',
+          facultyCount: 12,
+          studentCount: 180,
+          schoolId: 'school-health',
+        },
+        {
+          id: 'dept-mlt',
+          name: 'Medical Lab Technology',
+          code: 'MLT',
+          hodName: 'Prof. S. Kulkarni',
+          hodEmail: 'hod.mlt@itmuniversity.edu.in',
+          facultyCount: 10,
+          studentCount: 160,
+          schoolId: 'school-health',
+        },
+      ],
+    },
+    {
+      id: 'school-hosp',
+      name: 'School of Hospitality & Tourism',
+      code: 'SHT',
+      deanName: 'Chef & Prof. A. Kapoor',
+      deanEmail: 'dean.hosp@itmuniversity.edu.in',
+      departments: [
+        {
+          id: 'dept-ihm',
+          name: 'Hotel & Hospitality Management',
+          code: 'HHM',
+          hodName: 'Prof. N. Joshi',
+          hodEmail: 'hod.hhm@itmuniversity.edu.in',
+          facultyCount: 14,
+          studentCount: 220,
+          schoolId: 'school-hosp',
+        },
+        {
+          id: 'dept-culinary',
+          name: 'Culinary Arts',
+          code: 'CUL',
+          hodName: 'Chef R. Verma',
+          hodEmail: 'hod.culinary@itmuniversity.edu.in',
+          facultyCount: 10,
+          studentCount: 150,
+          schoolId: 'school-hosp',
+        },
+      ],
+    },
   ],
   departments: [
     { id: 'dept-cse', name: 'Computer Science & Engineering', code: 'CSE', hodName: 'Prof. Anita Verma', facultyCount: 28, studentCount: 540, schoolId: 'school-eng' },
@@ -443,6 +501,10 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
     { id: 'dept-ux', name: 'User Experience (UX) Design', code: 'UXD', hodName: 'Dr. Maya Iyer', facultyCount: 12, studentCount: 190, schoolId: 'school-design' },
     { id: 'dept-jour', name: 'Journalism & Mass Communication', code: 'JMC', hodName: 'Prof. S. Bose', facultyCount: 14, studentCount: 240, schoolId: 'school-design' },
     { id: 'dept-viscom', name: 'Visual Communication', code: 'VISCOM', hodName: 'Prof. Manisha Patil', facultyCount: 11, studentCount: 180, schoolId: 'school-design' },
+    { id: 'dept-optom', name: 'Optometry & Vision Science', code: 'OPTOM', hodName: 'Dr. R. Deshpande', facultyCount: 12, studentCount: 180, schoolId: 'school-health' },
+    { id: 'dept-mlt', name: 'Medical Lab Technology', code: 'MLT', hodName: 'Prof. S. Kulkarni', facultyCount: 10, studentCount: 160, schoolId: 'school-health' },
+    { id: 'dept-ihm', name: 'Hotel & Hospitality Management', code: 'HHM', hodName: 'Prof. N. Joshi', facultyCount: 14, studentCount: 220, schoolId: 'school-hosp' },
+    { id: 'dept-culinary', name: 'Culinary Arts', code: 'CUL', hodName: 'Chef R. Verma', facultyCount: 10, studentCount: 150, schoolId: 'school-hosp' },
   ],
   roles: [
     {
@@ -473,7 +535,7 @@ export const MULTI_COLLEGE_UNIVERSITY_PROFILE: InstitutionHierarchyProfile = {
       id: 'university',
       title: '🛡️ University IQAC Coordinator',
       personName: 'Dr. Vikram Malhotra',
-      unitLabel: 'Apex University Central IQAC',
+      unitLabel: 'ITM University Central IQAC',
       badgeColor: 'purple',
       description: 'Final university accreditation authority; approves and publishes to Public SSR.',
     },
@@ -739,17 +801,7 @@ const STORAGE_KEY_INSTITUTION_MODE = 'cms_institution_demo_mode';
  * Get active institution demo mode (defaults to 'affiliated_college')
  */
 export const getStoredInstitutionMode = (): InstitutionDemoMode => {
-  if (typeof window === 'undefined') return 'affiliated_college';
-  const saved = localStorage.getItem(STORAGE_KEY_INSTITUTION_MODE) as InstitutionDemoMode | null;
-  if (
-    saved === 'affiliated_college' ||
-    saved === 'autonomous_college' ||
-    saved === 'multi_college_university' ||
-    saved === 'educational_institute'
-  ) {
-    return saved;
-  }
-  return 'affiliated_college';
+  return 'multi_college_university';
 };
 
 /**

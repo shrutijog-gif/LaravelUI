@@ -1144,7 +1144,7 @@ export const getStoredUsers = (mode?: InstitutionDemoMode): ManagedUser[] => {
             return u;
           });
 
-          // One-time non-destructive backfill of 3-college HODs & Deans for Apex University
+          // One-time non-destructive backfill of 3-college HODs & Deans for ITM University
           if (localStorage.getItem('cms_apex_3college_leaders_seeded') !== '1') {
             const existingIds = new Set(list.map((u) => u.id));
             const extraLeaders = DEFAULT_UNIVERSITY_USERS.filter(

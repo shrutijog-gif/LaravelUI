@@ -183,7 +183,10 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
 
   // If this user is assigned to specific Criterion/Attribute team(s), automatically show ONLY those criteria
   const isScopedToAssignedCriteria = Boolean(
-    effectiveAuthUserId && !authUser?.isSuperAdmin && assignedCriterionCodes.size > 0
+    effectiveAuthUserId &&
+      !authUser?.isSuperAdmin &&
+      !(isUniversity3Tier && authUser?.roleId === 'university_iqac') &&
+      assignedCriterionCodes.size > 0
   );
 
   const visibleCriteria = React.useMemo(
@@ -914,15 +917,17 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
             </span>
 
             {/* Direct Upload Document Button */}
-            <button
-              type="button"
-              onClick={() => openUploadModal()}
-              className="px-3.5 py-1.5 bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-2xs cursor-pointer inline-flex items-center gap-1.5 transition-all hover:shadow active:scale-95 shrink-0"
-              title="Upload and file new evidence document"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Upload Document</span>
-            </button>
+            {!(isUniversity3Tier && userScopeLevel === 'university') && (
+              <button
+                type="button"
+                onClick={() => openUploadModal()}
+                className="px-3.5 py-1.5 bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-2xs cursor-pointer inline-flex items-center gap-1.5 transition-all hover:shadow active:scale-95 shrink-0"
+                title="Upload and file new evidence document"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Upload Document</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1870,7 +1875,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               <Lock className="w-3 h-3" />
                                               <span>Read-only</span>
                                             </span>
-                                          ) : (
+                                          ) : !(isUniversity3Tier && userScopeLevel === 'university') ? (
                                             <button
                                               type="button"
                                               onClick={(e) => {
@@ -1888,7 +1893,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                                               <Upload className="w-3 h-3 text-slate-500" />
                                               <span>Upload Document</span>
                                             </button>
-                                          )}
+                                          ) : null}
 
                                           {/* Compile button if multiple selected */}
                                           {selectedCountInMetric > 1 && (
