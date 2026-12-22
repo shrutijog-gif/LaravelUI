@@ -6398,25 +6398,8 @@ Respond in JSON ONLY:
                       >
                         ~${remainingCreditsUsd.toFixed(2)} left
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={openCreditTrackerModal}
-                        className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
-                        title="Click to enter your purchased OpenAI credits"
-                      >
-                        + Add Credits
-                      </button>
-                    )}
+                    ) : null}
 
-                    <button
-                      type="button"
-                      onClick={openCreditTrackerModal}
-                      className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
-                      title={`Estimated credits used: $${openaiSpentUsd.toFixed(4)} across ${openaiDocsAnalyzed} document${openaiDocsAnalyzed === 1 ? '' : 's'} analyzed. Click to edit.`}
-                    >
-                      ${openaiSpentUsd.toFixed(3)} used
-                    </button>
                   </>
                 )}
 
@@ -6452,7 +6435,7 @@ Respond in JSON ONLY:
 
               {keyVerifyMessage && keyVerifyStatus !== 'idle' && keyVerifyStatus !== 'valid' && (
                 <p className="text-[11px] text-rose-600 font-medium text-center max-w-xl px-2">
-                  {keyVerifyMessage}
+                  {keyVerifyMessage.replace(/on our website/gi, 'on OpenAI website')}
                 </p>
               )}
             </div>
