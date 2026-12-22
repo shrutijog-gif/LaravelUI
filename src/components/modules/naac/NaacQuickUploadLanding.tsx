@@ -5057,13 +5057,7 @@ Respond in JSON ONLY:
         <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              if (typeof onOpenEvidenceDirectory === 'function') {
-                onOpenEvidenceDirectory();
-              } else {
-                window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'));
-              }
-            }}
+            onClick={() => window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'))}
             className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer"
           >
             <span>View or Upload in Document List</span>
@@ -5076,13 +5070,7 @@ Respond in JSON ONLY:
           {['hod', 'college_iqac', 'dean'].includes(getStoredAuthUser()?.roleId || '') && (
             <button
               type="button"
-              onClick={() => {
-                if (typeof onOpenEvidenceDirectory === 'function') {
-                  onOpenEvidenceDirectory();
-                } else {
-                  window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'));
-                }
-              }}
+              onClick={() => window.dispatchEvent(new CustomEvent('naac-open-evidence-directory'))}
               className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer"
             >
               <span>Approve Documents</span>

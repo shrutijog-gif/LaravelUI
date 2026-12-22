@@ -991,7 +991,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                   allocations,
                   activeUsersList,
                   demoMode
-                ).userIds.includes(authUser.id!)
+                ).userIds.includes(authUser?.id || '')
               ).length;
               if (myAssignedMetricCount === 0 && !myAssignedOnly) return null;
               return (
@@ -1277,7 +1277,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                     allocations,
                     activeUsersList,
                     demoMode
-                  ).userIds.includes(authUser.id!)
+                  ).userIds.includes(authUser?.id || '')
               );
               if (!hasAssignedInCrit) {
                 return null;
@@ -1441,7 +1441,7 @@ export const QifEvidenceDirectoryTable: React.FC<QifEvidenceDirectoryTableProps>
                               allocations,
                               activeUsersList,
                               demoMode
-                            ).userIds.includes(authUser.id!);
+                            ).userIds.includes(authUser?.id || '');
                           })
                           .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 
