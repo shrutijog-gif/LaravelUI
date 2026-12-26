@@ -53,9 +53,9 @@ export const DesignImporterView: React.FC<DesignImporterViewProps> = ({ onNaviga
   const [targetScope, setTargetScope] = useState<'both' | 'header' | 'footer'>('both');
   
   // Custom extracted colors state
-  const [primaryColor, setPrimaryColor] = useState('#0c2367');
-  const [secondaryColor, setSecondaryColor] = useState('#168884');
-  const [accentColor, setAccentColor] = useState('#f4c430');
+  const [primaryColor, setPrimaryColor] = useState('#0f2748');
+  const [secondaryColor, setSecondaryColor] = useState('#2563eb');
+  const [accentColor, setAccentColor] = useState('#f59e0b');
 
   // Platform selection: Figma (active) vs Lovable (planned)
   const [sourcePlatform, setSourcePlatform] = useState<'figma' | 'lovable'>('figma');
@@ -87,15 +87,18 @@ export const DesignImporterView: React.FC<DesignImporterViewProps> = ({ onNaviga
     setTokenStatus('idle');
   };
 
-  // OpenAI API Key state (stored in localStorage)
+  // OpenAI API Key state (env takes precedence and is read-only; otherwise stored in localStorage)
+  const envOpenaiKey = ((import.meta.env?.VITE_OPENAI_API_KEY as string) || '').trim();
+  const isEnvOpenaiKey = Boolean(envOpenaiKey);
   const [openaiKey, setOpenaiKey] = useState(() => {
-    return localStorage.getItem('openai_api_key') || '';
+    return envOpenaiKey || localStorage.getItem('openai_api_key') || '';
   });
   const [showOpenaiKey, setShowOpenaiKey] = useState(false);
   const [openaiStatus, setOpenaiStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSaveOpenaiKey = (val: string) => {
+    if (isEnvOpenaiKey) return;
     setOpenaiKey(val);
     localStorage.setItem('openai_api_key', val);
     setOpenaiStatus('idle');
@@ -482,8 +485,14 @@ export const DesignImporterView: React.FC<DesignImporterViewProps> = ({ onNaviga
                     type={showOpenaiKey ? 'text' : 'password'}
                     placeholder="sk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
                     value={openaiKey}
+                    readOnly={isEnvOpenaiKey}
                     onChange={(e) => handleSaveOpenaiKey(e.target.value)}
-                    className="w-full pl-3.5 pr-10 py-2 border border-emerald-300 rounded-lg text-sm font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                    title={isEnvOpenaiKey ? 'Managed via .env (read-only)' : 'Enter your OpenAI API key'}
+                    className={`w-full pl-3.5 pr-10 py-2 border rounded-lg text-sm font-mono focus:outline-none ${
+                      isEnvOpenaiKey
+                        ? 'border-gray-200 bg-gray-100/80 text-gray-600 cursor-default select-all'
+                        : 'border-emerald-300 text-gray-800 focus:ring-2 focus:ring-emerald-500 bg-white'
+                    }`}
                   />
                   <button
                     type="button"

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search, Edit2, Trash2, FileText, MoreHorizontal } from 'lucide-react';
 import { Timetable } from '../../../../types/timetable';
+import { RowActionButtons } from '../../../common/RowActionButtons';
 
 interface TimetableListProps {
   timetables: Timetable[];
@@ -185,22 +186,12 @@ export const TimetableList: React.FC<TimetableListProps> = ({
                       </div>
                     </td>
                     <td className="py-4 px-5">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => onEdit(timetable)}
-                          className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-blue-600 transition-colors"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => onDelete(timetable.id)}
-                          className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-red-600 transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <RowActionButtons
+                        onEdit={() => onEdit(timetable)}
+                        onDelete={() => onDelete(timetable.id)}
+                        editTitle="Edit"
+                        deleteTitle="Delete"
+                      />
                     </td>
                   </tr>
                 ))

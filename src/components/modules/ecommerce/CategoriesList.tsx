@@ -9,6 +9,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { CategoryItem, CategorySlug } from '../../../types/ecommerce';
+import { RowActionButtons } from '../../common/RowActionButtons';
 
 interface CategoriesListProps {
   categories: CategoryItem[];
@@ -163,22 +164,12 @@ export const CategoriesList: React.FC<CategoriesListProps> = ({ categories }) =>
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => handleOpenEditModal(cat)}
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          title="Edit Category"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCategory(cat.id)}
-                          className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Category"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <RowActionButtons
+                        onEdit={() => handleOpenEditModal(cat)}
+                        onDelete={() => handleDeleteCategory(cat.id)}
+                        editTitle="Edit Category"
+                        deleteTitle="Delete Category"
+                      />
                     </td>
                   </tr>
                 ))

@@ -4,6 +4,7 @@ import {
   FileText, Briefcase, ChevronLeft, ChevronRight, ExternalLink 
 } from 'lucide-react';
 import { JobOpening, JobApplicant } from '../../../../types/careers';
+import { RowActionButtons } from '../../../common/RowActionButtons';
 import { 
   getStoredJobOpenings, saveStoredJobOpenings, 
   getStoredJobApplicants, saveStoredJobApplicants 
@@ -132,8 +133,8 @@ export const CareersAdmin: React.FC<CareersAdminProps> = ({ initialTab = 'jobs' 
     <div className="space-y-4">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[99999] bg-gray-900 text-white px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2 text-xs font-medium animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed bottom-6 right-6 z-[99999] bg-emerald-50 border border-emerald-300 text-emerald-950 px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-semibold animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -263,27 +264,17 @@ export const CareersAdmin: React.FC<CareersAdminProps> = ({ initialTab = 'jobs' 
                         </div>
                       </td>
 
-                      {/* Actions (matching Timetables) */}
+                      {/* Actions */}
                       <td className="py-4 px-5">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              setEditingJob(job);
-                              setIsJobDrawerOpen(true);
-                            }}
-                            className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-blue-600 transition-colors cursor-pointer"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setJobToDelete(job)}
-                            className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-red-600 transition-colors cursor-pointer"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        <RowActionButtons
+                          onEdit={() => {
+                            setEditingJob(job);
+                            setIsJobDrawerOpen(true);
+                          }}
+                          onDelete={() => setJobToDelete(job)}
+                          editTitle="Edit"
+                          deleteTitle="Delete"
+                        />
                       </td>
                     </tr>
                   ))
