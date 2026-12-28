@@ -113,16 +113,6 @@ export const universityCoordinatorMenuItems: MenuItem[] = [
     icon: 'layers',
   },
   {
-    id: 'approval-flow',
-    label: 'Approver Flow',
-    icon: 'workflow',
-  },
-  {
-    id: 'manage-users',
-    label: 'Manage Users',
-    icon: 'users',
-  },
-  {
     id: 'univ-drop',
     label: 'Quick Proof Drop',
     icon: 'circle',
@@ -146,16 +136,6 @@ export const superadminMenuItems: MenuItem[] = [
     icon: 'home',
   },
   {
-    id: 'approval-flow',
-    label: 'Approver Flow',
-    icon: 'workflow',
-  },
-  {
-    id: 'manage-users',
-    label: 'Manage Users',
-    icon: 'users',
-  },
-  {
     id: 'module-studio',
     label: 'Module Studio ⚡',
     icon: 'database',
@@ -165,7 +145,9 @@ export const superadminMenuItems: MenuItem[] = [
     label: 'NAAC',
     icon: 'circle',
     children: [
-      { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
+      { id: 'naac-evidence-repository', label: 'Evidence Repository' },
+      { id: 'naac-evidence-repository', label: 'Evidence Repository' },
+    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
       { id: 'naac-framework-master', label: 'Framework Master' },
       { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
       { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
@@ -243,21 +225,13 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       icon: 'home',
     },
     {
-      id: 'approval-flow',
-      label: 'Approver Flow',
-      icon: 'workflow',
-    },
-    {
-      id: 'manage-users',
-      label: 'Manage Users',
-      icon: 'users',
-    },
-    {
       id: 'naac-dms',
       label: 'NAAC',
       icon: 'circle',
       children: [
-        { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
+        { id: 'naac-evidence-repository', label: 'Evidence Repository' },
+        { id: 'naac-evidence-repository', label: 'Evidence Repository' },
+    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
         { id: 'naac-framework-master', label: 'Framework Master' },
         { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
@@ -325,9 +299,12 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       label: 'Academics',
       icon: 'circle',
       children: [
-        { id: 'departments', label: 'Departments' },
-        { id: 'website-timetable', label: 'Timetables' },
-        { id: 'committees', label: 'Committees' },
+        { id: 'academics-stream', label: 'Stream' },
+        { id: 'academics-subjects', label: 'Subjects' },
+        { id: 'academics-program', label: 'Programs' },
+        { id: 'academics-department', label: 'Departments' },
+        { id: 'academics-courses', label: 'Add Courses' },
+        { id: 'course-teacher-mapping', label: 'Course Teacher Mapping' },
       ],
     },
     {
@@ -366,6 +343,7 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
         { id: 'module-studio', label: 'Custom Module Studio ⚡' },
         { id: 'setup-email-template', label: 'Email Template' },
         { id: 'setup-manage-users', label: 'Manage Users' },
+        { id: 'approval-flow', label: 'Approval Flow' },
       ],
     },
   ];
@@ -441,6 +419,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSuperAdmin = !isStudent && portalRole === 'superadmin';
 
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
+    { id: 'naac-evidence-repository', label: 'Evidence Repository' },
     { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
     { id: 'naac-framework-master', label: 'Framework Master' },
     { id: 'naac-criteria-allocation', label: 'Framework Allocation' },

@@ -81,6 +81,7 @@ interface NaacSsrCycleModuleProps {
   initialMetricCode?: string | null;
   initialToastMessage?: string | null;
   onSelectCycle?: (cycleId: string | null) => void;
+  hideCycleHeader?: boolean;
 }
 
 interface CmsVirtualFile {
@@ -177,6 +178,7 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
   initialMetricCode,
   initialToastMessage,
   onSelectCycle,
+  hideCycleHeader = false,
 }) => {
   const [tenant, setTenant] = useState<CollegeTenant>(() => getActiveTenant());
   const [demoMode, setDemoMode] = useState<InstitutionDemoMode>(() => getStoredInstitutionMode());
@@ -919,8 +921,10 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
       =================================================================== */}
       {selectedCycleId && !selectedCriterionCode && selectedCycle && (
         <div className="min-h-[calc(100vh-8.5rem)] flex flex-col">
-          {/* Breadcrumb without redundant duplicate tab title */}
-          <div className="flex items-center justify-between flex-wrap gap-2 mb-5 sm:mb-6">
+          {!hideCycleHeader && (
+            <>
+              {/* Breadcrumb without redundant duplicate tab title */}
+              <div className="flex items-center justify-between flex-wrap gap-2 mb-5 sm:mb-6">
             <div className="flex items-center gap-2 text-xs font-semibold text-gray-500 flex-wrap">
               <button
                 onClick={() => handleChooseCycle(null)}
@@ -1047,6 +1051,9 @@ export const NaacSsrCycleModule: React.FC<NaacSsrCycleModuleProps> = ({
               </button>
             </nav>
           </div>
+
+            </>
+          )}
 
           {/* TAB 1: Quick Evidence Drop */}
           {cycleActiveTab === 'quick_drop' && (

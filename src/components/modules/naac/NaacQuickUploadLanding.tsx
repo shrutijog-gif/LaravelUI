@@ -398,7 +398,7 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
         checkSignature: true,
         checkStamp: true,
         checkDate: true,
-        checkTime: false,
+        checkTime: true,
         checkLetterhead: true,
       });
     }
@@ -1873,15 +1873,15 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     // 1. Signature: Detect authorized institutional signatures
     const hasValidSig = effectiveText
       ? /(sign(ed|ature)?|principal|dean|hod|director|registrar|authorized|faculty|convenor|coordinator|sd\/-)\b/i.test(effectiveText) || lower.includes('sign')
-      : lower.includes('signed') || lower.includes('sign') || hasVisualImage;
+      : lower.includes('signed') || lower.includes('sign');
     const sig = isManual
       ? Boolean(customChecks?.signature)
-      : (Boolean(customChecks?.signature) || hasValidSig || Boolean((customChecks as any)?.hasEmbeddedImages));
+      : (Boolean(customChecks?.signature) || hasValidSig);
 
     // 2. Stamp: Official institutional stamp / rubber seal / approved by
     const hasValidStamp = effectiveText
-      ? /(stamp(ed)?|seal|official\s+seal|rubber\s+stamp|approved\s+by|verified|attested|principal|director|dean|hod|convenor|coordinator|समन्वयक|संस्थान)\b/i.test(effectiveText) || lower.includes('stamp') || lower.includes('seal') || (hasVisualImage && sig)
-      : lower.includes('stamp') || lower.includes('seal') || sig || hasVisualImage;
+      ? /(stamp(ed)?|seal|official\s+seal|rubber\s+stamp|approved\s+by|verified|attested|principal|director|dean|hod|convenor|coordinator|समन्वयक|संस्थान)\b/i.test(effectiveText) || lower.includes('stamp') || lower.includes('seal')
+      : lower.includes('stamp') || lower.includes('seal');
     const stamp = isManual
       ? Boolean(customChecks?.stamp)
       : (Boolean(customChecks?.stamp) || hasValidStamp);
@@ -2060,14 +2060,96 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
   // Helper: route OpenAI Chat Completions through local Vite proxy (/api/openai) first to avoid browser CORS / extension blocking, with direct fallback
   const fetchOpenAiChatCompletions = async (rawKey: string, payload: Record<string, any>): Promise<Response> => {
     const cleanKey = rawKey.replace(/[^\x20-\x7E]/g, '').trim();
+    const geminiEnvKey = (import.meta as any).env?.VITE_GEMINI_API_KEY || '';
+    const effectiveKey = cleanKey || geminiEnvKey;
+    const isGeminiKey = effectiveKey.startsWith('AIza') || effectiveKey.startsWith('AQ.');
+    const isGroqKey = effectiveKey.startsWith('gsk_');
+    const effectivePayload = isGeminiKey
+      ? { ...payload, model: 'gemini-2.5-flash' }
+      : isGroqKey
+      ? {
+          ...payload,
+          model: 'openai/gpt-oss-20b',
+          messages: Array.isArray(payload.messages)
+            ? payload.messages.map((m: any) => ({
+                ...m,
+                content: Array.isArray(m.content)
+                  ? m.content
+                      .filter((p: any) => p?.type === 'text')
+                      .map((p: any) => p.text)
+                      .join('\n')
+                  : m.content,
+              }))
+            : payload.messages,
+        }
+      : payload;
+
     const requestInit: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${cleanKey}`,
+        'Authorization': `Bearer ${effectiveKey}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(effectivePayload),
     };
+
+    if (isGeminiKey) {
+      const contents = (Array.isArray(payload.messages) ? payload.messages : []).map((m: any) => {
+        const parts: any[] = [];
+        if (typeof m.content === 'string') {
+          parts.push({ text: m.content });
+        } else if (Array.isArray(m.content)) {
+          m.content.forEach((p: any) => {
+            if (p?.type === 'text' && p.text) {
+              parts.push({ text: p.text });
+            } else if (p?.type === 'image_url' && p.image_url?.url) {
+              const match = String(p.image_url.url).match(/^data:(image\/[^;]+);base64,(.+)$/i);
+              if (match) {
+                parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+              }
+            }
+          });
+        }
+        return { role: m.role === 'assistant' ? 'model' : 'user', parts };
+      });
+
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(effectiveKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents }),
+        }
+      );
+
+      if (!geminiRes.ok) {
+        return geminiRes;
+      }
+
+      const geminiJson = await geminiRes.json();
+      const rawText =
+        geminiJson?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p?.text || '')
+          .join('') || '';
+      const text = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const wrapped = {
+        choices: [{ message: { content: text } }],
+        usage: {
+          prompt_tokens: geminiJson?.usageMetadata?.promptTokenCount || 0,
+          completion_tokens: geminiJson?.usageMetadata?.candidatesTokenCount || 0,
+        },
+      };
+      return new Response(JSON.stringify(wrapped), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (isGroqKey) {
+      return await fetch('https://api.groq.com/openai/v1/chat/completions', requestInit);
+    }
 
     try {
       const proxyRes = await fetch('/api/openai/v1/chat/completions', requestInit);
@@ -2389,8 +2471,12 @@ Respond in JSON ONLY:
           const hasTimeInDoc = effectiveText ? /(timestamp|time\s*stamp|photo\s*timestamp|camera\s*timestamp|geotag|\b\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?\b|\b\d{2}[/-]\d{2}[/-]\d{4}\s+\d{2}:\d{2}\b)/i.test(effectiveText) : false;
           const hasLetterheadInDoc = effectiveText ? /(college|university|institute|academy|faculty|department|iqac|letterhead|campus|lady\s*irwin)\b/i.test(effectiveText) : false;
 
-          const sigDetected = (typeof parsed.signatureDetected === 'boolean' ? parsed.signatureDetected : false) || hasSignatureInName || hasSignatureInDoc || hasSignatoryTitles || (pagesToSend.length > 0 && hasSignatoryTitles);
-          const stampDetected = (typeof parsed.stampDetected === 'boolean' ? parsed.stampDetected : false) || hasStampInName || hasStampInDoc;
+          const sigDetected = typeof parsed.signatureDetected === 'boolean'
+            ? parsed.signatureDetected
+            : hasSignatureInName || hasSignatureInDoc || hasSignatoryTitles;
+          const stampDetected = typeof parsed.stampDetected === 'boolean'
+            ? parsed.stampDetected
+            : hasStampInName || hasStampInDoc;
           const dateDetected = (typeof parsed.dateDetected === 'boolean' ? parsed.dateDetected : (typeof parsed.cycleYearMatch === 'boolean' ? parsed.cycleYearMatch : false)) || hasDateInName || hasDateInDoc;
           const timeDetected = (typeof parsed.timeDetected === 'boolean' ? parsed.timeDetected : (typeof parsed.geotagDetected === 'boolean' ? parsed.geotagDetected : false)) || hasTimeInName || hasTimeInDoc;
           const letterheadDetected = (typeof parsed.letterheadDetected === 'boolean' ? parsed.letterheadDetected : false) || hasLetterheadInName || hasLetterheadInDoc;
@@ -3063,8 +3149,8 @@ Respond in JSON ONLY:
         const lowerName = file.name.toLowerCase();
 
         const initialAuditChecks = {
-          signature: hasSignatureWord || hasSignature || Boolean(docExtraction.hasEmbeddedImages),
-          stamp: extractedText ? hasStamp : (lowerName.includes('stamp') || lowerName.includes('seal') || Boolean(docExtraction.hasEmbeddedImages) || Boolean(hasSignature)),
+          signature: hasSignatureWord || hasSignature,
+          stamp: extractedText ? hasStamp : (lowerName.includes('stamp') || lowerName.includes('seal')),
           date: extractedText ? hasDate : (/\b20(1[4-9]|2[0-9])\b/.test(lowerName) || lowerName.includes('date')),
           time: extractedText ? /(timestamp|time\s*stamp|photo\s*timestamp|camera\s*timestamp|geotag)/i.test(extractedText) : (lowerName.includes('timestamp') || lowerName.includes('geotag')),
           letterhead: extractedText ? hasLetterhead : (initialNature === 'supporting_doc' || lowerName.includes('college') || lowerName.includes('institute')),
@@ -6157,11 +6243,10 @@ Respond in JSON ONLY:
                                             <span className="font-semibold text-xs animate-pulse">Running Compliance &amp; Evidence Audit...</span>
                                           </div>
                                         ) : (
-                                          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+                                          <div className="flex items-center gap-x-2.5 whitespace-nowrap overflow-x-auto">
                                             {/* Label & Score */}
-                                            <span className="font-bold text-[#0f2748] flex items-center gap-1.5">
+                                            <span className="font-bold text-[#0f2748] flex items-center gap-1.5 shrink-0">
                                               <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                                              <span>Evidence Audit:</span>
                                               <span className="text-gray-500 font-normal">
                                                 ({itemAudit.score}/{itemAudit.totalChecks})
                                               </span>
@@ -6235,9 +6320,9 @@ Respond in JSON ONLY:
                                                   type="button"
                                                   onClick={() => toggleItemAuditCheck(batchItem.docId, 'time')}
                                                   className="inline-flex items-center gap-1.5 text-xs text-gray-700 hover:text-gray-950 py-0.5 px-1 rounded hover:bg-slate-200/50 transition-colors cursor-pointer"
-                                                  title={itemAudit.time ? 'Time: Verified (Click to toggle)' : 'Time: Missing (Click to toggle)'}
+                                                  title={itemAudit.time ? 'Timestamp: Verified (Click to toggle)' : 'Timestamp: Missing (Click to toggle)'}
                                                 >
-                                                  <span className="text-gray-700 font-medium">Time:</span>
+                                                  <span className="text-gray-700 font-medium">Timestamp:</span>
                                                   {itemAudit.time ? (
                                                     <Check className="w-4.5 h-4.5 text-emerald-600 stroke-[3] shrink-0" />
                                                   ) : (

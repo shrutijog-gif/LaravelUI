@@ -21,6 +21,10 @@ import { NirfShowcaseAdmin } from '../modules/website/nirf/NirfShowcaseAdmin';
 import { NaacSsrCycleModule } from '../modules/naac/NaacSsrCycleModule';
 import { NaacCriteriaAllocation } from '../modules/naac/NaacCriteriaAllocation';
 import { NaacQuickUploadLanding } from '../modules/naac/NaacQuickUploadLanding';
+import { NaacEvidenceRepository } from '../modules/naac/NaacEvidenceRepository';
+import { CourseTeacherMappingModule } from '../modules/feedback/CourseTeacherMappingModule';
+import { AddCoursesModule } from '../modules/AddCoursesModule';
+import { AcademicsStreamsModule, AcademicsSubjectsModule, AcademicsProgramsModule, AcademicsDepartmentsModule } from '../modules/AcademicsMastersModule';
 import { NaacDmsWorkspace } from '../modules/naac/NaacDmsWorkspace';
 import { NaacFrameworkMaster } from '../modules/naac/NaacFrameworkMaster';
 import { ProgramCoordinatorDesk } from '../modules/naac/ProgramCoordinatorDesk';
@@ -62,6 +66,7 @@ export const Layout: React.FC<LayoutProps> = ({
     const initMod = getInitialModule();
     if (initMod === 'student-feedback') return 'My Feedbacks';
     if (initMod === 'dashboard') return 'Dashboard';
+    if (initMod === 'naac-evidence-repository') return 'Evidence Repository';
     if (initMod === 'naac-quick-drop') return 'Quick Evidence Drop';
     if (initMod === 'naac-framework-master') return 'Framework Master';
     if (initMod === 'naac-ssr-cycle') return 'SSR Cycles';
@@ -255,6 +260,12 @@ export const Layout: React.FC<LayoutProps> = ({
               <NirfShowcaseAdmin />
             ) : activeModuleId === 'naac-aqar-standalone' || (typeof window !== 'undefined' && localStorage.getItem('college_cms_portal_type') === 'naac-program' && (activeModuleId === 'naac-aqar' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv')) ? (
               <ProgramCoordinatorDesk activeSection={activeModuleId === 'naac-ssr' ? 'ssr' : activeModuleId === 'naac-dvv' ? 'dvv' : 'aqar'} />
+            ) : activeModuleId === 'naac-evidence-repository' ? (
+              <NaacEvidenceRepository
+                onNavigateToQuickDrop={() =>
+                  handleSelectMenuItem('naac-quick-drop', 'Quick Evidence Drop')
+                }
+              />
             ) : activeModuleId === 'naac-quick-drop' ? (
               <NaacQuickUploadLanding
                 academicYear="2024-25"
@@ -266,6 +277,18 @@ export const Layout: React.FC<LayoutProps> = ({
                   handleSelectMenuItem(`naac-cycle-${effectiveCycle}`, activeCycle?.cycleNumber || `Cycle ${effectiveCycle.replace('cycle-', '')}`);
                 }}
               />
+            ) : activeModuleId === 'academics-stream' ? (
+              <AcademicsStreamsModule />
+            ) : activeModuleId === 'academics-subjects' ? (
+              <AcademicsSubjectsModule />
+            ) : activeModuleId === 'academics-program' ? (
+              <AcademicsProgramsModule />
+            ) : activeModuleId === 'academics-department' ? (
+              <AcademicsDepartmentsModule />
+            ) : activeModuleId === 'academics-courses' ? (
+              <AddCoursesModule />
+            ) : activeModuleId === 'course-teacher-mapping' ? (
+              <CourseTeacherMappingModule />
             ) : activeModuleId === 'naac-ssr-cycle' || activeModuleId === 'naac-dms' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv' || activeModuleId.startsWith('naac-cycle-') ? (
               <NaacSsrCycleModule
                 mode="ssr"
