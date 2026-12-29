@@ -23,6 +23,8 @@ import { NaacCriteriaAllocation } from '../modules/naac/NaacCriteriaAllocation';
 import { NaacQuickUploadLanding } from '../modules/naac/NaacQuickUploadLanding';
 import { NaacEvidenceRepository } from '../modules/naac/NaacEvidenceRepository';
 import { CourseTeacherMappingModule } from '../modules/feedback/CourseTeacherMappingModule';
+import { ProgramCourseMapping2Module } from '../modules/ProgramCourseMapping2Module';
+import { BulkImportModule } from '../modules/BulkImportModule';
 import { AddCoursesModule } from '../modules/AddCoursesModule';
 import { AcademicsStreamsModule, AcademicsSubjectsModule, AcademicsProgramsModule, AcademicsDepartmentsModule } from '../modules/AcademicsMastersModule';
 import { NaacDmsWorkspace } from '../modules/naac/NaacDmsWorkspace';
@@ -287,6 +289,10 @@ export const Layout: React.FC<LayoutProps> = ({
               <AcademicsDepartmentsModule />
             ) : activeModuleId === 'academics-courses' ? (
               <AddCoursesModule />
+            ) : activeModuleId === 'program-course-mapping-2' ? (
+              <ProgramCourseMapping2Module />
+            ) : activeModuleId === 'academics-bulk-import' ? (
+              <BulkImportModule />
             ) : activeModuleId === 'course-teacher-mapping' ? (
               <CourseTeacherMappingModule />
             ) : activeModuleId === 'naac-ssr-cycle' || activeModuleId === 'naac-dms' || activeModuleId === 'naac-ssr' || activeModuleId === 'naac-dvv' || activeModuleId.startsWith('naac-cycle-') ? (

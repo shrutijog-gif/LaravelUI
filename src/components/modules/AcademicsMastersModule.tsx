@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Home, Plus, Pencil, Trash2, X } from 'lucide-react';
 import { AFFILIATED_COLLEGE_PROFILE } from '../../data/institutionHierarchyData';
+import { TablePagination } from '../common/TablePagination';
 
 interface StreamItem {
   id: string;
@@ -15,20 +16,59 @@ interface SubjectItem {
 }
 
 const INITIAL_STREAMS: StreamItem[] = [
-  { id: 'str-1', name: 'Arts & Humanities' },
-  { id: 'str-2', name: 'Science & Technology' },
-  { id: 'str-3', name: 'Commerce & Management' },
+  { id: 'str-1', name: 'Arts' },
+  { id: 'str-2', name: 'Commerce' },
+  { id: 'str-3', name: 'Science' },
 ];
 
 const INITIAL_SUBJECTS: SubjectItem[] = [
-  { id: 'sub-1', name: 'German', code: 'GER', department: 'English' },
-  { id: 'sub-2', name: 'Computer Science', code: 'CS', department: 'Computer Science' },
-  { id: 'sub-3', name: 'Commerce', code: 'COM', department: 'Commerce' },
+  { id: 'sub-1', name: 'Geography', code: 'GEO', department: 'Geography' },
+  { id: 'sub-2', name: 'Physics', code: 'PHY', department: 'Physics' },
+  { id: 'sub-3', name: 'English', code: 'ENG', department: 'English' },
+  { id: 'sub-4', name: 'Marathi', code: 'MAR', department: 'Marathi' },
+  { id: 'sub-5', name: 'History', code: 'HIS', department: 'History' },
+  { id: 'sub-6', name: 'Chemistry', code: 'CHE', department: 'Chemistry' },
+  { id: 'sub-7', name: 'Mathematics', code: 'MAT', department: 'Mathematics' },
 ];
 
+const STREAMS_KEY = 'mudhoji_academics_streams';
+const DEPTS_KEY = 'mudhoji_academics_departments';
+const SUBJECTS_KEY = 'mudhoji_academics_subjects';
+const PROGRAMS_KEY = 'mudhoji_academics_programs';
+
+function loadStored<T>(key: string, fallback: T[]): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function saveStored<T>(key: string, items: T[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    // ignore
+  }
+}
+
 export const AcademicsStreamsModule: React.FC = () => {
-  const [streams, setStreams] = useState<StreamItem[]>(INITIAL_STREAMS);
+  const [streams, setStreamsState] = useState<StreamItem[]>(() => loadStored(STREAMS_KEY, INITIAL_STREAMS));
+  const setStreams = (updater: StreamItem[] | ((prev: StreamItem[]) => StreamItem[])) => {
+    setStreamsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveStored(STREAMS_KEY, next);
+      return next;
+    });
+  };
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [streamName, setStreamName] = useState('');
 
@@ -86,7 +126,7 @@ export const AcademicsStreamsModule: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {streams.map((item) => (
+            {streams.slice((page - 1) * pageSize, page * pageSize).map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="py-3 px-4 font-semibold text-slate-900">{item.name}</td>
                 <td className="py-3 px-4 text-right">
@@ -111,6 +151,13 @@ export const AcademicsStreamsModule: React.FC = () => {
             ))}
           </tbody>
         </table>
+        <TablePagination
+          totalItems={streams.length}
+          pageSize={pageSize}
+          currentPage={page}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {isDrawerOpen && (
@@ -176,15 +223,29 @@ interface DepartmentItem {
   stream: string;
 }
 
-const INITIAL_DEPARTMENTS: DepartmentItem[] = AFFILIATED_COLLEGE_PROFILE.departments.map((d, idx) => ({
-  id: d.id || `dept-${idx}`,
-  name: d.name,
-  stream: idx % 2 === 0 ? 'Science & Technology' : 'Arts & Humanities',
-}));
+const INITIAL_DEPARTMENTS: DepartmentItem[] = [
+  { id: 'dept-1', name: 'Geography', stream: 'Arts' },
+  { id: 'dept-2', name: 'Physics', stream: 'Science' },
+  { id: 'dept-3', name: 'English', stream: 'Arts' },
+  { id: 'dept-4', name: 'Marathi', stream: 'Arts' },
+  { id: 'dept-5', name: 'History', stream: 'Arts' },
+  { id: 'dept-6', name: 'Chemistry', stream: 'Science' },
+  { id: 'dept-7', name: 'Mathematics', stream: 'Science' },
+];
 
 export const AcademicsDepartmentsModule: React.FC = () => {
-  const [departments, setDepartments] = useState<DepartmentItem[]>(INITIAL_DEPARTMENTS);
+  const [departments, setDepartmentsState] = useState<DepartmentItem[]>(() => loadStored(DEPTS_KEY, INITIAL_DEPARTMENTS));
+  const setDepartments = (updater: DepartmentItem[] | ((prev: DepartmentItem[]) => DepartmentItem[])) => {
+    setDepartmentsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveStored(DEPTS_KEY, next);
+      return next;
+    });
+  };
+  const liveStreams = loadStored<StreamItem>(STREAMS_KEY, INITIAL_STREAMS);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [stream, setStream] = useState('');
@@ -251,7 +312,7 @@ export const AcademicsDepartmentsModule: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {departments.map((item) => (
+            {departments.slice((page - 1) * pageSize, page * pageSize).map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="py-3 px-4 font-semibold text-slate-900">{item.name}</td>
                 <td className="py-3 px-4 text-slate-700">{item.stream}</td>
@@ -277,6 +338,13 @@ export const AcademicsDepartmentsModule: React.FC = () => {
             ))}
           </tbody>
         </table>
+        <TablePagination
+          totalItems={departments.length}
+          pageSize={pageSize}
+          currentPage={page}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {isDrawerOpen && (
@@ -325,7 +393,7 @@ export const AcademicsDepartmentsModule: React.FC = () => {
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer"
                   >
                     <option value="">Select Stream</option>
-                    {INITIAL_STREAMS.map((s) => (
+                    {liveStreams.map((s) => (
                       <option key={s.id} value={s.name}>{s.name}</option>
                     ))}
                   </select>
@@ -357,14 +425,23 @@ export const AcademicsDepartmentsModule: React.FC = () => {
 
 
 export const AcademicsSubjectsModule: React.FC = () => {
-  const [subjects, setSubjects] = useState<SubjectItem[]>(INITIAL_SUBJECTS);
+  const [subjects, setSubjectsState] = useState<SubjectItem[]>(() => loadStored(SUBJECTS_KEY, INITIAL_SUBJECTS));
+  const setSubjects = (updater: SubjectItem[] | ((prev: SubjectItem[]) => SubjectItem[])) => {
+    setSubjectsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveStored(SUBJECTS_KEY, next);
+      return next;
+    });
+  };
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
   const [department, setDepartment] = useState('');
 
-  const deptOptions = AFFILIATED_COLLEGE_PROFILE.departments.map((d) => d.name);
+  const deptOptions = loadStored<DepartmentItem>(DEPTS_KEY, INITIAL_DEPARTMENTS).map((d) => d.name);
 
   const openAdd = () => {
     setEditingId(null);
@@ -432,7 +509,7 @@ export const AcademicsSubjectsModule: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {subjects.map((item) => (
+            {subjects.slice((page - 1) * pageSize, page * pageSize).map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="py-3 px-4 font-semibold text-slate-900">{item.name}</td>
                 <td className="py-3 px-4 text-slate-600">{item.code || '—'}</td>
@@ -459,6 +536,13 @@ export const AcademicsSubjectsModule: React.FC = () => {
             ))}
           </tbody>
         </table>
+        <TablePagination
+          totalItems={subjects.length}
+          pageSize={pageSize}
+          currentPage={page}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {isDrawerOpen && (
@@ -562,26 +646,39 @@ interface ProgramItem {
 const INITIAL_PROGRAMS: ProgramItem[] = [
   {
     id: 'prog-1',
-    code: 'MA-GER',
-    name: 'Master of Arts (MA)',
-    stream: 'Arts & Humanities',
-    durationMonths: '24',
-    programType: 'PG',
-    entryQualification: 'Graduation',
+    code: 'BA',
+    name: 'Bachelor of Arts',
+    stream: 'Arts',
+    durationMonths: '36',
+    programType: 'Under Graduate',
+    entryQualification: '12th',
     aidedType: 'Aided',
     pattern: 'Semester',
     establishmentYear: '2015-06-01',
-    intake: '60',
+    intake: '120',
   },
   {
     id: 'prog-2',
-    code: 'BSC-CS',
-    name: 'B.Sc. Computer Science',
-    stream: 'Science & Technology',
+    code: 'BCOM',
+    name: 'Bachelor of Commerce',
+    stream: 'Commerce',
     durationMonths: '36',
-    programType: 'UG',
+    programType: 'Under Graduate',
     entryQualification: '12th',
-    aidedType: 'Unaided',
+    aidedType: 'Aided',
+    pattern: 'Semester',
+    establishmentYear: '2016-06-01',
+    intake: '120',
+  },
+  {
+    id: 'prog-3',
+    code: 'BSC',
+    name: 'Bachelor of Science',
+    stream: 'Science',
+    durationMonths: '36',
+    programType: 'Under Graduate',
+    entryQualification: '12th',
+    aidedType: 'Aided',
     pattern: 'Semester',
     establishmentYear: '2018-06-01',
     intake: '120',
@@ -589,8 +686,18 @@ const INITIAL_PROGRAMS: ProgramItem[] = [
 ];
 
 export const AcademicsProgramsModule: React.FC = () => {
-  const [programs, setPrograms] = useState<ProgramItem[]>(INITIAL_PROGRAMS);
+  const [programs, setProgramsState] = useState<ProgramItem[]>(() => loadStored(PROGRAMS_KEY, INITIAL_PROGRAMS));
+  const setPrograms = (updater: ProgramItem[] | ((prev: ProgramItem[]) => ProgramItem[])) => {
+    setProgramsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveStored(PROGRAMS_KEY, next);
+      return next;
+    });
+  };
+  const liveStreamsForProg = loadStored<StreamItem>(STREAMS_KEY, INITIAL_STREAMS);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -683,8 +790,8 @@ export const AcademicsProgramsModule: React.FC = () => {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <th className="py-3 px-4">Code</th>
               <th className="py-3 px-4">Program Name</th>
+              <th className="py-3 px-4">Code</th>
               <th className="py-3 px-4">Stream</th>
               <th className="py-3 px-4">Type</th>
               <th className="py-3 px-4">Pattern</th>
@@ -693,10 +800,10 @@ export const AcademicsProgramsModule: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {programs.map((item) => (
+            {programs.slice((page - 1) * pageSize, page * pageSize).map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                <td className="py-3 px-4 text-slate-600">{item.code || '—'}</td>
                 <td className="py-3 px-4 font-semibold text-slate-900">{item.name}</td>
+                <td className="py-3 px-4 text-slate-600">{item.code || '—'}</td>
                 <td className="py-3 px-4 text-slate-700">{item.stream}</td>
                 <td className="py-3 px-4 text-slate-600">{item.programType}</td>
                 <td className="py-3 px-4 text-slate-600">{item.pattern || '—'}</td>
@@ -723,6 +830,13 @@ export const AcademicsProgramsModule: React.FC = () => {
             ))}
           </tbody>
         </table>
+        <TablePagination
+          totalItems={programs.length}
+          pageSize={pageSize}
+          currentPage={page}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {isDrawerOpen && (
@@ -749,15 +863,6 @@ export const AcademicsProgramsModule: React.FC = () => {
             <form onSubmit={handleSave} className="p-5 space-y-4 flex-1 flex flex-col justify-between overflow-y-auto">
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">Program Code</label>
-                  <input
-                    type="text"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400"
-                  />
-                </div>
-                <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700">
                     Program Name <span className="text-rose-500">*</span>
                   </label>
@@ -766,6 +871,15 @@ export const AcademicsProgramsModule: React.FC = () => {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">Program Code</label>
+                  <input
+                    type="text"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
                     className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400"
                   />
                 </div>
@@ -781,7 +895,7 @@ export const AcademicsProgramsModule: React.FC = () => {
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
                     >
                       <option value="">Select Stream</option>
-                      {INITIAL_STREAMS.map((s) => (
+                      {liveStreamsForProg.map((s) => (
                         <option key={s.id} value={s.name}>{s.name}</option>
                       ))}
                     </select>
@@ -806,10 +920,10 @@ export const AcademicsProgramsModule: React.FC = () => {
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
                     >
                       <option value="">Select Program Type</option>
-                      <option value="UG">UG</option>
-                      <option value="PG">PG</option>
-                      <option value="Ph.D.">Ph.D.</option>
-                      <option value="Certificate">Certificate</option>
+                      <option value="Under Graduate">Under Graduate</option>
+                      <option value="Post Graduate">Post Graduate</option>
+                      <option value="Doctorate">Doctorate</option>
+                      <option value="Add-on/Vocational Course">Add-on/Vocational Course</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">

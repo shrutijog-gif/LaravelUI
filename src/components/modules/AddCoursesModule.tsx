@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Home, Plus, Pencil, Trash2, X } from 'lucide-react';
+import { TablePagination } from '../common/TablePagination';
 
 export interface CoursePaper {
   id: string;
@@ -53,7 +54,7 @@ export const AddCoursesModule: React.FC = () => {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -62,6 +63,8 @@ export const AddCoursesModule: React.FC = () => {
   });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [courseName, setCourseName] = useState('');
   const [courseCode, setCourseCode] = useState('');
@@ -103,7 +106,7 @@ export const AddCoursesModule: React.FC = () => {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!courseName.trim() || !subject || !type || !teachingHrsPerWeek.trim() || !medium) return;
+    if (!courseName.trim() || !subject) return;
 
     const record: CoursePaper = {
       id: editingId || `cp-${Date.now()}`,
@@ -165,7 +168,7 @@ export const AddCoursesModule: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {courses.map((item) => (
+            {courses.slice((page - 1) * pageSize, page * pageSize).map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="py-3 px-4 font-semibold text-slate-900">{item.courseName}</td>
                 <td className="py-3 px-4 text-slate-600">{item.courseCode || '—'}</td>
@@ -197,6 +200,13 @@ export const AddCoursesModule: React.FC = () => {
             ))}
           </tbody>
         </table>
+        <TablePagination
+          totalItems={courses.length}
+          pageSize={pageSize}
+          currentPage={page}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {isDrawerOpen && (
@@ -264,11 +274,8 @@ export const AddCoursesModule: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
-                    Theory / Practical <span className="text-rose-500">*</span>
-                  </label>
+                  <label className="text-xs font-bold text-slate-700">Theory / Practical</label>
                   <select
-                    required
                     value={type}
                     onChange={(e) => setType(e.target.value as CoursePaper['type'])}
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer"
@@ -281,12 +288,9 @@ export const AddCoursesModule: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
-                    Teaching Hrs/Week <span className="text-rose-500">*</span>
-                  </label>
+                  <label className="text-xs font-bold text-slate-700">Teaching Hrs/Week</label>
                   <input
                     type="text"
-                    required
                     value={teachingHrsPerWeek}
                     onChange={(e) => setTeachingHrsPerWeek(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
@@ -294,11 +298,8 @@ export const AddCoursesModule: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
-                    Medium <span className="text-rose-500">*</span>
-                  </label>
+                  <label className="text-xs font-bold text-slate-700">Medium</label>
                   <select
-                    required
                     value={medium}
                     onChange={(e) => setMedium(e.target.value as CoursePaper['medium'])}
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer"

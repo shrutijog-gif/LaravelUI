@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Plus, Pencil, Trash2, X, Home, Users } from 'lucide-react';
+import { TablePagination } from '../../common/TablePagination';
 
 export interface CourseTeacherMapping {
   id: string;
@@ -43,7 +44,7 @@ export const CourseTeacherMappingModule: React.FC = () => {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -52,6 +53,8 @@ export const CourseTeacherMappingModule: React.FC = () => {
   });
 
   const [viewMode, setViewMode] = useState<'by_course' | 'by_teacher'>('by_course');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [program, setProgram] = useState('');
   const [subject, setSubject] = useState('');
@@ -208,7 +211,7 @@ export const CourseTeacherMappingModule: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {byCourseRows.map((row) => (
+              {byCourseRows.slice((page - 1) * pageSize, page * pageSize).map((row) => (
                 <tr key={`${row.program}-${row.subject}-${row.course}`} className="hover:bg-slate-50/70 transition-colors">
                   <td className="py-3 px-4 font-bold text-slate-900">{row.program}</td>
                   <td className="py-3 px-4 font-semibold text-slate-700">{row.subject}</td>
@@ -254,6 +257,13 @@ export const CourseTeacherMappingModule: React.FC = () => {
               ))}
             </tbody>
           </table>
+          <TablePagination
+            totalItems={byCourseRows.length}
+            pageSize={pageSize}
+            currentPage={page}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
@@ -265,7 +275,7 @@ export const CourseTeacherMappingModule: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {byTeacherRows.map((row) => (
+              {byTeacherRows.slice((page - 1) * pageSize, page * pageSize).map((row) => (
                 <tr key={row.teacher} className="hover:bg-slate-50/70 transition-colors">
                   <td className="py-3 px-4 font-bold text-slate-900">
                     <span className="inline-flex items-center gap-2">
@@ -297,6 +307,13 @@ export const CourseTeacherMappingModule: React.FC = () => {
               ))}
             </tbody>
           </table>
+          <TablePagination
+            totalItems={byCourseRows.length}
+            pageSize={pageSize}
+            currentPage={page}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
 
@@ -360,23 +377,29 @@ export const CourseTeacherMappingModule: React.FC = () => {
                     Courses * <span className="text-slate-400 font-normal">(select one or more)</span>
                   </label>
                   <div className="flex flex-wrap gap-1.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50">
-                    {COURSE_OPTIONS.map((crs) => {
-                      const active = selectedCourses.includes(crs);
-                      return (
-                        <button
-                          key={crs}
-                          type="button"
-                          onClick={() => toggleItem(selectedCourses, setSelectedCourses, crs)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                          }`}
-                        >
-                          {crs}
-                        </button>
-                      );
-                    })}
+                    {!program || !subject ? (
+                      <span className="text-xs text-slate-400">
+                        Select a Program and Subject first to view courses.
+                      </span>
+                    ) : (
+                      COURSE_OPTIONS.map((crs) => {
+                        const active = selectedCourses.includes(crs);
+                        return (
+                          <button
+                            key={crs}
+                            type="button"
+                            onClick={() => toggleItem(selectedCourses, setSelectedCourses, crs)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-blue-600 text-white border-blue-600'
+                                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                            }`}
+                          >
+                            {crs}
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
@@ -385,28 +408,34 @@ export const CourseTeacherMappingModule: React.FC = () => {
                     Teachers * <span className="text-slate-400 font-normal">(select one or more)</span>
                   </label>
                   <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {TEACHER_OPTIONS.map((tchr) => {
-                      const active = selectedTeachers.includes(tchr.name);
-                      return (
-                        <label
-                          key={tchr.name}
-                          className={`px-3 py-2 flex items-center gap-3 cursor-pointer transition-colors ${
-                            active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            onChange={() => toggleItem(selectedTeachers, setSelectedTeachers, tchr.name)}
-                            className="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">{tchr.name}</div>
-                            <div className="text-[11px] text-slate-500 truncate">{tchr.designation}</div>
-                          </div>
-                        </label>
-                      );
-                    })}
+                    {!program || !subject ? (
+                      <div className="p-3 text-xs text-slate-400">
+                        Select a Program and Subject first to view teachers.
+                      </div>
+                    ) : (
+                      TEACHER_OPTIONS.map((tchr) => {
+                        const active = selectedTeachers.includes(tchr.name);
+                        return (
+                          <label
+                            key={tchr.name}
+                            className={`px-3 py-2 flex items-center gap-3 cursor-pointer transition-colors ${
+                              active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              onChange={() => toggleItem(selectedTeachers, setSelectedTeachers, tchr.name)}
+                              className="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 truncate">{tchr.name}</div>
+                              <div className="text-[11px] text-slate-500 truncate">{tchr.designation}</div>
+                            </div>
+                          </label>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               </div>
