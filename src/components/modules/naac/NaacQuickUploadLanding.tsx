@@ -2057,9 +2057,99 @@ export const NaacQuickUploadLanding: React.FC<NaacQuickUploadLandingProps> = ({
     };
   };
 
-  // Helper: route OpenAI Chat Completions through local Vite proxy (/api/openai) first to avoid browser CORS / extension blocking, with direct fallback
+  // Helper: route Chat Completions to Gemini (if non-sk- key) or OpenAI (via Vite proxy with direct fallback)
   const fetchOpenAiChatCompletions = async (rawKey: string, payload: Record<string, any>): Promise<Response> => {
     const cleanKey = rawKey.replace(/[^\x20-\x7E]/g, '').trim();
+
+    // If the key is a Gemini API key (does not start with 'sk-'), route to Google Gemini API
+    if (cleanKey && !cleanKey.startsWith('sk-')) {
+      const messages = Array.isArray(payload.messages) ? payload.messages : [];
+      const systemTexts: string[] = [];
+      const contents: Array<{ role: string; parts: Array<Record<string, any>> }> = [];
+
+      for (const msg of messages) {
+        if (msg.role === 'system') {
+          if (typeof msg.content === 'string') systemTexts.push(msg.content);
+          continue;
+        }
+        const parts: Array<Record<string, any>> = [];
+        if (typeof msg.content === 'string') {
+          parts.push({ text: msg.content });
+        } else if (Array.isArray(msg.content)) {
+          for (const part of msg.content) {
+            if (part?.type === 'text' && part.text) {
+              parts.push({ text: part.text });
+            } else if (part?.type === 'image_url' && part.image_url?.url) {
+              const url: string = part.image_url.url;
+              const match = url.match(/^data:([^;]+);base64,(.+)$/);
+              if (match) {
+                parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+              }
+            }
+          }
+        }
+        if (parts.length > 0) {
+          contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts });
+        }
+      }
+
+      const geminiBody: Record<string, any> = {
+        contents,
+        generationConfig: {
+          temperature: payload.temperature ?? 0.2,
+          maxOutputTokens: payload.max_tokens ?? 2048,
+          ...(payload.response_format?.type === 'json_object' ? { responseMimeType: 'application/json' } : {}),
+        },
+      };
+      if (systemTexts.length > 0) {
+        geminiBody.systemInstruction = { parts: [{ text: systemTexts.join('\n\n') }] };
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort('Gemini API request timed out after 45s'), 45000);
+      const callGeminiModel = async (modelName: string): Promise<Response> => {
+        const geminiPath = `/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        const geminiInit: RequestInit = {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(geminiBody),
+          signal: controller.signal,
+        };
+        try {
+          const proxyRes = await fetch(`/api/gemini${geminiPath}`, geminiInit);
+          const contentType = proxyRes.headers.get('content-type') || '';
+          if (proxyRes.status === 404 && !contentType.includes('application/json')) {
+            return await fetch(`https://generativelanguage.googleapis.com${geminiPath}`, geminiInit);
+          }
+          return proxyRes;
+        } catch (err) {
+          if (controller.signal.aborted) throw err;
+          return await fetch(`https://generativelanguage.googleapis.com${geminiPath}`, geminiInit);
+        }
+      };
+
+      let geminiRes: Response;
+      try {
+        geminiRes = await callGeminiModel('gemini-3.8-flash');
+        if (geminiRes.status === 503 || geminiRes.status === 429) {
+          geminiRes = await callGeminiModel('gemini-3.5-flash-lite');
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!geminiRes.ok) {
+        return geminiRes;
+      }
+
+      const geminiData = await geminiRes.json();
+      const text = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: text } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const requestInit: RequestInit = {
       method: 'POST',
       headers: {
@@ -2626,6 +2716,12 @@ Respond in JSON ONLY:
     let cancelled = false;
     const timer = setTimeout(async () => {
       if (cancelled) return;
+      // Skip OpenAI credit check for Gemini API keys (non-sk- keys) and mark ready
+      if (!trimmed.startsWith('sk-')) {
+        setKeyVerifyStatus('valid');
+        setKeyVerifyMessage('');
+        return;
+      }
       setKeyVerifyStatus('verifying');
       setKeyVerifyMessage('Checking OpenAI credits...');
       try {
@@ -2924,7 +3020,7 @@ Respond in JSON ONLY:
             activeFilingMode === 'openai' ? 'text-amber-500 fill-amber-400' : 'text-gray-400'
           }`}
         />
-        <span>Paid OpenAI</span>
+        <span>Paid AI</span>
       </button>
 
       <button
@@ -5739,7 +5835,7 @@ Respond in JSON ONLY:
                               ? 'OpenAI Credits Expired'
                               : creditExhaustedPrompt.errorType === 'invalid_key'
                               ? 'Invalid OpenAI Key'
-                              : 'OpenAI API Error'}
+                              : 'Paid AI Error'}
                           </span>
                         </span>
                       ) : uploadedFilesBatch.some((f) => f.source === 'openai') ? (
@@ -5766,8 +5862,8 @@ Respond in JSON ONLY:
                               {creditExhaustedPrompt.errorType === 'quota_exceeded'
                                 ? 'OpenAI credits exhausted.'
                                 : creditExhaustedPrompt.errorType === 'invalid_key'
-                                ? 'Invalid OpenAI API key.'
-                                : 'OpenAI request failed.'}{' '}
+                                ? 'Invalid Paid AI key.'
+                                : 'Paid AI request failed.'}{' '}
                               <span className="font-medium text-amber-900">
                                 Auto-classification paused. How do you want to proceed?
                               </span>
@@ -5791,7 +5887,7 @@ Respond in JSON ONLY:
                             {(
                               [
                                 { id: 'free', label: 'Use free account' },
-                                { id: 'retry_openai', label: 'Retry paid OpenAI' },
+                                { id: 'retry_openai', label: 'Retry Paid AI' },
                                 { id: 'manual', label: 'Do manually' },
                               ] as const
                             ).map((opt) => (
@@ -5970,7 +6066,7 @@ Respond in JSON ONLY:
                                           ? 'OpenAI credits expired'
                                           : batchItem.aiErrorType === 'invalid_key'
                                           ? 'Invalid OpenAI key'
-                                          : 'OpenAI request failed'}
+                                          : 'Paid AI request failed'}
                                       </p>
                                     </div>
                                   ) : useAi && batchItem.aiStatus === 'unclassified' ? (
@@ -6165,7 +6261,7 @@ Respond in JSON ONLY:
                                             {batchItem.aiStatus === 'irrelevant'
                                               ? 'OpenAI Vision/RAG Rejection:'
                                               : batchItem.aiStatus === 'error'
-                                              ? 'OpenAI Status:'
+                                              ? 'Paid AI Status:'
                                               : batchItem.aiStatus === 'unclassified'
                                               ? 'Free Rule Engine Notice:'
                                               : 'AI Mapping Reasoning:'}
@@ -6333,7 +6429,7 @@ Respond in JSON ONLY:
                   onClick={() => handleSelectFilingMode('openai')}
                   className="text-indigo-700 hover:text-indigo-900 hover:underline font-bold cursor-pointer"
                 >
-                  Switch to Paid OpenAI
+                  Switch to Paid AI
                 </button>
               </div>
             </div>
@@ -6343,7 +6439,7 @@ Respond in JSON ONLY:
             <div className="flex flex-col items-center justify-center gap-1.5 pt-3 animate-in fade-in slide-in-from-top-1">
               <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-white/95 border border-gray-200/90 rounded-full px-4 py-1.5 shadow-2xs text-xs">
                 <KeyRound className="w-3.5 h-3.5 text-gray-500 shrink-0" />
-                <span className="text-gray-600 font-semibold text-[11px] shrink-0">OpenAI API Key:</span>
+                <span className="text-gray-600 font-semibold text-[11px] shrink-0">Paid AI Key:</span>
                 <div className="relative flex items-center">
                   <input
                     ref={openaiKeyInputRef}
@@ -6425,38 +6521,8 @@ Respond in JSON ONLY:
                       >
                         ~${remainingCreditsUsd.toFixed(2)} left
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={openCreditTrackerModal}
-                        className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
-                        title="Click to enter your purchased OpenAI credits"
-                      >
-                        + Add Credits
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={openCreditTrackerModal}
-                      className="text-[10px] text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-semibold shrink-0 cursor-pointer transition-colors"
-                      title={`Estimated credits used: $${openaiSpentUsd.toFixed(4)} across ${openaiDocsAnalyzed} document${openaiDocsAnalyzed === 1 ? '' : 's'} analyzed. Click to edit.`}
-                    >
-                      ${openaiSpentUsd.toFixed(3)} used
-                    </button>
+                    ) : null}
                   </>
-                )}
-
-                {openaiKey.trim() && (
-                  <a
-                    href="https://platform.openai.com/settings/organization/billing/overview"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-semibold shrink-0"
-                    title="Open OpenAI Billing Overview to view exact balance or add credits"
-                  >
-                    Billing ↗
-                  </a>
                 )}
 
                 {openaiKey.trim() && uploadedFilesBatch.length > 0 && !isAiProcessing && (
