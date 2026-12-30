@@ -239,6 +239,21 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       ],
     },
     {
+      id: 'academics',
+      label: 'Academics',
+      icon: 'circle',
+      children: [
+        { id: 'academics-stream', label: 'Stream' },
+        { id: 'academics-department', label: 'Departments' },
+        { id: 'academics-program', label: 'Programs' },
+        { id: 'academics-subjects', label: 'Subjects' },
+        { id: 'academics-courses', label: 'Courses (Coursework)' },
+        { id: 'program-course-mapping-2', label: 'Program–Course Mapping' },
+        { id: 'academics-bulk-import', label: 'Bulk Data Import' },
+        { id: 'course-teacher-mapping', label: 'Course Teacher Mapping' },
+      ],
+    },
+    {
       id: 'feedback-module',
       label: 'Feedback',
       icon: 'message-square',
@@ -292,21 +307,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       children: [
         { id: 'career-postings', label: 'Job Postings' },
         { id: 'career-responses', label: 'Job Posting Responses' },
-      ],
-    },
-    {
-      id: 'academics',
-      label: 'Academics',
-      icon: 'circle',
-      children: [
-        { id: 'academics-stream', label: 'Stream' },
-        { id: 'academics-department', label: 'Departments' },
-        { id: 'academics-program', label: 'Programs' },
-        { id: 'academics-subjects', label: 'Subjects' },
-        { id: 'academics-courses', label: 'Courses (Coursework)' },
-        { id: 'program-course-mapping-2', label: 'Program–Course Mapping' },
-        { id: 'academics-bulk-import', label: 'Bulk Data Import' },
-        { id: 'course-teacher-mapping', label: 'Course Teacher Mapping' },
       ],
     },
     {

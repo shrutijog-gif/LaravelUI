@@ -34,6 +34,7 @@ export interface ProgramCourseMappingV2 {
 
 const PAIRS_STORAGE_KEY = 'mudhoji_program_subject_pairs_v2';
 const STORAGE_KEY = 'mudhoji_program_course_mappings_v2';
+const NEP_CONFIG_KEY = 'mudhoji_nep_year_config_v2';
 const COURSES_STORAGE_KEY = 'mudhoji_courses_papers';
 const PROGRAMS_STORAGE_KEY = 'mudhoji_academics_programs';
 const SUBJECTS_STORAGE_KEY = 'mudhoji_academics_subjects';
@@ -189,6 +190,34 @@ export const ProgramCourseMapping2Module: React.FC = () => {
   const [selectedCourseNames, setSelectedCourseNames] = useState<string[]>([]);
   const [isCourseDropdownOpen, setIsCourseDropdownOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [nepEnabledMap, setNepEnabledMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(NEP_CONFIG_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+
+  const isNepEnabledForYear = (pairId: string, yr: string, progYear: string) => {
+    const key = `${pairId}|||${yr}|||${progYear}`;
+    return Boolean(nepEnabledMap[key]);
+  };
+
+  const toggleNepForYear = (pairId: string, yr: string, progYear: string) => {
+    const key = `${pairId}|||${yr}|||${progYear}`;
+    const next = { ...nepEnabledMap, [key]: !isNepEnabledForYear(pairId, yr, progYear) };
+    setNepEnabledMap(next);
+    try {
+      localStorage.setItem(NEP_CONFIG_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
   const [selectedRole, setSelectedRole] = useState<CourseRoleV2>('Major');
 
   const persistPairs = (next: ProgramSubjectPairV2[]) => {
@@ -693,13 +722,24 @@ export const ProgramCourseMapping2Module: React.FC = () => {
 
                 return (
                   <div className={`grid grid-cols-1 gap-4 ${yearCount === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-                    {allYears.map((yr) => (
+                    {allYears.map((yr) => {
+                      const nepEnabled = isNepEnabledForYear(activePair.id, academicYear, yr.programYear);
+                      return (
                   <div
                     key={yr.label}
                     className="rounded-2xl border border-slate-200 bg-slate-50/40 flex flex-col"
                   >
-                    <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 rounded-t-2xl text-xs font-extrabold text-slate-800 text-center">
-                      {yr.label}
+                    <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-800">{yr.label}</span>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={nepEnabled}
+                          onChange={() => toggleNepForYear(activePair.id, academicYear, yr.programYear)}
+                          className="w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer"
+                        />
+                        <span>NEP</span>
+                      </label>
                     </div>
                     <div className="grid grid-cols-2 divide-x divide-slate-200 flex-1 rounded-b-2xl">
                       {yr.sems.map((sem) => {
@@ -788,20 +828,22 @@ export const ProgramCourseMapping2Module: React.FC = () => {
                                         </div>
                                       )}
                                     </div>
-                                    <div className="space-y-1">
-                                      <label className="text-[11px] font-bold text-slate-700">
-                                        Course Type <span className="text-rose-500">*</span>
-                                      </label>
-                                      <select
-                                        value={selectedRole}
-                                        onChange={(e) => setSelectedRole(e.target.value as CourseRoleV2)}
-                                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
-                                      >
-                                        {COURSE_ROLES.map((r) => (
-                                          <option key={r} value={r}>{r}</option>
-                                        ))}
-                                      </select>
-                                    </div>
+                                    {nepEnabled && (
+                                      <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-slate-700">
+                                          Course Type <span className="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                          value={selectedRole}
+                                          onChange={(e) => setSelectedRole(e.target.value as CourseRoleV2)}
+                                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
+                                        >
+                                          {COURSE_ROLES.map((r) => (
+                                            <option key={r} value={r}>{r}</option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    )}
                                   </div>
                                   <div className="flex items-center justify-end gap-1.5">
                                     <button
@@ -835,36 +877,40 @@ export const ProgramCourseMapping2Module: React.FC = () => {
                                       <div className="text-[11px] font-semibold text-slate-900 leading-snug">
                                         {crs.courseName}
                                       </div>
-                                      {editingCourseId === crs.id ? (
-                                        <select
-                                          autoFocus
-                                          value={crs.role}
-                                          onBlur={() => setEditingCourseId(null)}
-                                          onChange={(e) => {
-                                            handleRoleChange(crs.id, e.target.value as CourseRoleV2);
-                                            setEditingCourseId(null);
-                                          }}
-                                          className="mt-1 w-full max-w-full px-2 py-0.5 text-[10px] font-semibold rounded border border-blue-400 bg-white focus:outline-none cursor-pointer"
-                                        >
-                                          {COURSE_ROLES.map((r) => (
-                                            <option key={r} value={r}>{r}</option>
-                                          ))}
-                                        </select>
-                                      ) : (
-                                        <div className="text-[10px] font-semibold text-blue-700 mt-0.5">
-                                          {crs.role.split(' (')[0]}
-                                        </div>
+                                      {nepEnabled && (
+                                        editingCourseId === crs.id ? (
+                                          <select
+                                            autoFocus
+                                            value={crs.role}
+                                            onBlur={() => setEditingCourseId(null)}
+                                            onChange={(e) => {
+                                              handleRoleChange(crs.id, e.target.value as CourseRoleV2);
+                                              setEditingCourseId(null);
+                                            }}
+                                            className="mt-1 w-full max-w-full px-2 py-0.5 text-[10px] font-semibold rounded border border-blue-400 bg-white focus:outline-none cursor-pointer"
+                                          >
+                                            {COURSE_ROLES.map((r) => (
+                                              <option key={r} value={r}>{r}</option>
+                                            ))}
+                                          </select>
+                                        ) : (
+                                          <div className="text-[10px] font-semibold text-blue-700 mt-0.5">
+                                            {crs.role.split(' (')[0]}
+                                          </div>
+                                        )
                                       )}
                                     </div>
                                     <div className="flex items-center gap-0.5 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingCourseId(crs.id)}
-                                        className="p-1 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
-                                        title="Edit course type"
-                                      >
-                                        <Pencil className="w-3 h-3" />
-                                      </button>
+                                      {nepEnabled && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingCourseId(crs.id)}
+                                          className="p-1 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                                          title="Edit course type"
+                                        >
+                                          <Pencil className="w-3 h-3" />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteMapping(crs.id)}
@@ -883,7 +929,8 @@ export const ProgramCourseMapping2Module: React.FC = () => {
                       })}
                     </div>
                   </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 );
               })()}

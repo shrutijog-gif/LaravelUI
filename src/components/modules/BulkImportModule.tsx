@@ -92,9 +92,9 @@ const ENTITIES: EntityConfig[] = [
   {
     id: 'program_course_mapping',
     label: 'Program–Course Mapping',
-    description: 'Import semester-wise Program–Subject–Course mappings with NEP course types.',
+    description: 'Import semester-wise Program–Subject–Course mappings. Course Type is optional (fill only if NEP is enabled for that year).',
     headers: ['Academic Year', 'Program', 'Subject', 'Program Year', 'Semester', 'Course Name', 'Course Type'],
-    requiredHeaders: ['Academic Year', 'Program', 'Subject', 'Program Year', 'Semester', 'Course Name', 'Course Type'],
+    requiredHeaders: ['Academic Year', 'Program', 'Subject', 'Program Year', 'Semester', 'Course Name'],
     sampleRows: [
       ['2025-26', 'Bachelor of Arts', 'Geography', 'First Year (FY)', 'Semester 1', 'Physical Geography', 'Major'],
       ['2025-26', 'Bachelor of Arts', 'Geography', 'First Year (FY)', 'Semester 2', 'Cartography Lab', 'Major'],
@@ -634,7 +634,7 @@ export const BulkImportModule: React.FC = () => {
       const newMappings = [...existingMappings];
 
       rows.forEach((r, i) => {
-        if (!r['Academic Year'] || !r['Program'] || !r['Subject'] || !r['Program Year'] || !r['Semester'] || !r['Course Name'] || !r['Course Type']) {
+        if (!r['Academic Year'] || !r['Program'] || !r['Subject'] || !r['Program Year'] || !r['Semester'] || !r['Course Name']) {
           return;
         }
         let pair = newPairs.find((p) => p.program === r['Program'] && p.subject === r['Subject']);
@@ -661,7 +661,7 @@ export const BulkImportModule: React.FC = () => {
             majorSubject: r['Subject'],
             courseName: r['Course Name'],
             subject: r['Subject'],
-            role: r['Course Type'],
+            role: r['Course Type'] || '',
           });
           importedCount++;
         }
