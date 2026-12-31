@@ -32,12 +32,12 @@ export interface ProgramCourseMappingV2 {
   role: CourseRoleV2;
 }
 
-const PAIRS_STORAGE_KEY = 'mudhoji_program_subject_pairs_v2';
-const STORAGE_KEY = 'mudhoji_program_course_mappings_v2';
+const PAIRS_STORAGE_KEY = 'mudhoji_department_course_pairs_v1';
+const STORAGE_KEY = 'mudhoji_department_course_mappings_v1';
 const NEP_CONFIG_KEY = 'mudhoji_nep_year_config_v2';
 const COURSES_STORAGE_KEY = 'mudhoji_courses_papers';
 const PROGRAMS_STORAGE_KEY = 'mudhoji_academics_programs';
-const SUBJECTS_STORAGE_KEY = 'mudhoji_academics_subjects';
+const DEPARTMENTS_STORAGE_KEY = 'mudhoji_academics_departments';
 
 const ACADEMIC_YEARS = ['2024-25', '2025-26', '2026-27'];
 const PROGRAM_YEARS = ['First Year (FY)', 'Second Year (SY)', 'Third Year (TY)', 'Fourth Year (Final)'];
@@ -92,18 +92,18 @@ export const ProgramCourseMapping2Module: React.FC = () => {
       // ignore
     }
     try {
-      const savedProgs = localStorage.getItem(PROGRAMS_STORAGE_KEY);
-      const progs: string[] = savedProgs
-        ? (JSON.parse(savedProgs) as any[]).map((p) => p.name).filter(Boolean)
-        : DEFAULT_PROGRAMS;
-      const list = progs.length > 0 ? progs : DEFAULT_PROGRAMS;
-      const existingPrograms = new Set(existing.map((p) => p.program));
+      const savedDepts = localStorage.getItem(DEPARTMENTS_STORAGE_KEY);
+      const depts: string[] = savedDepts
+        ? (JSON.parse(savedDepts) as any[]).map((d) => d.name).filter(Boolean)
+        : DEFAULT_SUBJECTS;
+      const list = depts.length > 0 ? depts : DEFAULT_SUBJECTS;
+      const existingDepts = new Set(existing.map((p) => p.subject));
       const missing = list
-        .filter((program) => !existingPrograms.has(program))
-        .map((program, idx) => ({
-          id: `psp2-init-${Date.now()}-${idx}`,
-          program,
-          subject: '',
+        .filter((dept) => !existingDepts.has(dept))
+        .map((dept, idx) => ({
+          id: `dcp-${Date.now()}-${idx}`,
+          program: 'Department',
+          subject: dept,
         }));
       return [...existing, ...missing];
     } catch {
@@ -189,6 +189,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
   const [addingTarget, setAddingTarget] = useState<{ programYear: string; semester: string } | null>(null);
   const [selectedCourseNames, setSelectedCourseNames] = useState<string[]>([]);
   const [isCourseDropdownOpen, setIsCourseDropdownOpen] = useState(false);
+  const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [nepEnabledMap, setNepEnabledMap] = useState<Record<string, boolean>>(() => {
     try {
@@ -267,6 +268,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
   const openAddForSemester = (programYear: string, semester: string) => {
     setAddingTarget({ programYear, semester });
     setSelectedCourseNames([]);
+    setCourseSearchQuery('');
     setIsCourseDropdownOpen(false);
     setSelectedRole('Major');
   };
@@ -336,14 +338,14 @@ export const ProgramCourseMapping2Module: React.FC = () => {
         <span>/</span>
         <span>Academics</span>
         <span>/</span>
-        <span className="text-slate-600">Program–Course Mapping 2</span>
+        <span className="text-slate-600">Department–Course Mapping</span>
       </div>
 
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-extrabold text-slate-900">Program–Course Mapping</h2>
+          <h2 className="text-lg font-extrabold text-slate-900">Department–Course Mapping</h2>
           <p className="text-xs text-slate-500">
-            Add a Program &amp; Subject row below, then click Manage Courses to map semester-wise courses.
+            Select a department and click Manage Courses to map semester-wise courses.
           </p>
         </div>
         {mappings.length > 0 && (
@@ -364,7 +366,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search program or subject..."
+              placeholder="Search department..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -379,7 +381,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
           <div className="p-10 text-center space-y-2">
             <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-semibold text-slate-600">
-              No Program–Subject pairs added yet. Click &ldquo;Add Program–Subject&rdquo; to get started.
+              No departments found.
             </p>
           </div>
         ) : (
@@ -387,119 +389,18 @@ export const ProgramCourseMapping2Module: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Program</th>
-                  <th className="py-3 px-4">Subject</th>
+                  <th className="py-3 px-4">Department</th>
                   <th className="py-3 px-4">Mapped Courses</th>
                   <th className="py-3 px-4 w-48 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                <tr className="bg-slate-50/50">
-                  <td className="py-2.5 px-4">
-                    <select
-                      value={newProgram}
-                      onChange={(e) => setNewProgram(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
-                    >
-                      <option value="">Select Program</option>
-                      {availablePrograms.map((p) => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <select
-                      value={newSubject}
-                      onChange={(e) => setNewSubject(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-400 cursor-pointer"
-                    >
-                      <option value="">Select Subject</option>
-                      {availableSubjects.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-2.5 px-4 text-slate-400 text-[11px]">—</td>
-                  <td className="py-2.5 px-4 text-right">
-                    <button
-                      type="button"
-                      disabled={!newProgram || !newSubject}
-                      onClick={() => {
-                        if (!newProgram || !newSubject) return;
-                        const exists = pairs.some(
-                          (p) => p.program === newProgram && p.subject === newSubject
-                        );
-                        if (!exists) {
-                          persistPairs([
-                            { id: `psp2-${Date.now()}`, program: newProgram, subject: newSubject },
-                            ...pairs,
-                          ]);
-                        }
-                        setNewProgram('');
-                        setNewSubject('');
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add</span>
-                    </button>
-                  </td>
-                </tr>
                 {filteredPairs
                   .slice((pairPage - 1) * pairPageSize, pairPage * pairPageSize)
                   .map((item) => {
-                    const count = mappings.filter((m) => m.pairId === item.id).length;
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{item.program}</td>
-                        <td className="py-3 px-4 text-slate-700">
-                          <div className="inline-flex items-center gap-2">
-                            {editingSubjectRowId === item.id ? (
-                              <select
-                                autoFocus
-                                value={item.subject}
-                                onBlur={() => setEditingSubjectRowId(null)}
-                                onChange={(e) => {
-                                  const nextSubj = e.target.value;
-                                  persistPairs(
-                                    pairs.map((p) => (p.id === item.id ? { ...p, subject: nextSubj } : p))
-                                  );
-                                  persist(
-                                    mappings.map((m) =>
-                                      m.pairId === item.id ? { ...m, majorSubject: nextSubj } : m
-                                    )
-                                  );
-                                  setEditingSubjectRowId(null);
-                                }}
-                                className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-blue-400 bg-white focus:outline-none cursor-pointer"
-                              >
-                                <option value="">Select Subject</option>
-                                {availableSubjects.map((s) => (
-                                  <option key={s} value={s}>{s}</option>
-                                ))}
-                              </select>
-                            ) : item.subject && item.subject !== 'General' ? (
-                              <button
-                                type="button"
-                                onClick={() => setEditingSubjectRowId(item.id)}
-                                className="border-b border-dotted border-slate-400 hover:border-blue-600 hover:text-blue-700 cursor-pointer text-left"
-                                title="Click to change subject"
-                              >
-                                {item.subject}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setEditingSubjectRowId(item.id)}
-                                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 text-[11px] font-semibold cursor-pointer transition-colors"
-                                title={`Add subject for ${item.program}`}
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>Add</span>
-                              </button>
-                            )}
-                          </div>
-                        </td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">{item.subject}</td>
                         <td className="py-3 px-4">
                           {(() => {
                             const rowMappings = mappings.filter((m) => m.pairId === item.id);
@@ -662,7 +563,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Manage Courses — {activePair.program} {activePair.subject ? `(${activePair.subject})` : ''}
+                  Manage Courses — {activePair.subject}
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   Click + Add under any semester to assign a course and its NEP course type.
@@ -803,28 +704,66 @@ export const ProgramCourseMapping2Module: React.FC = () => {
                                         <span className="text-[10px] text-slate-400">▼</span>
                                       </button>
                                       {isCourseDropdownOpen && (
-                                        <div className="absolute left-0 top-full mt-1 z-40 min-w-full w-max max-w-[360px] max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg py-1">
-                                          {availableCourses.map((crs) => {
-                                            const checked = selectedCourseNames.includes(crs.courseName);
-                                            return (
-                                              <label
-                                                key={crs.courseName}
-                                                className={`px-2.5 py-1.5 flex items-center gap-2 text-xs cursor-pointer ${
-                                                  checked
-                                                    ? 'bg-blue-50/70 font-semibold text-slate-900'
-                                                    : 'text-slate-700 hover:bg-slate-50'
-                                                }`}
-                                              >
-                                                <input
-                                                  type="checkbox"
-                                                  checked={checked}
-                                                  onChange={() => toggleSelectedCourse(crs.courseName)}
-                                                  className="w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer shrink-0"
-                                                />
-                                                <span>{crs.courseName}</span>
-                                              </label>
-                                            );
-                                          })}
+                                        <div className="absolute left-0 top-full mt-1 z-40 min-w-full w-max max-w-[360px] rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+                                          <div className="p-1.5 border-b border-slate-100 bg-slate-50/70">
+                                            <input
+                                              type="text"
+                                              placeholder="Search course..."
+                                              value={courseSearchQuery}
+                                              onChange={(e) => setCourseSearchQuery(e.target.value)}
+                                              className="w-full px-2.5 py-1 text-xs rounded-md border border-slate-200 bg-white focus:outline-none focus:border-blue-400"
+                                            />
+                                          </div>
+                                          <div className="max-h-44 overflow-y-auto py-1">
+                                            {(() => {
+                                              let deptSubjectNames: Set<string> = new Set([activePair.subject]);
+                                              try {
+                                                const savedSubjs = localStorage.getItem('mudhoji_academics_subjects');
+                                                if (savedSubjs) {
+                                                  const parsed = JSON.parse(savedSubjs) as any[];
+                                                  parsed
+                                                    .filter((s) => s.department === activePair.subject)
+                                                    .forEach((s) => deptSubjectNames.add(s.name));
+                                                }
+                                              } catch {
+                                                // ignore
+                                              }
+                                              const q = courseSearchQuery.trim().toLowerCase();
+                                              const deptCourses = availableCourses.filter(
+                                                (crs) =>
+                                                  (!crs.subject || deptSubjectNames.has(crs.subject)) &&
+                                                  (!q || crs.courseName.toLowerCase().includes(q))
+                                              );
+                                              if (deptCourses.length === 0) {
+                                                return (
+                                                  <div className="px-3 py-2 text-xs text-slate-400">
+                                                    No matching courses for {activePair.subject}
+                                                  </div>
+                                                );
+                                              }
+                                              return deptCourses.map((crs) => {
+                                                const checked = selectedCourseNames.includes(crs.courseName);
+                                                return (
+                                                  <label
+                                                    key={crs.courseName}
+                                                    className={`px-2.5 py-1.5 flex items-center gap-2 text-xs cursor-pointer ${
+                                                      checked
+                                                        ? 'bg-blue-50/70 font-semibold text-slate-900'
+                                                        : 'text-slate-700 hover:bg-slate-50'
+                                                    }`}
+                                                  >
+                                                    <input
+                                                      type="checkbox"
+                                                      checked={checked}
+                                                      onChange={() => toggleSelectedCourse(crs.courseName)}
+                                                      className="w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer shrink-0"
+                                                    />
+                                                    <span>{crs.courseName}</span>
+                                                  </label>
+                                                );
+                                              });
+                                            })()}
+                                          </div>
                                         </div>
                                       )}
                                     </div>

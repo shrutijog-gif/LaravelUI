@@ -24,6 +24,7 @@ import { NaacQuickUploadLanding } from '../modules/naac/NaacQuickUploadLanding';
 import { NaacEvidenceRepository } from '../modules/naac/NaacEvidenceRepository';
 import { CourseTeacherMappingModule } from '../modules/feedback/CourseTeacherMappingModule';
 import { ProgramCourseMapping2Module } from '../modules/ProgramCourseMapping2Module';
+import { Programs2Module } from '../modules/Programs2Module';
 import { BulkImportModule } from '../modules/BulkImportModule';
 import { AddCoursesModule } from '../modules/AddCoursesModule';
 import { AcademicsStreamsModule, AcademicsSubjectsModule, AcademicsProgramsModule, AcademicsDepartmentsModule } from '../modules/AcademicsMastersModule';
@@ -285,6 +286,8 @@ export const Layout: React.FC<LayoutProps> = ({
               <AcademicsSubjectsModule />
             ) : activeModuleId === 'academics-program' ? (
               <AcademicsProgramsModule />
+            ) : activeModuleId === 'academics-program-2' ? (
+              <Programs2Module />
             ) : activeModuleId === 'academics-department' ? (
               <AcademicsDepartmentsModule />
             ) : activeModuleId === 'academics-courses' ? (

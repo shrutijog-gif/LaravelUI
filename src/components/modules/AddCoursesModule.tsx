@@ -82,6 +82,21 @@ export const AddCoursesModule: React.FC = () => {
     }
   };
 
+  const subjectOptions = React.useMemo(() => {
+    try {
+      const saved = localStorage.getItem('mudhoji_academics_subjects');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((s: any) => s.name).filter(Boolean) as string[];
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return SUBJECT_OPTIONS;
+  }, [isDrawerOpen]);
+
   const openAdd = () => {
     setEditingId(null);
     setCourseName('');
@@ -267,7 +282,7 @@ export const AddCoursesModule: React.FC = () => {
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer"
                   >
                     <option value="">Select Subject</option>
-                    {SUBJECT_OPTIONS.map((opt) => (
+                    {subjectOptions.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>
                     ))}
                   </select>
