@@ -274,7 +274,30 @@ export const NewsNoticesAdmin: React.FC = () => {
                 <tr key={item.id} className="hover:bg-slate-50/70">
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-slate-800">{item.title}</p>
-                    {item.link ? (
+                    {item.link && item.link.startsWith('#notice-pdf-') && item.description ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const w = window.open('', '_blank', 'width=800,height=900');
+                          if (w) {
+                            const formattedHtml = (item.description || '')
+                              .replace(/</g, '&lt;')
+                              .replace(/>/g, '&gt;')
+                              .replace(/^###\s*(.+)$/gm, '<h3 style="margin:14px 0 4px;font-size:15px;color:#0f2748;">$1</h3>')
+                              .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                              .replace(/^\s*\*\s+(.+)$/gm, '<div style="margin-left:14px;">• $1</div>')
+                              .replace(/^---$/gm, '<hr style="border:none;border-top:1px solid #cbd5e1;margin:12px 0;" />');
+                            w.document.write(`<html><head><title>${item.title}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}</body></html>`);
+                            w.document.close();
+                            w.focus();
+                            setTimeout(() => w.print(), 250);
+                          }
+                        }}
+                        className="text-[11px] text-blue-600 hover:underline cursor-pointer mt-0.5"
+                      >
+                        View Notice PDF
+                      </button>
+                    ) : item.link ? (
                       <a
                         href={item.link}
                         target="_blank"
@@ -283,8 +306,6 @@ export const NewsNoticesAdmin: React.FC = () => {
                       >
                         {item.link}
                       </a>
-                    ) : item.description ? (
-                      <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">{item.description}</p>
                     ) : null}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">

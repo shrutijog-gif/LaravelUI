@@ -1498,7 +1498,19 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                         <button
                           type="button"
                           onClick={() => {
-                            showToast('Notice published on College Website!');
+                            const subjectMatch = msg.text.match(/Subject:\s*(.+)/i);
+                            const cleanTitle = subjectMatch
+                              ? subjectMatch[1].replace(/\*\*/g, '').trim()
+                              : (msg.text.split('\n').find((l) => l.trim() && !/mudhoji|notice|date|ref/i.test(l)) || 'College Notice')
+                                  .replace(/\*\*/g, '')
+                                  .trim();
+                            addNewsNoticeToStore({
+                              title: cleanTitle.slice(0, 120),
+                              description: msg.text,
+                              link: `#notice-pdf-${Date.now()}`,
+                              category: 'News & Circulars',
+                            });
+                            showToast('Notice published on College Website (News & Notices)!');
                           }}
                           className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
                         >
@@ -1838,10 +1850,16 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                             <button
                               type="button"
                               onClick={() => {
-                                const firstLine = msg.text.split('\n').find((l) => l.trim()) || 'College Notice';
+                                const subjectMatch = msg.text.match(/Subject:\s*(.+)/i);
+                                const cleanTitle = subjectMatch
+                                  ? subjectMatch[1].replace(/\*\*/g, '').trim()
+                                  : (msg.text.split('\n').find((l) => l.trim() && !/mudhoji|notice|date|ref/i.test(l)) || 'College Notice')
+                                      .replace(/\*\*/g, '')
+                                      .trim();
                                 addNewsNoticeToStore({
-                                  title: firstLine.replace(/\*\*/g, '').slice(0, 120),
+                                  title: cleanTitle.slice(0, 120),
                                   description: msg.text,
+                                  link: `#notice-pdf-${Date.now()}`,
                                   category: 'News & Circulars',
                                 });
                                 showToast('Notice published on College Website (News & Notices)!');

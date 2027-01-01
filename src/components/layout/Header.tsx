@@ -339,6 +339,19 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
+        {/* Visit Website Globe Icon */}
+        <button
+          type="button"
+          onClick={() => window.open('?mode=storefront', '_blank')}
+          className="p-1.5 sm:p-2 hover:bg-blue-50 rounded-lg text-gray-700 hover:text-blue-600 transition-colors cursor-pointer relative group"
+          title="Visit Website"
+        >
+          <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
+          <span className="absolute top-full mt-2 right-0 bg-gray-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
+            Visit Website
+          </span>
+        </button>
+
         {/* User Identity Bar (Name, Role, College) + Avatar Circle & Dropdown */}
         <div className="relative" ref={profileMenuRef}>
           <button

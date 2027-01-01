@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getStoredNewsNotices } from '../modules/website/news/NewsNoticesAdmin';
 import { 
   GraduationCap, 
   Calendar, 
@@ -240,7 +241,102 @@ export const CollegeStorefront: React.FC<CollegeStorefrontProps> = ({ onToggleVi
           </div>
         ) : isHomePage ? (
           <div className="w-full">
-            <Render config={dynamicConfig} data={dynamicPuckData || homePuckData} />
+            {(() => {
+              const puckData = dynamicPuckData || homePuckData;
+              const allContent = Array.isArray(puckData?.content) ? puckData.content : [];
+              const heroOnly = { ...puckData, content: allContent.slice(0, 1) };
+              return <Render config={dynamicConfig} data={heroOnly} />;
+            })()}
+
+            {/* Live Principal's Message + News & Notices Section (Right after Hero) */}
+            <section id="notices-section" className="max-w-7xl mx-auto px-4 sm:px-8 pt-8 pb-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row gap-5 items-center h-full">
+                  <div className="w-full sm:w-44 shrink-0 bg-[#0f2748] rounded-2xl p-5 text-center text-white flex flex-col items-center justify-center gap-2">
+                    <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
+                      <GraduationCap className="w-7 h-7 text-amber-300" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold">Dr. Ananya Sharma</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                        Principal &amp; Dean
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 space-y-2.5">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+                      Message from Leadership
+                    </span>
+                    <h2 className="text-lg font-extrabold text-[#0f2748] leading-snug">
+                      &ldquo;Fostering Academic Rigor, Character &amp; Global Competence&rdquo;
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Education is the empowerment to think critically, innovate fearlessly, and serve society with integrity. Our faculty members guide students through rigorous curriculum, practical projects, and holistic growth.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
+                  <div className="px-5 py-3.5 bg-[#0f2748] text-white flex items-center justify-between">
+                    <h3 className="text-sm font-bold">News &amp; Notices</h3>
+                    <span className="text-[11px] text-amber-300 font-semibold">Latest Updates</span>
+                  </div>
+                  <div className="divide-y divide-slate-100 h-60 overflow-y-auto">
+                    {getStoredNewsNotices().slice(0, 8).map((item) => (
+                      <div key={item.id} className="p-3.5 hover:bg-slate-50 transition-colors">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-800">{item.title}</p>
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold shrink-0">
+                            {item.category}
+                          </span>
+                        </div>
+                        {item.link && item.link.startsWith('#notice-pdf-') && item.description ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const w = window.open('', '_blank', 'width=800,height=900');
+                              if (w) {
+                                const formattedHtml = (item.description || '')
+                                  .replace(/</g, '&lt;')
+                                  .replace(/>/g, '&gt;')
+                                  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+                                w.document.write(`<html><head><title>${item.title}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}</body></html>`);
+                                w.document.close();
+                                w.focus();
+                                setTimeout(() => w.print(), 250);
+                              }
+                            }}
+                            className="text-[11px] text-blue-600 hover:underline mt-1 cursor-pointer"
+                          >
+                            View Notice PDF
+                          </button>
+                        ) : item.link ? (
+                          <a
+                            href={item.link}
+                            target={item.targetWindow || '_blank'}
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-blue-600 hover:underline mt-1 inline-block"
+                          >
+                            View Circular &rarr;
+                          </a>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {(() => {
+              const puckData = dynamicPuckData || homePuckData;
+              const allContent = Array.isArray(puckData?.content) ? puckData.content : [];
+              const restOnly = {
+                ...puckData,
+                content: allContent.slice(1).filter((b: any) => b?.type !== 'PrincipalMessage'),
+              };
+              return <Render config={dynamicConfig} data={restOnly} />;
+            })()}
           </div>
         ) : activePage ? (
           <div>
