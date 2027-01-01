@@ -3708,7 +3708,7 @@ Respond in JSON ONLY:
             </button>
           </div>
         </div>
-      )}
+        )}
 
       {/* Manage / Edit / Add NAAC Cycles Popup Modal */}
       {isManageCyclesModalOpen && (
@@ -4017,7 +4017,6 @@ Respond in JSON ONLY:
           </div>
         </div>
       )}
-
       {/* Top Navigation Bar: Single Unified Line */}
       <div className="flex items-center justify-between py-1">
         {topBarLeftSlot ? (
@@ -5091,7 +5090,8 @@ Respond in JSON ONLY:
           )}
         </div>
 
-        {/* Select Cycle Dropdown / Locked Cycle Name Above Droppable Area */}
+        {/* Select Cycle Dropdown / Locked Cycle Name Above Droppable Area (hidden) */}
+        {false && (
         <div className="mb-4 flex items-center justify-center">
           <div className="inline-flex items-center gap-2.5 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs">
             <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
@@ -5138,6 +5138,7 @@ Respond in JSON ONLY:
             )}
           </div>
         </div>
+        )}
 
         
         <form onSubmit={handleSubmit} className="w-full space-y-4">
@@ -6662,7 +6663,7 @@ Respond in JSON ONLY:
             </div>
           </div>
         </div>
-      )}
+        )}
 
       {/* Criteria Guidelines Modal */}
       {isGuidelinesOpen && (
@@ -6735,7 +6736,7 @@ Respond in JSON ONLY:
             </div>
           </div>
         </div>
-      )}
+        )}
 
       {/* =========================================================================
           MY DOCUMENTS RIGHT-SIDE DRAWER
@@ -7182,7 +7183,7 @@ Respond in JSON ONLY:
             </div>
           </div>
         </div>
-      )}
+        )}
 
       {/* Edit Filing Destination & Evidence Audit Slide-over Right Drawer */}
       {editingDocModal && (() => {

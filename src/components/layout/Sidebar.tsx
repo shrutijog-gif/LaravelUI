@@ -147,7 +147,6 @@ export const superadminMenuItems: MenuItem[] = [
     children: [
       { id: 'naac-evidence-repository', label: 'Evidence Repository' },
       { id: 'naac-evidence-repository', label: 'Evidence Repository' },
-    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
       { id: 'naac-framework-master', label: 'Framework Master' },
       { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
       { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
@@ -231,7 +230,6 @@ export const getCollegeAdminMenuItems = (): MenuItem[] => {
       children: [
         { id: 'naac-evidence-repository', label: 'Evidence Repository' },
         { id: 'naac-evidence-repository', label: 'Evidence Repository' },
-    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
         { id: 'naac-framework-master', label: 'Framework Master' },
         { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
         { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
@@ -423,21 +421,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const getNaacChildren = (cyclesList: NaacSsrCycle[]): MenuItem[] => [
     { id: 'naac-evidence-repository', label: 'Evidence Repository' },
-    { id: 'naac-quick-drop', label: 'Quick Evidence Drop' },
     { id: 'naac-framework-master', label: 'Framework Master' },
     { id: 'naac-criteria-allocation', label: 'Framework Allocation' },
     { id: 'naac-ssr-cycle', label: 'SSR Cycles' },
-    ...cyclesList.map((c) => {
-      const cleanNum = c.cycleNumber.replace('NAAC ', '');
-      const startYr = c.yearFrom ? c.yearFrom.split('-')[0] : '';
-      const endYr = c.yearTo ? (c.yearTo.length > 2 ? c.yearTo.slice(-2) : c.yearTo) : '';
-      const yearLabel = startYr && endYr ? ` (${startYr}-${endYr})` : '';
-      return {
-        id: `naac-cycle-${c.id}`,
-        label: `${cleanNum}${yearLabel}`,
-        isIndent: true,
-      };
-    }),
     { id: 'naac-aqar', label: 'AQAR' },
   ];
 

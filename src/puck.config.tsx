@@ -16,6 +16,7 @@ import { HtmlCodeEditorField } from './components/builder/HtmlCodeEditorField';
 import { RichTextEditorField } from './components/builder/RichTextEditorField';
 import { getStoredStudioTemplates } from './data/mockStudioData';
 import { getStoredDepartments } from './data/mockDepartmentData';
+import { getStoredNewsNotices } from './components/modules/website/news/NewsNoticesAdmin';
 
 type Props = Record<string, any>;
 
@@ -788,6 +789,47 @@ export const getDynamicPuckConfig = (): Config<Props> => {
 
   const rawComponents: Record<string, any> = {
     ...dynamicModuleComponents,
+      NewsNotices: {
+        label: '📢 News & Notices',
+        fields: {
+          title: { type: 'text', label: 'Section Title' },
+          maxItems: { type: 'number', label: 'Max Notices to Show' },
+        },
+        defaultProps: {
+          title: 'News & Notices',
+          maxItems: 6,
+        },
+        render: ({ title, maxItems }: { title?: string; maxItems?: number }) => {
+          const items = getStoredNewsNotices().slice(0, maxItems || 6);
+          return (
+            <section className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 bg-[#0f2748] text-white flex items-center justify-between">
+                  <h3 className="text-sm font-bold">{title || 'News & Notices'}</h3>
+                  <span className="text-[11px] text-amber-300 font-semibold">Latest Updates</span>
+                </div>
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {items.map((item) => (
+                    <div key={item.id} className="p-3.5 hover:bg-slate-50 transition-colors flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800">{item.title}</p>
+                        {item.link && !item.link.startsWith('#notice-pdf-') && (
+                          <a href={item.link} target={item.targetWindow || '_blank'} rel="noopener noreferrer" className="text-[11px] text-blue-600 hover:underline">
+                            View Circular &rarr;
+                          </a>
+                        )}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold shrink-0">
+                        {item.category}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          );
+        },
+      },
       HeroBanner: {
         label: '🏛️ Hero Campus Banner',
         fields: {

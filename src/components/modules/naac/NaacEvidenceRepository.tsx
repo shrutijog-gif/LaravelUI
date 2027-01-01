@@ -573,6 +573,7 @@ export const NaacEvidenceRepository: React.FC<NaacEvidenceRepositoryProps> = ({
   const [isGeneratingNotice, setIsGeneratingNotice] = useState<boolean>(false);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingMsgText, setEditingMsgText] = useState<string>('');
+  const richEditorRef = useRef<HTMLDivElement | null>(null);
   const [showViewDrawer, setShowViewDrawer] = useState<boolean>(false);
   const noticeAttachmentInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1679,8 +1680,8 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                 { id: 'assistant', label: 'AI Assistant', icon: <Sparkles className="w-3.5 h-3.5" /> },
                 { id: 'quick_drop', label: 'Quick Drop', icon: <UploadCloud className="w-3.5 h-3.5" /> },
                 { id: 'collections', label: 'Collections', icon: <FolderOpen className="w-3.5 h-3.5" /> },
-                { id: 'grid', label: 'Grid', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
                 { id: 'criteria', label: 'Criteria', icon: <ListChecks className="w-3.5 h-3.5" /> },
+                { id: 'grid', label: 'QIF Matrix', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
               ] as const
             ).map((tab) => {
               const active = activeView === tab.id;
@@ -1794,7 +1795,6 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                       w.document.write(`<html><head><title>${msg.reportTitle || 'Activity_Report'}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}${photosHtml ? `<div style="margin-top:24px;white-space:normal;"><strong>Photographs:</strong><br/>${photosHtml}</div>` : ''}</body></html>`);
                                   w.document.close();
                                   w.focus();
-                                  setTimeout(() => w.print(), 250);
                                 }
                               }}
                               className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
@@ -1875,18 +1875,50 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                   )}
                     {editingMsgId === msg.id ? (
                       <div className="space-y-2">
-                        <textarea
-                          rows={8}
-                          value={editingMsgText}
-                          onChange={(e) => setEditingMsgText(e.target.value)}
-                          className="w-full p-2.5 rounded-xl border border-blue-300 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                        {/* Rich Text Formatting Toolbar */}
+                        <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-t-xl border border-b-0 border-blue-300 bg-slate-100">
+                          {[
+                            { cmd: 'bold', label: 'B', cls: 'font-bold' },
+                            { cmd: 'italic', label: 'I', cls: 'italic' },
+                            { cmd: 'underline', label: 'U', cls: 'underline' },
+                            { cmd: 'insertUnorderedList', label: '• List', cls: '' },
+                            { cmd: 'formatBlock', val: 'H3', label: 'Heading', cls: 'font-semibold' },
+                          ].map((btn) => (
+                            <button
+                              key={btn.label}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                document.execCommand(btn.cmd, false, btn.val);
+                              }}
+                              className={`px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-200 text-[11px] text-slate-700 cursor-pointer ${btn.cls}`}
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div
+                          ref={richEditorRef}
+                          contentEditable
+                          suppressContentEditableWarning
+                          dangerouslySetInnerHTML={{
+                            __html: editingMsgText
+                              .replace(/</g, '&lt;')
+                              .replace(/>/g, '&gt;')
+                              .replace(/^###\s*(.+)$/gm, '<h3><strong>$1</strong></h3>')
+                              .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                              .replace(/^\s*\*\s+(.+)$/gm, '<li>$1</li>')
+                              .replace(/\n/g, '<br/>'),
+                          }}
+                          className="w-full min-h-[180px] max-h-72 overflow-y-auto p-3 rounded-b-xl border border-blue-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
                         />
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
+                              const updated = richEditorRef.current?.innerText || editingMsgText;
                               setAiMessages((prev) =>
-                                prev.map((m) => (m.id === msg.id ? { ...m, text: editingMsgText } : m))
+                                prev.map((m) => (m.id === msg.id ? { ...m, text: updated } : m))
                               );
                               setEditingMsgId(null);
                               showToast('Updated!');
@@ -1968,7 +2000,6 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                               w.document.write(`<html><head><title>${msg.reportTitle || 'Activity_Report'}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}${photosHtml ? `<div style="margin-top:24px;white-space:normal;"><strong>Photographs:</strong><br/>${photosHtml}</div>` : ''}</body></html>`);
                               w.document.close();
                               w.focus();
-                              setTimeout(() => w.print(), 300);
                             }
                           }}
                           className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
@@ -2552,7 +2583,7 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {RAF_CRITERIA_LIST.map((crit) => {
               const isDragOver = dragOverBucketId === crit.id;
               const extraCount = filedDocs.filter((d) => d.criterion === crit.criterion).length;

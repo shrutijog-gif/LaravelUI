@@ -287,10 +287,9 @@ export const NewsNoticesAdmin: React.FC = () => {
                               .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
                               .replace(/^\s*\*\s+(.+)$/gm, '<div style="margin-left:14px;">• $1</div>')
                               .replace(/^---$/gm, '<hr style="border:none;border-top:1px solid #cbd5e1;margin:12px 0;" />');
-                            w.document.write(`<html><head><title>${item.title}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}</body></html>`);
+                            w.document.write(`<html><head><title>${item.title}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:48px;max-width:780px;margin:0 auto;line-height:1.65;color:#1e293b;white-space:pre-wrap;}</style></head><body><div style="display:flex;justify-content:flex-end;margin-bottom:16px;"><button onclick="window.print()" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#0f2748;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Print / Save PDF</button></div>${formattedHtml}</body></html>`);
                             w.document.close();
                             w.focus();
-                            setTimeout(() => w.print(), 250);
                           }
                         }}
                         className="text-[11px] text-blue-600 hover:underline cursor-pointer mt-0.5"
