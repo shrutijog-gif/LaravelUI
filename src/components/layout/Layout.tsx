@@ -18,6 +18,7 @@ import { CommitteesAdmin } from '../modules/website/committees/CommitteesAdmin';
 import { DepartmentsAdmin } from '../modules/website/departments/DepartmentsAdmin'; // Clean departments module
 import { CareersAdmin } from '../modules/website/careers/CareersAdmin';
 import { NirfShowcaseAdmin } from '../modules/website/nirf/NirfShowcaseAdmin';
+import { NewsNoticesAdmin } from '../modules/website/news/NewsNoticesAdmin';
 import { NaacSsrCycleModule } from '../modules/naac/NaacSsrCycleModule';
 import { NaacCriteriaAllocation } from '../modules/naac/NaacCriteriaAllocation';
 import { NaacQuickUploadLanding } from '../modules/naac/NaacQuickUploadLanding';
@@ -372,6 +373,8 @@ export const Layout: React.FC<LayoutProps> = ({
                     : 'ssr-matrix'
                 }
               />
+            ) : activeModuleId === 'news-notices' || activeModuleId === 'website-news' ? (
+              <NewsNoticesAdmin />
             ) : activeModuleId === 'approval-flow' ? (
               <ApprovalFlowModule />
             ) : activeModuleId === 'manage-users' || activeModuleId === 'setup-manage-users' || activeModuleId === 'user-roles' ? (

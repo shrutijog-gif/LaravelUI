@@ -160,7 +160,7 @@ export const ProgramCourseMapping2Module: React.FC = () => {
 
   const availableSubjects = useMemo(() => {
     try {
-      const saved = localStorage.getItem(SUBJECTS_STORAGE_KEY);
+      const saved = localStorage.getItem('academics_subjects_master_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {

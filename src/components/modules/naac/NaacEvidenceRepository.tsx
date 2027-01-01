@@ -39,6 +39,7 @@ import { getStoredNaacCycles, NaacSsrCycle } from '../../../data/naacDmsData';
 import { NaacSsrCycleModule } from './NaacSsrCycleModule';
 import { NaacQuickUploadLanding } from './NaacQuickUploadLanding';
 import { getOpenAiApiKey, getGeminiApiKey } from '../../../utils/openaiConfig';
+import { addNewsNoticeToStore } from '../website/news/NewsNoticesAdmin';
 
 interface RepositoryBucket {
   id: string;
@@ -980,26 +981,6 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
       return;
     }
 
-    let extractedText = '';
-    let fileBase64 = '';
-    try {
-      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let binary = '';
-        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-        fileBase64 = btoa(binary);
-      } else if (/\.(txt|csv|md|json|html|xml|log)$/i.test(file.name)) {
-        extractedText = (await file.text()).slice(0, 8000);
-      } else {
-        const rawText = await file.text();
-        const readable = rawText.replace(/[^\x20-\x7E\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim();
-        extractedText = readable.slice(0, 4000);
-      }
-    } catch {
-      extractedText = '';
-    }
-
     const geminiKey = getGeminiApiKey();
     const openaiKey = getOpenAiKey();
     const totalDocs = buckets.reduce((sum, b) => sum + b.count, 0);
@@ -1588,7 +1569,7 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                 <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="font-semibold text-blue-900 truncate">{chatAttachedFile.name}</span>
+                    <span className="font-semibold text-blue-900 truncate">{chatAttachedFile?.name}</span>
                   </div>
                   <button
                     type="button"
@@ -1856,7 +1837,15 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
                           {msg.isNotice && (
                             <button
                               type="button"
-                              onClick={() => showToast('Notice published on College Website!')}
+                              onClick={() => {
+                                const firstLine = msg.text.split('\n').find((l) => l.trim()) || 'College Notice';
+                                addNewsNoticeToStore({
+                                  title: firstLine.replace(/\*\*/g, '').slice(0, 120),
+                                  description: msg.text,
+                                  category: 'News & Circulars',
+                                });
+                                showToast('Notice published on College Website (News & Notices)!');
+                              }}
                               className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                             >
                               Publish on Website
@@ -2250,7 +2239,7 @@ Attachments / Enclosures: ${attachmentNames || 'None'}`;
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="font-semibold text-blue-900 truncate">{chatAttachedFile.name}</span>
+                  <span className="font-semibold text-blue-900 truncate">{chatAttachedFile?.name}</span>
                 </div>
                 <button
                   type="button"
