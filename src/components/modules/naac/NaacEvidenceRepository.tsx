@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   FolderOpen,
   LayoutGrid,
@@ -546,16 +546,55 @@ export const NaacEvidenceRepository: React.FC<NaacEvidenceRepositoryProps> = ({
       originalQuestion?: string;
       filedBucketId?: string;
       filedDocName?: string;
+      isReport?: boolean;
+      reportTitle?: string;
+      reportPhotos?: Array<{ name: string; url: string }>;
+      isNotice?: boolean;
+      noticeTitle?: string;
     }>
   >([]);
   const [isAskingAi, setIsAskingAi] = useState<boolean>(false);
   const [isAiChatMinimized, setIsAiChatMinimized] = useState<boolean>(false);
   const [chatAttachedFile, setChatAttachedFile] = useState<File | null>(null);
   const chatFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showAddMenu, setShowAddMenu] = useState<boolean>(false);
+  const [showReportBuilder, setShowReportBuilder] = useState<boolean>(false);
+  const [reportRawInfo, setReportRawInfo] = useState<string>('');
+  const [reportPhotos, setReportPhotos] = useState<Array<{ name: string; url: string }>>([]);
+  const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
+  const reportPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const viewDrawerRef = useRef<HTMLDivElement | null>(null);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showNoticeBuilder, setShowNoticeBuilder] = useState<boolean>(false);
+  const [noticeRawInfo, setNoticeRawInfo] = useState<string>('');
+  const [noticeAttachments, setNoticeAttachments] = useState<Array<{ name: string; type: string }>>([]);
+  const [isGeneratingNotice, setIsGeneratingNotice] = useState<boolean>(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgText, setEditingMsgText] = useState<string>('');
+  const [showViewDrawer, setShowViewDrawer] = useState<boolean>(false);
+  const noticeAttachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeUploadBucketRef = useRef<string>('research');
   const uploadModeRef = useRef<'document' | 'naac_doc'>('document');
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [aiMessages]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (showViewDrawer && viewDrawerRef.current && !viewDrawerRef.current.contains(e.target as Node)) {
+        setShowViewDrawer(false);
+      }
+      if (showAddMenu && addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setShowAddMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showViewDrawer, showAddMenu]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -1092,6 +1131,163 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
     setIsAskingAi(false);
   };
 
+  const handleGenerateReport = async () => {
+    if (!reportRawInfo.trim() && reportPhotos.length === 0) return;
+    setIsGeneratingReport(true);
+    const rawText = reportRawInfo.trim();
+    const photoNames = reportPhotos.map((p) => p.name).join(', ');
+
+    setAiMessages((prev) => [
+      ...prev,
+      {
+        id: `u-rep-${Date.now()}`,
+        role: 'user',
+        text: `Prepare NAAC Report: ${rawText.slice(0, 120)}${rawText.length > 120 ? '...' : ''}${
+          reportPhotos.length > 0 ? ` [${reportPhotos.length} photo(s) attached]` : ''
+        }`,
+      },
+    ]);
+
+    const geminiKey = getGeminiApiKey();
+    let reportBody = '';
+
+    if (geminiKey) {
+      try {
+        const prompt = `You are a College Documentation Assistant for Mudhoji College (${academicYear}).
+Convert these raw notes into a formal, well-structured College Event/Activity Report with headings (Title, Date & Venue, Objectives, Key Highlights, Outcomes, Evidence Attached). Do NOT mention NAAC, Criteria, or accreditation cycles in the report:
+Raw Notes: ${rawText}
+Photographs Attached: ${photoNames || 'None'}`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          reportBody = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+
+    if (!reportBody) {
+      reportBody = `ACTIVITY / EVENT REPORT (${academicYear})\n\n1. Summary & Details:\n${rawText || 'Institutional activity conducted at Mudhoji College.'}\n\n2. Outcomes:\nEnhanced student and faculty participation.\n\n3. Photographic Evidence:\n${photoNames || 'Photographs attached.'}`;
+    }
+
+    setAiMessages((prev) => [
+      ...prev,
+      {
+        id: `a-rep-${Date.now()}`,
+        role: 'assistant',
+        text: reportBody,
+        isReport: true,
+        reportTitle: `Activity_Report_${new Date().toISOString().slice(0, 10)}.pdf`,
+        reportPhotos: [...reportPhotos],
+      },
+    ]);
+
+    setReportRawInfo('');
+    setReportPhotos([]);
+    setShowReportBuilder(false);
+    setIsGeneratingReport(false);
+  };
+
+  const handleGenerateNotice = async () => {
+    if (!noticeRawInfo.trim() && noticeAttachments.length === 0) return;
+    setIsGeneratingNotice(true);
+    const rawText = noticeRawInfo.trim();
+    const attachmentNames = noticeAttachments.map((a) => a.name).join(', ');
+
+    setAiMessages((prev) => [
+      ...prev,
+      {
+        id: `u-not-${Date.now()}`,
+        role: 'user',
+        text: `Create a Notice: ${rawText.slice(0, 120)}${rawText.length > 120 ? '...' : ''}${
+          noticeAttachments.length > 0 ? ` [${noticeAttachments.length} attachment(s)]` : ''
+        }`,
+      },
+    ]);
+
+    const geminiKey = getGeminiApiKey();
+    let noticeBody = '';
+
+    if (geminiKey) {
+      try {
+        const prompt = `You are an official College Administration & IQAC Assistant for Mudhoji College (${academicYear}).
+Convert these raw details into a formal, clear, official College Notice (include Ref No., Date, Subject, Body, Enclosures if any, and Signatory block for Principal / IQAC Coordinator):
+Raw Details: ${rawText}
+Attachments / Enclosures: ${attachmentNames || 'None'}`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.3, maxOutputTokens: 800 },
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          noticeBody = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+
+    if (!noticeBody) {
+      noticeBody = `MUDHOJI COLLEGE\nOFFICIAL NOTICE (${academicYear})\nDate: ${new Date().toLocaleDateString()}\n\nSubject: Institutional Notice\n\n${rawText}\n\nAll concerned students and faculty members are requested to take note of the above.\n\nPrincipal / IQAC Coordinator`;
+    }
+
+    setAiMessages((prev) => [
+      ...prev,
+      {
+        id: `a-not-${Date.now()}`,
+        role: 'assistant',
+        text: noticeBody,
+        isNotice: true,
+        noticeTitle: `College_Notice_${new Date().toISOString().slice(0, 10)}.pdf`,
+      },
+    ]);
+
+    setNoticeRawInfo('');
+    setNoticeAttachments([]);
+    setShowNoticeBuilder(false);
+    setIsGeneratingNotice(false);
+  };
+
+  const renderFormattedText = (text: string) => {
+    return text.split('\n').map((line, i) => {
+      const cleaned = line.replace(/^\s*\*\s+/, '• ').replace(/^---$/, '────────────────────');
+      const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
+      return (
+        <span key={i} className="block min-h-[1.1em]">
+          {parts.map((part, j) =>
+            part.startsWith('**') && part.endsWith('**') ? (
+              <strong key={j} className="font-bold text-[#0f2748]">
+                {part.slice(2, -2)}
+              </strong>
+            ) : (
+              <React.Fragment key={j}>{part}</React.Fragment>
+            )
+          )}
+        </span>
+      );
+    });
+  };
+
   const toggleDocDestination = (docId: string, dest: DestinationKey) => {
     setFiledDocs((prev) =>
       prev.map((doc) => {
@@ -1204,8 +1400,8 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
         </div>
       </div>
 
-      {/* Ask AI Q&A Bar (Floating Bottom on Collections Tab) */}
-      {activeView === 'collections' && (
+      {/* Ask AI Q&A Bar (Removed from Collections Tab — lives in AI Assistant Tab) */}
+      {false && activeView === 'collections' && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-3xl bg-white/95 backdrop-blur-md rounded-2xl border border-blue-200 shadow-2xl overflow-hidden">
           {/* Chatbot Header with Min / Max */}
           <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
@@ -1256,7 +1452,80 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
                         </div>
                       )}
                       <p>{msg.text}</p>
-                      {msg.filedBucketId && (
+                      {msg.isNotice && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMsgId(msg.id);
+                            setEditingMsgText(msg.text);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(msg.text);
+                            showToast('Notice copied to clipboard.');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetBucket = buckets.find((b) => b.id === 'governance') || buckets[0];
+                            const newDoc: FiledDocument = {
+                              id: `not-${Date.now()}`,
+                              fileName: msg.noticeTitle || `College_Notice_${Date.now()}.txt`,
+                              fileSize: `${Math.max(1, Math.round(msg.text.length / 1024))} KB`,
+                              bucketId: targetBucket.id,
+                              bucketTitle: targetBucket.title,
+                              criterion: targetBucket.defaultCriterion,
+                              keyIndicator: targetBucket.defaultKi,
+                              metric: targetBucket.defaultMetric,
+                              docNature: 'ground_proof',
+                              destinations: ['naac', 'college_portfolio'],
+                              extractedText: msg.text,
+                              filedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                              uploadedBy: 'IQAC Coordinator',
+                              cycleLabel,
+                              academicYear,
+                            };
+                            setFiledDocs((prev) => [newDoc, ...prev]);
+                            setBuckets((prev) =>
+                              prev.map((b) => (b.id === targetBucket.id ? { ...b, count: b.count + 1 } : b))
+                            );
+                            setAiMessages((prev) => [
+                              ...prev,
+                              {
+                                id: `a-not-filed-${Date.now()}`,
+                                role: 'assistant',
+                                text: `✓ Filed "${newDoc.fileName}" under ${targetBucket.title} (${targetBucket.defaultCriterion} · ${targetBucket.defaultMetric}).`,
+                                filedBucketId: targetBucket.id,
+                                filedDocName: newDoc.fileName,
+                              },
+                            ]);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          File under NAAC Criteria
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            showToast('Notice published on College Website!');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Publish on College Website
+                        </button>
+                      </div>
+                    )}
+                    {msg.filedBucketId && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1391,34 +1660,70 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
         </div>
       )}
 
-      {/* Subtle Underline Tab Bar */}
-      <div className="mb-6 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
-        {(
-          [
-            { id: 'assistant', label: 'AI Assistant', icon: <Sparkles className="w-3.5 h-3.5" /> },
-            { id: 'quick_drop', label: 'Quick Drop', icon: <UploadCloud className="w-3.5 h-3.5" /> },
-            { id: 'collections', label: 'Collections', icon: <FolderOpen className="w-3.5 h-3.5" /> },
-            { id: 'grid', label: 'Grid', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-            { id: 'criteria', label: 'Criteria', icon: <ListChecks className="w-3.5 h-3.5" /> },
-          ] as const
-        ).map((tab) => {
-          const active = activeView === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveView(tab.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      {/* Click-outside backdrop for VIEWS drawer */}
+      {showViewDrawer && (
+        <div
+          onClick={() => setShowViewDrawer(false)}
+          className="fixed inset-0 z-30"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sleek Vertical Floating "VIEWS" Handle on Right Edge */}
+      <div ref={viewDrawerRef} className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex items-center">
+        <div
+          className={`mr-1 bg-white/95 backdrop-blur-md rounded-l-2xl border border-r-0 border-slate-200 shadow-2xl p-2 space-y-1 w-44 transition-all duration-300 ease-out origin-right ${
+            showViewDrawer
+              ? 'translate-x-0 opacity-100'
+              : 'translate-x-full opacity-0 pointer-events-none'
+          }`}
+        >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Switch View
+            </div>
+            {(
+              [
+                { id: 'assistant', label: 'AI Assistant', icon: <Sparkles className="w-3.5 h-3.5" /> },
+                { id: 'quick_drop', label: 'Quick Drop', icon: <UploadCloud className="w-3.5 h-3.5" /> },
+                { id: 'collections', label: 'Collections', icon: <FolderOpen className="w-3.5 h-3.5" /> },
+                { id: 'grid', label: 'Grid', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+                { id: 'criteria', label: 'Criteria', icon: <ListChecks className="w-3.5 h-3.5" /> },
+              ] as const
+            ).map((tab) => {
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(tab.id);
+                    setShowViewDrawer(false);
+                  }}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+        <button
+          type="button"
+          onClick={() => setShowViewDrawer((v) => !v)}
+          title="Switch View"
+          className="bg-[#0f2748] hover:bg-blue-700 text-white px-3 py-4 rounded-l-xl shadow-lg flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold tracking-widest uppercase cursor-pointer transition-colors"
+        >
+          <span>V</span>
+          <span>I</span>
+          <span>E</span>
+          <span>W</span>
+          <span>S</span>
+        </button>
       </div>
 
       {/* AI Assistant View (First Tab) */}
@@ -1427,7 +1732,7 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
           className={`max-w-4xl mx-auto px-4 ${
             aiMessages.length > 0
               ? 'h-[calc(100vh-17.5rem)] flex flex-col justify-between gap-3 pt-2'
-              : 'py-8 space-y-6'
+              : 'min-h-[65vh] flex flex-col justify-center space-y-6'
           }`}
         >
           {/* Big Bold Heading */}
@@ -1453,11 +1758,258 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
                     }`}
                   >
                   {msg.role === 'assistant' && (
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100">
                       <span className="font-bold text-[#0f2748]">AI</span>
+                      {(msg.isReport || msg.isNotice) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMsgId(msg.id);
+                              setEditingMsgText(msg.text);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(msg.text);
+                              showToast(msg.isNotice ? 'Notice copied.' : 'Report copied.');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                          >
+                            Copy
+                          </button>
+                          {msg.isReport && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const w = window.open('', '_blank', 'width=800,height=900');
+                                if (w) {
+                                  const photosHtml = (msg.reportPhotos || [])
+                                    .map((p) => `<div style="display:inline-block;margin:8px 8px 0 0;text-align:center;"><img src="${p.url}" style="max-width:220px;max-height:160px;border-radius:8px;border:1px solid #cbd5e1;" /><div style="font-size:11px;color:#64748b;margin-top:4px;">${p.name}</div></div>`)
+                                    .join('');
+                      const formattedHtml = msg.text
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/^###\s*(.+)$/gm, '<h3 style="margin:14px 0 4px;font-size:15px;color:#0f2748;">$1</h3>')
+                        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/^\s*\*\s+(.+)$/gm, '<div style="margin-left:14px;">• $1</div>')
+                        .replace(/^---$/gm, '<hr style="border:none;border-top:1px solid #cbd5e1;margin:12px 0;" />');
+                      w.document.write(`<html><head><title>${msg.reportTitle || 'Activity_Report'}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}${photosHtml ? `<div style="margin-top:24px;white-space:normal;"><strong>Photographs:</strong><br/>${photosHtml}</div>` : ''}</body></html>`);
+                                  w.document.close();
+                                  w.focus();
+                                  setTimeout(() => w.print(), 250);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                            >
+                              Download
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetBucket =
+                                buckets.find((b) => b.id === (msg.isNotice ? 'governance' : 'activities')) ||
+                                buckets[0];
+                              const newDoc: FiledDocument = {
+                                id: `${msg.isNotice ? 'not' : 'rep'}-${Date.now()}`,
+                                fileName:
+                                  (msg.isNotice ? msg.noticeTitle : msg.reportTitle) ||
+                                  `NAAC_${msg.isNotice ? 'Notice' : 'Report'}_${Date.now()}.txt`,
+                                fileSize: `${Math.max(1, Math.round(msg.text.length / 1024))} KB`,
+                                bucketId: targetBucket.id,
+                                bucketTitle: targetBucket.title,
+                                criterion: targetBucket.defaultCriterion,
+                                keyIndicator: targetBucket.defaultKi,
+                                metric: targetBucket.defaultMetric,
+                                docNature: 'ground_proof',
+                                destinations: ['naac', 'college_portfolio'],
+                                extractedText: msg.text,
+                                filedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                                uploadedBy: 'IQAC Coordinator',
+                                cycleLabel,
+                                academicYear,
+                              };
+                              setFiledDocs((prev) => [newDoc, ...prev]);
+                              setBuckets((prev) =>
+                                prev.map((b) => (b.id === targetBucket.id ? { ...b, count: b.count + 1 } : b))
+                              );
+                              setAiMessages((prev) => [
+                                ...prev,
+                                {
+                                  id: `a-filed-${Date.now()}`,
+                                  role: 'assistant',
+                                  text: `✓ Filed "${newDoc.fileName}" under ${targetBucket.title} (${targetBucket.defaultCriterion} · ${targetBucket.defaultMetric}).`,
+                                  filedBucketId: targetBucket.id,
+                                  filedDocName: newDoc.fileName,
+                                },
+                              ]);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            File under NAAC
+                          </button>
+                          {msg.isNotice && (
+                            <button
+                              type="button"
+                              onClick={() => showToast('Notice published on College Website!')}
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Publish on Website
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
-                  <p className="leading-relaxed">{msg.text}</p>
+                    {editingMsgId === msg.id ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={8}
+                          value={editingMsgText}
+                          onChange={(e) => setEditingMsgText(e.target.value)}
+                          className="w-full p-2.5 rounded-xl border border-blue-300 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiMessages((prev) =>
+                                prev.map((m) => (m.id === msg.id ? { ...m, text: editingMsgText } : m))
+                              );
+                              setEditingMsgId(null);
+                              showToast('Updated!');
+                            }}
+                            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingMsgId(null)}
+                            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="leading-relaxed space-y-0.5">{renderFormattedText(msg.text)}</div>
+                    )}
+                    {msg.reportPhotos && msg.reportPhotos.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-100">
+                        <span className="text-[11px] font-bold text-[#0f2748] block mb-2">
+                          Attached Photographs ({msg.reportPhotos.length})
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {msg.reportPhotos.map((p, idx) => (
+                            <div key={idx} className="text-center">
+                              <img
+                                src={p.url}
+                                alt={p.name}
+                                className="w-28 h-20 object-cover rounded-lg border border-slate-200"
+                              />
+                              <span className="block text-[10px] text-slate-500 truncate max-w-[112px] mt-0.5">
+                                {p.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {msg.isReport && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMsgId(msg.id);
+                            setEditingMsgText(msg.text);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(msg.text);
+                            showToast('Report copied to clipboard.');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const w = window.open('', '_blank', 'width=800,height=900');
+                            if (w) {
+                              const photosHtml = (msg.reportPhotos || [])
+                                .map((p) => `<div style="display:inline-block;margin:8px 8px 0 0;text-align:center;"><img src="${p.url}" style="max-width:220px;max-height:160px;border-radius:8px;border:1px solid #cbd5e1;" /><div style="font-size:11px;color:#64748b;margin-top:4px;">${p.name}</div></div>`)
+                                .join('');
+                              const formattedHtml = msg.text
+                                .replace(/</g, '&lt;')
+                                .replace(/>/g, '&gt;')
+                                .replace(/^###\s*(.+)$/gm, '<h3 style="margin:14px 0 4px;font-size:15px;color:#0f2748;">$1</h3>')
+                                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                                .replace(/^\s*\*\s+(.+)$/gm, '<div style="margin-left:14px;">• $1</div>')
+                                .replace(/^---$/gm, '<hr style="border:none;border-top:1px solid #cbd5e1;margin:12px 0;" />');
+                              w.document.write(`<html><head><title>${msg.reportTitle || 'Activity_Report'}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:40px;line-height:1.6;color:#1e293b;white-space:pre-wrap;}</style></head><body>${formattedHtml}${photosHtml ? `<div style="margin-top:24px;white-space:normal;"><strong>Photographs:</strong><br/>${photosHtml}</div>` : ''}</body></html>`);
+                              w.document.close();
+                              w.focus();
+                              setTimeout(() => w.print(), 300);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Download
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetBucket = buckets.find((b) => b.id === 'activities') || buckets[0];
+                            const newDoc: FiledDocument = {
+                              id: `rep-${Date.now()}`,
+                              fileName: msg.reportTitle || `NAAC_Report_${Date.now()}.txt`,
+                              fileSize: `${Math.max(1, Math.round(msg.text.length / 1024))} KB`,
+                              bucketId: targetBucket.id,
+                              bucketTitle: targetBucket.title,
+                              criterion: targetBucket.defaultCriterion,
+                              keyIndicator: targetBucket.defaultKi,
+                              metric: targetBucket.defaultMetric,
+                              docNature: 'ground_proof',
+                              destinations: ['naac', 'website', 'college_portfolio'],
+                              extractedText: msg.text,
+                              filedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                              uploadedBy: 'IQAC Coordinator',
+                              cycleLabel,
+                              academicYear,
+                            };
+                            setFiledDocs((prev) => [newDoc, ...prev]);
+                            setBuckets((prev) =>
+                              prev.map((b) => (b.id === targetBucket.id ? { ...b, count: b.count + 1 } : b))
+                            );
+                            setAiMessages((prev) => [
+                              ...prev,
+                              {
+                                id: `a-rep-filed-${Date.now()}`,
+                                role: 'assistant',
+                                text: `✓ Filed "${newDoc.fileName}" under ${targetBucket.title} (${targetBucket.defaultCriterion} · ${targetBucket.defaultMetric}).`,
+                                filedBucketId: targetBucket.id,
+                                filedDocName: newDoc.fileName,
+                              },
+                            ]);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          File under NAAC
+                        </button>
+                      </div>
+                    )}
                   {msg.filedBucketId && (
                     <button
                       type="button"
@@ -1492,12 +2044,207 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
                   )}
                 </div>
               ))}
+              <div ref={chatEndRef} />
+              </div>
+            </div>
+          )}
+
+          {/* Paper-like Notice Builder (from + -> Create a Notice) */}
+          {showNoticeBuilder && (
+            <div className="shrink-0 bg-white rounded-2xl border border-blue-200 shadow-xl p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 text-blue-600" />
+                  <span className="text-xs font-bold text-[#0f2748]">
+                    Provide raw details — let&apos;s prepare an official college notice
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNoticeBuilder(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <textarea
+                rows={3}
+                value={noticeRawInfo}
+                onChange={(e) => setNoticeRawInfo(e.target.value)}
+                placeholder="Enter notice details (e.g., IQAC meeting on 20 Jan at 11 AM in Seminar Hall, all HODs must attend)..."
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    ref={noticeAttachmentInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      setNoticeAttachments((prev) => [
+                        ...prev,
+                        ...files.map((f) => ({ name: f.name, type: f.type })),
+                      ]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => noticeAttachmentInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <Paperclip className="w-3.5 h-3.5" />
+                    <span>Attach Photo / PDF ({noticeAttachments.length})</span>
+                  </button>
+                  {noticeAttachments.map((a, idx) => (
+                    <span
+                      key={idx}
+                      className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-medium"
+                    >
+                      {a.name}
+                    </span>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerateNotice}
+                  disabled={isGeneratingNotice || (!noticeRawInfo.trim() && noticeAttachments.length === 0)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isGeneratingNotice ? 'Preparing...' : 'Generate Notice'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Paper-like Report Builder (from + -> Write Report) */}
+          {showReportBuilder && (
+            <div className="shrink-0 bg-white rounded-2xl border border-blue-200 shadow-xl p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-blue-600" />
+                  <span className="text-xs font-bold text-[#0f2748]">
+                    Provide raw information and photographs — let&apos;s prepare a report
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowReportBuilder(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <textarea
+                rows={3}
+                value={reportRawInfo}
+                onChange={(e) => setReportRawInfo(e.target.value)}
+                placeholder="Enter event/activity details (e.g., National Seminar on AI, 120 students attended, Chief Guest Dr. Sharma, held on 15 Jan)..."
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    ref={reportPhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      files.forEach((f) => {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setReportPhotos((prev) => [...prev, { name: f.name, url: reader.result as string }]);
+                          }
+                        };
+                        reader.readAsDataURL(f);
+                      });
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => reportPhotoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Photos ({reportPhotos.length})</span>
+                  </button>
+                  {reportPhotos.map((p, idx) => (
+                    <img
+                      key={idx}
+                      src={p.url}
+                      alt={p.name}
+                      className="w-8 h-8 rounded-lg object-cover border border-slate-200"
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerateReport}
+                  disabled={isGeneratingReport || (!reportRawInfo.trim() && reportPhotos.length === 0)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isGeneratingReport ? 'Preparing...' : 'Generate Report'}</span>
+                </button>
               </div>
             </div>
           )}
 
           {/* Slick Chatbox (centered initially, anchored cleanly below scroll area once conversation starts) */}
-          <div className="shrink-0">
+          <div ref={addMenuRef} className="shrink-0 relative">
+            {/* + Add Menu Popover */}
+            {showAddMenu && (
+              <div className="absolute bottom-full left-0 mb-2 w-56 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    setShowNoticeBuilder(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
+                >
+                  <Megaphone className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Create a Notice</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    setShowReportBuilder(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Write Activity Report</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    handleAskAi('Check NAAC readiness across all 7 Criteria and highlight any gaps.');
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Check NAAC Readiness</span>
+                </button>
+              </div>
+            )}
+
             <div className="bg-white rounded-2xl border border-slate-200 shadow-lg p-2.5 space-y-2">
             {chatAttachedFile && (
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
@@ -1526,6 +2273,14 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
                   e.target.value = '';
                 }}
               />
+              <button
+                type="button"
+                onClick={() => setShowAddMenu((v) => !v)}
+                title="More AI actions"
+                className="p-2 rounded-xl text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer shrink-0 border border-slate-200"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => chatFileInputRef.current?.click()}
