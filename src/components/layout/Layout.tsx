@@ -187,7 +187,7 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f3f4f6]">
+    <div className="h-screen overflow-hidden flex flex-col bg-[#f3f4f6]">
       {/* Top Navigation Header */}
       <Header
         toggleSidebar={toggleSidebar}

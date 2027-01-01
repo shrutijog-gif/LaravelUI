@@ -524,7 +524,7 @@ export const NaacEvidenceRepository: React.FC<NaacEvidenceRepositoryProps> = ({
   const cycleLabel = latestCycle ? latestCycle.cycleNumber : 'Cycle 5';
 
   const [academicYear, setAcademicYear] = useState('2025-26');
-  const [activeView, setActiveView] = useState<'collections' | 'grid' | 'criteria' | 'quick_drop'>('quick_drop');
+  const [activeView, setActiveView] = useState<'assistant' | 'collections' | 'grid' | 'criteria' | 'quick_drop'>('assistant');
   const [buckets, setBuckets] = useState<RepositoryBucket[]>(INITIAL_BUCKETS);
   const [dragOverBucketId, setDragOverBucketId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -914,7 +914,12 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
             }
           } else {
             const errText = await res.text();
-            fileError = `Gemini error ${res.status}: ${errText.slice(0, 140)}`;
+            fileError =
+              res.status === 503
+                ? 'Due to high traffic, AI cannot process the request right now. Please try again in a moment.'
+                : res.status === 429
+                ? 'AI quota limit reached. Please try again later.'
+                : `Gemini error ${res.status}: ${errText.slice(0, 140)}`;
           }
         } catch (err: any) {
           fileError = `Gemini request failed: ${err?.message || 'Unknown error'}`;
@@ -1019,7 +1024,12 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
             }
           } else {
             const errText = await res.text();
-            lastError = `Gemini (${modelName}) error ${res.status}: ${errText.slice(0, 140)}`;
+            lastError =
+              res.status === 503
+                ? 'Due to high traffic, AI cannot process the request right now. Please try again in a moment.'
+                : res.status === 429
+                ? 'AI quota limit reached. Please try again later.'
+                : `Gemini (${modelName}) error ${res.status}: ${errText.slice(0, 140)}`;
             console.warn(lastError);
           }
         } catch (err: any) {
@@ -1178,9 +1188,6 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
               {cycleLabel}
             </span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            {getOpenAiKey() ? 'AI enabled (Paid)' : 'AI enabled (Free)'}
-          </span>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -1384,63 +1391,208 @@ Read the attached document and follow the user's command. Return ONLY valid JSON
         </div>
       )}
 
-      {/* Repository Views Switcher Card */}
-      <div className=" mb-6">
-         
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveView('quick_drop')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all ${
-              activeView === 'quick_drop'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>Quick Drop</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveView('collections')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all ${
-              activeView === 'collections'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <FolderOpen className="w-4 h-4" />
-            <span>Collections</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveView('grid')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all ${
-              activeView === 'grid'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4" />
-            <span>Grid</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveView('criteria')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all ${
-              activeView === 'criteria'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <ListChecks className="w-4 h-4" />
-            <span>Criteria</span>
-          </button>
-        </div>
+      {/* Subtle Underline Tab Bar */}
+      <div className="mb-6 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
+        {(
+          [
+            { id: 'assistant', label: 'AI Assistant', icon: <Sparkles className="w-3.5 h-3.5" /> },
+            { id: 'quick_drop', label: 'Quick Drop', icon: <UploadCloud className="w-3.5 h-3.5" /> },
+            { id: 'collections', label: 'Collections', icon: <FolderOpen className="w-3.5 h-3.5" /> },
+            { id: 'grid', label: 'Grid', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+            { id: 'criteria', label: 'Criteria', icon: <ListChecks className="w-3.5 h-3.5" /> },
+          ] as const
+        ).map((tab) => {
+          const active = activeView === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveView(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                active
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* AI Assistant View (First Tab) */}
+      {activeView === 'assistant' && (
+        <div
+          className={`max-w-4xl mx-auto px-4 ${
+            aiMessages.length > 0
+              ? 'h-[calc(100vh-17.5rem)] flex flex-col justify-between gap-3 pt-2'
+              : 'py-8 space-y-6'
+          }`}
+        >
+          {/* Big Bold Heading */}
+          {aiMessages.length === 0 && (
+            <div className="text-center">
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0f2748]">
+                How may I assist you?
+              </h2>
+            </div>
+          )}
+
+          {/* Chat History (proper scrollable area just for chat) */}
+          {aiMessages.length > 0 && (
+            <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
+              <div className="min-h-full flex flex-col justify-end space-y-3">
+                {aiMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`p-3.5 rounded-2xl text-xs ${
+                      msg.role === 'user'
+                        ? 'w-fit max-w-[80%] ml-auto bg-blue-50 text-[#0f2748] border border-blue-200 font-medium'
+                        : 'bg-white border border-slate-200 shadow-2xs text-slate-700 mr-12'
+                    }`}
+                  >
+                  {msg.role === 'assistant' && (
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-bold text-[#0f2748]">AI</span>
+                    </div>
+                  )}
+                  <p className="leading-relaxed">{msg.text}</p>
+                  {msg.filedBucketId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('collections');
+                        setSelectedBucketId(msg.filedBucketId!);
+                        if (msg.filedDocName) setSearchQuery(msg.filedDocName);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      <span>View in Repository</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  )}
+                  {msg.canRetryFree && msg.originalQuestion && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const freeText = getFreeAiAnswer(msg.originalQuestion!);
+                        setAiMessages((prev) =>
+                          prev.map((m) =>
+                            m.id === msg.id
+                              ? { ...m, text: freeText, canRetryFree: false }
+                              : m
+                          )
+                        );
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Use Free AI
+                    </button>
+                  )}
+                </div>
+              ))}
+              </div>
+            </div>
+          )}
+
+          {/* Slick Chatbox (centered initially, anchored cleanly below scroll area once conversation starts) */}
+          <div className="shrink-0">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-lg p-2.5 space-y-2">
+            {chatAttachedFile && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span className="font-semibold text-blue-900 truncate">{chatAttachedFile.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChatAttachedFile(null)}
+                  className="p-0.5 rounded hover:bg-blue-100 text-blue-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <input
+                ref={chatFileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) setChatAttachedFile(f);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => chatFileInputRef.current?.click()}
+                title="Attach a document to file via AI command"
+                className="p-2.5 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer shrink-0"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
+              <input
+                type="text"
+                value={aiQuestion}
+                onChange={(e) => setAiQuestion(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAskAi()}
+                placeholder={
+                  chatAttachedFile
+                    ? 'Give a command (e.g., File this to Criterion 1.1)...'
+                    : 'Ask AI or attach a document to file...'
+                }
+                className="flex-1 py-2 px-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => handleAskAi()}
+                disabled={isAskingAi || (!aiQuestion.trim() && !chatAttachedFile)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {isAskingAi ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span>Thinking</span>
+                    <span className="inline-flex gap-0.5">
+                      <span className="w-1 h-1 rounded-full bg-white animate-bounce [animation-delay:0ms]" />
+                      <span className="w-1 h-1 rounded-full bg-white animate-bounce [animation-delay:150ms]" />
+                      <span className="w-1 h-1 rounded-full bg-white animate-bounce [animation-delay:300ms]" />
+                    </span>
+                  </span>
+                ) : (
+                  <span>{chatAttachedFile ? 'Send & File' : 'Ask AI'}</span>
+                )}
+              </button>
+            </div>
+            </div>
+          </div>
+
+          {/* Try Questions Below Chatbox */}
+          {aiMessages.length === 0 && (
+            <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase mr-1 shrink-0">Try:</span>
+              {[
+                'Summarize Research & Innovation',
+                'How many total documents?',
+                'What is needed for Best Practices?',
+                'Are there any audit files?',
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => handleAskAi(prompt)}
+                  className="px-3 py-1.5 rounded-full bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 text-slate-600 text-xs font-medium shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Collections / Buckets View */}
       {activeView === 'collections' && (
